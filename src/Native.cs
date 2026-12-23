@@ -61,6 +61,7 @@ namespace Docks
 
         [DllImport("dwmapi")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
         [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+        [DllImport("dwmapi", EntryPoint = "DwmGetWindowAttribute")] public static extern int DwmGetWindowRect(IntPtr h, int a, out RECT v, int size);
 
         [DllImport("kernel32")] public static extern uint SetThreadExecutionState(uint f);
         [DllImport("kernel32", SetLastError = true)] public static extern IntPtr OpenProcess(uint a, bool i, uint pid);

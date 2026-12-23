@@ -33,6 +33,10 @@ namespace Docks
         [DataMember] public List<string> Muted = new List<string>();
         /// <summary>Notifications de Windows : 2 dans le style du dock, 1 seulement déplacées en haut à droite, 0 laissées à Windows.</summary>
         [DataMember] public int WindowsToasts = 2;
+        /// <summary>Carré arrondi derrière chaque icône d'application, comme sur Mac.</summary>
+        [DataMember] public bool Plates = true;
+        /// <summary>Win + Maj + S passe par le dock, qui range les captures en bas à droite.</summary>
+        [DataMember] public bool Captures = true;
         /// <summary>Disques presque pleins déjà signalés.</summary>
         [DataMember] public List<string> LowDisks = new List<string>();
         /// <summary>Raccourci qui ouvre Paramètres (Ctrl + Alt + D au départ) ; touche 0 : aucun.</summary>
@@ -45,7 +49,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Plates = true; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
         public static Settings Current;

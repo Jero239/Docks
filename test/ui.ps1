@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -131,6 +131,7 @@ function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children,
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
+function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
 $all = 'apps', 'mouse', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
@@ -261,6 +262,53 @@ $v = { $sb.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Cu
 [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..10 | % { [U]::SetCursorPos([int]$c[0], [int]($c[1] + 20 * $_)) | Out-Null; Start-Sleep -Milliseconds 40 }; Shot '33-defilement'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
 "Défilement : $v0 -> $(& $v)"; Check 'le rond fait défiler' ((& $v) -gt $v0 + 5); Outside
 }
+if ($Partie -in 0, 5) {
+# 8. Captures d'écran
+$cap = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'
+function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
+function Glide($x0, $y0, $x1, $y1) {
+  [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
+  1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
+  if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
+}
+function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
+function Size($f) { $i = [Drawing.Image]::FromFile($f.FullName); "$($i.Width)x$($i.Height)"; $i.Dispose() }
+Keys 0x5B 0x10 0x53; Check 'Win + Maj + S : l''écran se fige' (@(Win 'snip').Count -eq 1); Shot '40-choix-fenetre'
+Keys 0x1B; Check 'Échap annule' (@(Win 'snip').Count -eq 0 -and @(Files).Count -eq 0)
+Keys 0x5B 0x10 0x53; Glide 1200 300 1600 600 '41-choix-zone'; Start-Sleep 2; Shot '42-rangee'
+Check 'le sélecteur se ferme' (@(Win 'snip').Count -eq 0); Check 'une capture enregistrée' (@(Files).Count -eq 1); $f1 = @(Files)[0]; "Fichier : $($f1.Name), $(Size $f1)"; Check 'à la bonne taille' ((Size $f1) -eq '400x300')
+Check 'copiée aussi' ([Windows.Forms.Clipboard]::ContainsImage()); Check 'rangée en bas à droite' (@(Win 'capture').Count -eq 1)
+Keys 0x5B 0x10 0x53; Click-At 600 400; Start-Sleep 2; Check 'un clic prend une fenêtre' (@(Files).Count -eq 2); "Fenêtre : $(Size @(Files)[-1])"
+Keys 0x5B 0x10 0x53; Keys 0x0D; Start-Sleep 2; Check 'Entrée prend tout l''écran' ((Size @(Files)[-1]) -eq '1920x1080')
+Copy-Item $f1.FullName "$cap\Impr ecran.png"; Start-Sleep 3; Check 'une capture faite autrement est rangée aussi' (@(Win 'capture').Count -eq 4); Shot '43-quatre'
+
+# Glisser la dernière capture sur le bureau
+$bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $q = $w.Current.BoundingRectangle
+Glide ([int]($q.X + 100)) ([int]($q.Y + 60)) 1400 960 '44-glisser'; Start-Sleep 2; Check 'déposée sur le bureau' (Test-Path "$bur\Impr ecran.png"); Check 'le fichier d''origine reste' (Test-Path "$cap\Impr ecran.png")
+
+# L'ouvrir et l'annoter
+Click-Row 'Ouvrir'; Start-Sleep 2; $ed = @(Win 'editor')[0]; Check 'l''éditeur s''ouvre' ([bool]$ed); $z = $ed.Current.BoundingRectangle; "Éditeur : $z"
+$cx = [int]($z.X + $z.Width / 2); $cy = [int]($z.Y + $z.Height / 2 + 40)
+Glide ($cx - 300) ($cy - 150) ($cx - 100) ($cy - 60)
+Click-Tile 'tool-arrow'; Glide ($cx - 250) ($cy + 120) ($cx - 60) ($cy + 20)
+Click-Tile 'tool-box'; Glide ($cx - 40) ($cy - 160) ($cx + 120) ($cy - 60)
+Click-Tile 'tool-marker'; Glide ($cx - 40) ($cy + 150) ($cx + 200) ($cy + 150)
+Click-Tile 'tool-blur'; Glide ($cx + 60) ($cy - 20) ($cx + 300) ($cy + 110)
+Click-Tile 'tool-text'; Click-At ($cx - 330) ($cy + 160); [Windows.Forms.SendKeys]::SendWait('Bonjour'); Start-Sleep -Milliseconds 500; Shot '45-ecrire'; Keys 0x0D; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep -Milliseconds 500; Shot '46-editeur'
+Keys 0x11 0x53; Start-Sleep 2; $m = "$cap\Impr ecran (modifié).png"; Check 'version modifiée enregistrée' (Test-Path $m); Check 'même taille que l''original' ((Size (Get-Item $m)) -eq '400x300')
+$i0 = [Drawing.Bitmap]::FromFile($f1.FullName); $i1 = [Drawing.Bitmap]::FromFile($m); $diff = 0; $jump0 = 0; $jump1 = 0
+foreach ($y in 0..29) { foreach ($x in 0..39) { if ($i0.GetPixel($x * 10, $y * 10) -ne $i1.GetPixel($x * 10, $y * 10)) { $diff++ } } }; "Points changés : $diff / 1200"; $i0.Dispose(); $i1.Dispose(); Check 'les annotations sont dans le fichier' ($diff -gt 60)
+Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Shot '47-recadre'; Keys 0x1B; Start-Sleep 1; Shot '48-fermer'; Check 'il demande avant de perdre les changements' ([bool]@(Win 'editor')[0]); Click-Row 'Ne pas enregistrer'; Start-Sleep 1; Check 'il se ferme' (@(Win 'editor').Count -eq 0)
+
+# Liste des applications : le rond de la barre de défilement
+Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
+# Icônes sans fond
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
+Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"
+# Notification qui repart vers la droite
+Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null
+$n = @(Win 'notif')[0]; $x0 = $n.Current.BoundingRectangle.X; $max = $x0; 1..300 | % { try { $x = @(Win 'notif')[0].Current.BoundingRectangle.X; if ($x -gt $max -and $x -lt 5000) { $max = $x } } catch { return }; Start-Sleep -Milliseconds 30 }; "Notification : de $x0 à $max"; Check 'elle glisse vers la droite' ($max -gt $x0 + 60); Check 'puis disparaît' (-not (Toast-On))
+}
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
 $go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
@@ -275,7 +323,6 @@ Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
 
 # 5 bis. Raccourci clavier
-function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
 Keys 0x11 0x12 0x44; Check 'Ctrl + Alt + D ouvre Paramètres' ([bool](Tile 'cc-net')); Keys 0x11 0x12 0x44; Check 'et le referme' (-not (Tile 'cc-net'))
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Raccourci*'; Keys 0x11 0x12 0x4B; Shot '22-raccourci'; Outside
 Keys 0x11 0x12 0x44; Check 'l''ancien raccourci ne fait plus rien' (-not (Tile 'cc-net')); Keys 0x11 0x12 0x4B; Check 'le nouveau raccourci marche' ([bool](Tile 'cc-net')); Outside

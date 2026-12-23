@@ -77,7 +77,7 @@ namespace Docks
             BuildTiles();
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); };
+            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); Captures(); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
@@ -125,7 +125,7 @@ namespace Docks
             main.Drop.Place(r); main.Drop.SetOpacity(S.Blur);
             // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
             if (placed) { settle.Stop(); settle.Start(); } else UpdateAppBar(scr);
-            placed = true;
+            placed = true; Shelf.Arrange();
             Wake();
         }
 
@@ -167,9 +167,10 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Shortcuts.Listen(false); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); main.Drop.SetOpacity(S.Blur); }
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
         public void SettingsChanged() { BuildTiles(); Place(); }
 
         // ------------------------------------------------------------------ Contenu
@@ -268,8 +269,9 @@ namespace Docks
 
         async void LoadIcon(Tile t, string path, string fallback = null)
         {
-            var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(path) ?? Icons.Get(fallback));
-            t.Image = img;
+            t.Repaint = () => LoadIcon(t, path, fallback);
+            var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
+            t.Image = plate?.Draw() ?? img;
         }
 
         Dictionary<string, List<AppWindow>> loose = new Dictionary<string, List<AppWindow>>();
@@ -353,7 +355,7 @@ namespace Docks
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); if (full) { panel?.Dismiss(); Toast.Clear(); }
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Shortcuts.Listen(!full && S.Captures); Shelf.Shown(!full); if (full) { panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
                 }
             }
             Awake.Tick(); WindowsNotices();
@@ -405,11 +407,19 @@ namespace Docks
         {
             notices.Enqueue(() =>
             {
-                var wa = Screen.WorkingArea; int right = wa.Right;
-                if (!S.AutoHide) right = Math.Min(right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale)); // ne jamais couvrir le dock
-                Toast.Show(icon(), title, text, right - (int)(12 * pxScale), wa.Top + (int)(12 * pxScale), click, from);
+                Toast.Show(icon(), title, text, Beside, Screen.WorkingArea.Top + (int)(12 * pxScale), click, from);
             });
             NextNotice();
+        }
+        /// <summary>Bord droit de ce qui se pose à côté du dock, sans jamais le couvrir.</summary>
+        int Beside { get { int r = Screen.WorkingArea.Right; return (S.AutoHide ? r : Math.Min(r, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale))) - (int)(12 * pxScale); } }
+
+        // ---- Captures d'écran
+        public void Captures()
+        {
+            Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = Snip.Cancel; Shortcuts.Whole = Snip.Whole;
+            Shortcuts.Snip = () => { panel?.Dismiss(); Snip.Begin(async img => { Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); } }); };
+            Shortcuts.Listen(S.Captures && !hiddenForGame); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         void NextNotice() { while (placed && !hiddenForGame && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
 
