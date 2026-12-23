@@ -12,6 +12,7 @@ namespace Docks
     class Toast : Window
     {
         static Toast current;
+        public static bool Showing => current != null;
         readonly Backdrop backdrop = new Backdrop();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         bool closing;
@@ -21,6 +22,13 @@ namespace Docks
         {
             Clear(); current = new Toast(icon, title, text, click); current.Open(right, top);
         }
+        /// <summary>Pastille ronde de couleur avec un symbole.</summary>
+        public static UIElement Badge(string glyph, string color)
+        {
+            var g = Ui.Glyph(glyph, 19); g.Foreground = System.Windows.Media.Brushes.White;
+            var b = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Child = g, VerticalAlignment = VerticalAlignment.Center }; b.SetResourceReference(Border.BackgroundProperty, color); return b;
+        }
+
         public static void Clear() { current?.Dismiss(false); current = null; }
 
         Toast(UIElement icon, string title, string text, Action click)
@@ -76,21 +84,18 @@ namespace Docks
     {
         int warned = 100; bool filling;
 
-        /// <summary>Le titre de l'alerte à montrer maintenant, ou null.</summary>
-        public string Next(int percent, bool charging, out string text)
+        /// <summary>Le palier à signaler maintenant (20, 10, ou 100 pour « chargée »), ou 0.</summary>
+        public int Next(int percent, bool charging)
         {
-            text = null;
             if (charging)
             {
                 warned = 100; bool done = filling && percent >= 100; filling = percent < 100; // déjà pleine au démarrage : rien à dire
-                if (!done) return null;
-                text = "La batterie est à 100 %. Tu peux la débrancher."; return "Souris chargée";
+                return done ? 100 : 0;
             }
             filling = false; if (percent > 25) warned = 100; // la mesure oscille : on ne réarme pas dès 21 %
             int level = percent <= 10 ? 10 : percent <= 20 ? 20 : 100;
-            if (level >= warned) return null;
-            warned = level; text = $"Il reste {percent} %. Pense à la brancher.";
-            return level == 10 ? "Souris presque vide" : "Batterie de la souris faible";
+            if (level >= warned) return 0;
+            return warned = level;
         }
     }
 }

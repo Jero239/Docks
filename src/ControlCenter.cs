@@ -19,7 +19,7 @@ namespace Docks
         public static readonly (string id, string name)[] Optional =
         {
             ("net", "Internet"), ("bt", "Bluetooth"), ("dnd", "Ne pas déranger"), ("awake", "Garder l'écran allumé"), ("screen", "Écran"),
-            ("sound", "Son"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
+            ("sound", "Son"), ("music", "Musique en cours"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
         };
 
         // Derniers états connus : le panneau s'ouvre rempli, puis se met à jour.
@@ -34,6 +34,7 @@ namespace Docks
             root.Children.Add(Top(w, Has, Go));
             if (Has("screen")) root.Children.Add(Screens(w, Go));
             if (Has("sound")) root.Children.Add(Sound(w, Go));
+            if (Has("music")) root.Children.Add(Music(w));
             if (Has("mixer")) root.Children.Add(Mixer(w));
             if (Has("perf")) root.Children.Add(Performance(w));
 
@@ -250,6 +251,11 @@ namespace Docks
             }
             Update(); w.Refresh += Update;
             return Card(Ui.Stack(Header("Son", "cc-sound", () => go(Panels.Sound), pct), new Grid().With(g => { g.Children.Add(vol); g.Children.Add(mute); }), outs));
+        }
+
+        static UIElement Music(PanelWindow w)
+        {
+            var host = new StackPanel(); var card = Card(host); card.Visibility = Visibility.Collapsed; Panels.NowPlaying(w, host, card); return card;
         }
 
         // ------------------------------------------------------------------ Volume par appli

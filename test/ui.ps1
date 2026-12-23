@@ -1,6 +1,7 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 0 : tout.
-param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0)
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 0 : tout.
+# -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
+param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -10,6 +11,7 @@ public static class U {
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
   [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   [DllImport("user32")] public static extern bool SystemParametersInfo(int a, int b, IntPtr c, int d);
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
 }
@@ -27,9 +29,12 @@ if (-not (Valid '08 04 00 00 00 02 50 00 0F A0' 17 $false)) { throw 'Ancien lang
 'ok : trames de la batterie'
 # Alertes de batterie : une seule fois par palier, réarmées par la charge
 $ba = $mb.Assembly.GetType('Docks.BatteryAlert'); $al = [Activator]::CreateInstance($ba, $true)
-$got = foreach ($v in '45', '21', '20', '19', '21', '18', '10', '9', '12', '40c', '99c', '100c', '100c', '60', '20') { $x = @([int]($v -replace 'c'), ($v -like '*c'), $null); $m = $ba.GetMethod('Next').Invoke($al, $x); if ($m) { "$v=$m" } }
-if (($got -join '; ') -ne '20=Batterie de la souris faible; 10=Souris presque vide; 100c=Souris chargée; 20=Batterie de la souris faible') { throw "Alertes de batterie : $($got -join '; ')" }
-'ok : alertes de batterie'
+$got = foreach ($v in '45', '21', '20', '19', '21', '18', '10', '9', '12', '40c', '99c', '100c', '100c', '60', '20') { $m = $ba.GetMethod('Next').Invoke($al, @([int]($v -replace 'c'), ($v -like '*c'))); if ($m) { "$v=$m" } }
+if (($got -join ' ') -ne '20=20 10=10 100c=100 20=20') { throw "Alertes de batterie : $($got -join ' ')" }
+$di = $mb.Assembly.GetType('Docks.Disks').GetMethod('Low'); $known = New-Object 'Collections.Generic.List[string]'
+$got = foreach ($v in 200, 14, 13, 17, 12, 30, 9) { [int]$di.Invoke($null, @('C:', [long]($v * 1GB), [long](500GB), $known)) }
+if (($got -join '') -ne '0100001') { throw "Alertes de disque : $($got -join '')" }
+'ok : alertes de batterie et de disque'
 [U]::SetProcessDPIAware() | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Résolution inchangée : $_" }
 Start-Sleep 1
@@ -104,7 +109,7 @@ function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Wi
 $all = 'apps', 'mouse', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
-if ($Partie -ne 2) {
+if ($Partie -in 0, 1) {
 # 1. Panneau Paramètres, et le détail de chaque partie
 Check 'fermé au départ' ((Panels-Open) -eq 0)
 Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net')); Check 'connexion par câble : Ethernet' ((Tile 'cc-net').Current.Name -eq 'Ethernet')
@@ -149,20 +154,10 @@ Set-ItemProperty $pers AppsUseLightTheme 0
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1
 Opacity 0; Shot '17-opacite-0'; Opacity 1; Shot '18-opacite-100'; Opacity .53
 
-# 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
-$go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
-$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; while (-not (Test-Path '$go')) { Start-Sleep -Milliseconds 100 }; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$f.BackColor = 'DarkGreen'; `$f.TopMost = `$true; `$t = New-Object Windows.Forms.Timer; `$t.Interval = 200; `$t.Add_Tick({ if (-not (Test-Path '$go')) { `$f.Close() } }); `$t.Start(); [void]`$f.ShowDialog()"
-Start-Sleep 3
-Check 'pas de notification au départ' (-not (Toast-On))
-Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
-Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
-Set-Content $go 1; Start-Sleep 1; Click-At 700 500; Start-Sleep 1; Shot '21-en-jeu'
-Check 'en jeu : pas de notification' (-not (Toast-On)); Check 'en jeu : pas de dock' (-not (Tile 'settings'))
-Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](Tile 'settings'))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+Outside; Start-Sleep 1
 
 }
-if ($Partie -ne 1) {
+if ($Partie -in 0, 2) {
 # 6. Applications ouvertes et favoris
 Click-Tile 'mouse'; Start-Sleep 1; Shot '13-souris'; Outside
 Click-Tile 'apps'; Start-Sleep 4; $plus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) } ) | ? { $_.Current.Name -like 'Garder dans le dock*' } | Select-Object -First 1
@@ -194,6 +189,56 @@ $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UT
 [IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
 $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
+
+}
+if ($Partie -in 0, 3) {
+# 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
+$go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
+$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; while (-not (Test-Path '$go')) { Start-Sleep -Milliseconds 100 }; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$f.BackColor = 'DarkGreen'; `$f.TopMost = `$true; `$t = New-Object Windows.Forms.Timer; `$t.Interval = 200; `$t.Add_Tick({ if (-not (Test-Path '$go')) { `$f.Close() } }); `$t.Start(); [void]`$f.ShowDialog()"
+Start-Sleep 3; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '18-reglages'
+Check 'pas de notification au départ' (-not (Toast-On))
+Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
+Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
+Set-Content $go 1; Start-Sleep 1; Click-At 700 500; Start-Sleep 1; Shot '21-en-jeu'
+Check 'en jeu : pas de notification' (-not (Toast-On)); Check 'en jeu : pas de dock' (-not (Tile 'settings'))
+Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](Tile 'settings'))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+
+# 5 bis. Raccourci clavier
+function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
+Keys 0x11 0x12 0x44; Check 'Ctrl + Alt + D ouvre Paramètres' ([bool](Tile 'cc-net')); Keys 0x11 0x12 0x44; Check 'et le referme' (-not (Tile 'cc-net'))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Raccourci*'; Keys 0x11 0x12 0x4B; Shot '22-raccourci'; Outside
+Keys 0x11 0x12 0x44; Check 'l''ancien raccourci ne fait plus rien' (-not (Tile 'cc-net')); Keys 0x11 0x12 0x4B; Check 'le nouveau raccourci marche' ([bool](Tile 'cc-net')); Outside
+
+# 5 ter. Musique : un faux lecteur annonce un titre à Windows
+$lect = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "[void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]; `$m = New-Object Windows.Media.Playback.MediaPlayer; `$m.CommandManager.IsEnabled = `$false; `$s = `$m.SystemMediaTransportControls; `$s.IsEnabled = `$true; `$s.IsPlayEnabled = `$true; `$s.IsPauseEnabled = `$true; `$s.IsNextEnabled = `$true; `$s.PlaybackStatus = 'Playing'; `$u = `$s.DisplayUpdater; `$u.Type = 'Music'; `$u.MusicProperties.Title = 'Un titre de chanson assez long'; `$u.MusicProperties.Artist = 'Une artiste'; `$u.Update(); Start-Sleep 60"
+Start-Sleep 6; Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '23-musique'
+$c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'
+Check 'le titre en cours est dans le panneau' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
+Outside; Stop-Process $lect; Start-Sleep 2; Click-Tile 'settings'; Start-Sleep 2
+Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Outside
+
+# 5 quater. Téléchargements
+$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
+function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
+function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
+Set-Content "$dl\copie.txt" 'x'; Start-Sleep 11; Check 'un fichier copié ne prévient pas' (-not (Toast-On))
+Set-Content "$dl\film.mp4.crdownload" 'xx'; Start-Sleep 5; Check 'rien pendant le téléchargement' (-not (Toast-On)); Rename-Item "$dl\film.mp4.crdownload" 'film.mp4'
+Check 'téléchargement terminé' (Wait-Toast 'Téléchargement terminé*film.mp4'); Start-Sleep 1; Shot '24-telechargement'; Start-Sleep 9
+
+# 5 quinquies. Mise à jour en un clic, sur une copie du dock
+if ($Maj) {
+  Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Mise à jour*'; Check 'pas de version plus récente' (Wait-Toast 'Docks est à jour*'); Outside
+  Stop-Process $p; Start-Sleep 1; $dir = "$env:TEMP\essai-maj"; New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $Exe "$dir\Docks.exe"
+  $p = Start-Process "$dir\Docks.exe" -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+  Compress-Archive (Resolve-Path $Maj) "$env:TEMP\Docks.zip" -Force; Move-Item "$env:TEMP\Docks.zip" "$dl\Docks (1).zip"
+  Check 'nouvelle version repérée' (Wait-Toast 'Nouvelle version*99.0.0*'); Start-Sleep 1; Shot '25-mise-a-jour'
+  $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); $c = Center $e; Click-At $c[0] $c[1]
+  Start-Sleep 7; Check 'l''ancienne version s''est fermée' $p.HasExited
+  $p = Get-Process Docks | Select-Object -First 1; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+  Check 'la version 99 tourne, à la même place' ($p.Path -eq "$dir\Docks.exe" -and $p.MainModule.FileVersionInfo.FileVersion -like '99.0.0*'); Check 'le dock est revenu' ([bool](Tile 'settings')); Shot '26-apres-mise-a-jour'
+  Check 'plus aucun reste' (-not (Test-Path "$dir\Docks.exe.old") -and -not (Test-Path "$env:APPDATA\Docks\maj"))
+}
 
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide

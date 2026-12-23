@@ -24,6 +24,8 @@ namespace Docks
             if (e.Args.Contains("--diagnostic")) { Diagnostic(); Shutdown(); return; }
 
             single = new Mutex(true, "Docks.SingleInstance", out var first);
+            bool updated = e.Args.Contains("--updated");
+            if (!first && updated) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancienne version se ferme
             if (!first) { Shutdown(); return; }
 
             Settings.Load();
@@ -36,6 +38,11 @@ namespace Docks
             dock = new DockWindow();
             dock.Show();
             MouseBattery.Start();
+            if (updated)
+            {
+                _ = System.Threading.Tasks.Task.Run(Updater.Clean);
+                dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"La version {Updater.Current.ToString(3)} est installée.");
+            }
             SystemEvents.UserPreferenceChanged += (s, a) =>
             {
                 if (a.Category == UserPreferenceCategory.General || a.Category == UserPreferenceCategory.Accessibility || a.Category == UserPreferenceCategory.Color)
@@ -64,6 +71,7 @@ namespace Docks
             Try("Écrans réglables", () => string.Join(" | ", Brightness.Read().Result.Select(b => $"{b.Name} {b.Value}/{b.Max}")));
             Try("Applications", () => Apps.All().Result.Count);
             Try("Fenêtres ouvertes", () => string.Join(" | ", Running.Windows().Select(w => w.Title)));
+            Try("Disques", () => string.Join(" | ", Disks.Read().Select(d => $"{d.name} {Disks.Size(d.free)} / {Disks.Size(d.total)}")));
             Try("Corbeille", () => Trash.Count());
             Try("Requête batterie", () => BitConverter.ToString(MouseBattery.BuildQuery(false)) + " / " + BitConverter.ToString(MouseBattery.BuildQuery(true), 0, 8));
             Try("Batterie souris", () => { MouseBattery.PollOnce(); return $"{MouseBattery.Name} {MouseBattery.Percent} % en ligne={MouseBattery.Online} charge={MouseBattery.Charging} {MouseBattery.Millivolts} mV"; });

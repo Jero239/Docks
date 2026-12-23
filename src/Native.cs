@@ -31,6 +31,9 @@ namespace Docks
         [DllImport("user32")] public static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
         [DllImport("shell32")] public static extern int SHQueryUserNotificationState(out int s);
+        [DllImport("user32")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+        [DllImport("user32")] public static extern bool UnregisterHotKey(IntPtr h, int id);
+        [DllImport("kernel32", CharSet = CharSet.Unicode, EntryPoint = "GetFileAttributesW")] public static extern uint GetFileAttributes(string path);
         [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
         [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);

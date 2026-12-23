@@ -27,7 +27,13 @@ namespace Docks
         [DataMember] public bool ShowRunning = true;
         /// <summary>Opacité du fond, de 0 à 1 ; -1 : choisie automatiquement selon le thème.</summary>
         [DataMember] public double Opacity = -1;
-        [DataMember] public bool Notify = true;
+        /// <summary>Notifications coupées : mouse, bt, downloads, disk.</summary>
+        [DataMember] public List<string> Muted = new List<string>();
+        /// <summary>Disques presque pleins déjà signalés.</summary>
+        [DataMember] public List<string> LowDisks = new List<string>();
+        /// <summary>Raccourci qui ouvre Paramètres (Ctrl + Alt + D au départ) ; touche 0 : aucun.</summary>
+        [DataMember] public int HotkeyMods = 3, HotkeyKey = 0x44;
+        [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
@@ -35,7 +41,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Notify = true; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
         public static Settings Current;
@@ -57,6 +63,9 @@ namespace Docks
             Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
             Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
             Current.Opacity = Current.Opacity < 0 ? -1 : Math.Min(1, Current.Opacity);
+            Current.Muted = Current.Muted ?? new List<string>(); Current.LowDisks = Current.LowDisks ?? new List<string>();
+            if (Current.Notify == false) Current.Muted.Add("mouse");
+            Current.Notify = null;
             Current.Hidden = Current.Hidden ?? new List<string>();
         }
 

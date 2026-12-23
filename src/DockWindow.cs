@@ -77,7 +77,7 @@ namespace Docks
             BuildTiles();
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Place(); main.Drop.Show(true); Wake(); };
+            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
@@ -89,6 +89,7 @@ namespace Docks
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
             second.Tick += (s, e) => Tick();
             second.Start(); Tick();
+            Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => LookForUpdate(false));
         }
 
         // ------------------------------------------------------------------ Fenêtre et écran
@@ -100,6 +101,7 @@ namespace Docks
             HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
+                if (m == 0x312 /*WM_HOTKEY*/) OpenSettings();
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -342,7 +344,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
-        int ticks; bool? btOn; bool dndOn;
+        int ticks, btRead; bool? btOn; bool dndOn;
         void Tick()
         {
             if (placed)
@@ -351,12 +353,12 @@ namespace Docks
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); if (full) { panel?.Dismiss(); Toast.Clear(); }
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); if (full) { panel?.Dismiss(); Toast.Clear(); }
                 }
             }
             Awake.Tick();
             if (hiddenForGame) return;
-            CheckBattery();
+            CheckBatteries(); NextNotice();
             ScanWindows();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
             UpdateState();
@@ -364,11 +366,23 @@ namespace Docks
             if (ticks++ % 4 == 0) Slow();
         }
 
+        // ---- Raccourci clavier ; rendu aux autres programmes en jeu et pendant qu'on en choisit un nouveau.
+        public bool HotkeyTaken { get; private set; }
+        public void Hotkey(bool on)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            Native.UnregisterHotKey(hwnd, 1);
+            if (on && S.HotkeyKey != 0) HotkeyTaken = !Native.RegisterHotKey(hwnd, 1, (uint)S.HotkeyMods | 0x4000 /*sans répétition*/, (uint)S.HotkeyKey);
+        }
+        void OpenSettings() { if (hiddenForGame) return; slideGoal = 0; Wake(); tiles.First(t => t.Id == "settings").Click(); }
+
         async void Slow()
         {
+            CheckFiles();
             var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); return (dnd: Dnd.Get(), bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
             dndOn = d.dnd; UpdateState();
             if (btOn != d.bt) { btOn = d.bt; if (btOn == true) await Docks.Bluetooth.Refresh(); }
+            else if (btOn == true && ticks - btRead > 300) { btRead = ticks; await Docks.Bluetooth.Refresh(); }
             if (trashCount != d.trash)
             {
                 bool flip = trashCount > 0 != d.trash > 0; trashCount = d.trash;
@@ -384,18 +398,81 @@ namespace Docks
         // ---- Notifications : jamais en jeu ; ce qui arrive pendant une partie s'affiche à la sortie.
         bool InGame() { var b = Screen.Bounds; return Running.InGame(b, new POINT { X = b.Right - (int)((Edge + ColumnWidth / 2) * pxScale), Y = b.Top + b.Height / 2 }, hiddenForGame); }
 
-        public void Notify(UIElement icon, string title, string text, Action click = null)
+        readonly Queue<Action> notices = new Queue<Action>();
+        /// <summary>Une seule notification à la fois ; les suivantes attendent leur tour.</summary>
+        public void Notify(Func<UIElement> icon, string title, string text, Action click = null)
         {
-            var wa = Screen.WorkingArea; double column = S.Reserve || S.AutoHide ? 0 : ColumnWidth + Edge; // ne jamais couvrir le dock
-            Toast.Show(icon, title, text, wa.Right - (int)((column + 12) * pxScale), wa.Top + (int)(12 * pxScale), click);
+            notices.Enqueue(() =>
+            {
+                var wa = Screen.WorkingArea; double column = S.Reserve || S.AutoHide ? 0 : ColumnWidth + Edge; // ne jamais couvrir le dock
+                Toast.Show(icon(), title, text, wa.Right - (int)((column + 12) * pxScale), wa.Top + (int)(12 * pxScale), click);
+            });
+            NextNotice();
+        }
+        void NextNotice() { if (placed && !hiddenForGame && !Toast.Showing && notices.Count > 0) notices.Dequeue()(); }
+
+        /// <summary>Notifications qu'on peut couper dans les réglages.</summary>
+        public static readonly (string id, string name)[] Notices = { ("mouse", "Batterie de la souris"), ("bt", "Batterie des appareils Bluetooth"), ("downloads", "Téléchargement terminé"), ("disk", "Disque presque plein") };
+        static bool Wants(string id) => !S.Muted.Contains(id);
+
+        readonly BatteryAlert mouse = new BatteryAlert(); readonly Dictionary<string, BatteryAlert> devices = new Dictionary<string, BatteryAlert>();
+        void CheckBatteries()
+        {
+            if (MouseBattery.Online && MouseBattery.Percent >= 0)
+            {
+                int l = mouse.Next(MouseBattery.Percent, MouseBattery.Charging);
+                if (l != 0 && Wants("mouse")) Notify(() => new BatteryRing(46).With(x => x.Update()),
+                    l == 100 ? "Souris chargée" : l == 10 ? "Souris presque vide" : "Batterie de la souris faible",
+                    l == 100 ? "La batterie est à 100 %. Tu peux la débrancher." : $"Il reste {MouseBattery.Percent} %. Pense à la brancher.");
+            }
+            foreach (var d in Docks.Bluetooth.Devices.Where(d => d.Connected && d.Battery >= 0))
+            {
+                if (!devices.TryGetValue(d.Id, out var a)) devices[d.Id] = a = new BatteryAlert();
+                if (a.Next(d.Battery, false) != 0 && Wants("bt")) Notify(() => Toast.Badge("\uE702", "Accent"), "Batterie faible : " + d.Name, $"Il reste {d.Battery} %. Pense à le recharger.");
+            }
         }
 
-        readonly BatteryAlert alert = new BatteryAlert();
-        void CheckBattery()
+        int diskTick = -1000; bool checking;
+        async void CheckFiles()
         {
-            if (!MouseBattery.Online || MouseBattery.Percent < 0) return;
-            var title = alert.Next(MouseBattery.Percent, MouseBattery.Charging, out var text);
-            if (title != null && S.Notify) Notify(new BatteryRing(46).With(x => x.Update()), title, text);
+            if (checking) return; checking = true;
+            try
+            {
+                bool disk = ticks - diskTick > 60; if (disk) diskTick = ticks;
+                var d = await System.Threading.Tasks.Task.Run(() => (files: Downloading.Finished(), disks: disk ? Disks.Read() : null));
+                if (d.files.Any(Updater.Concerns)) { await System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); d.files.RemoveAll(Updater.Concerns); }
+                if (d.files.Count > 0 && Wants("downloads"))
+                {
+                    var last = d.files[d.files.Count - 1]; var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(last, 96));
+                    Notify(() => new Image { Source = img, Width = 42, Height = 42 }, d.files.Count > 1 ? d.files.Count + " téléchargements terminés" : "Téléchargement terminé",
+                        d.files.Count > 1 ? string.Join(", ", d.files.Select(System.IO.Path.GetFileName)) : System.IO.Path.GetFileName(last), () => Shell.Open("explorer.exe", $"/select,\"{last}\""));
+                }
+                if (d.disks == null) return;
+                var before = string.Join("|", S.LowDisks);
+                foreach (var (name, free, total) in d.disks)
+                    if (Disks.Low(name, free, total, S.LowDisks) && Wants("disk"))
+                        Notify(() => Toast.Badge("\uEDA2", "Orange"), $"Disque {name} presque plein", $"Il reste {Disks.Size(free)} sur {Disks.Size(total)}. Clique pour faire de la place.", () => Shell.Open("ms-settings:storagesense"));
+                if (before != string.Join("|", S.LowDisks)) Settings.Save();
+            }
+            catch (Exception e) { Log.Write("Téléchargements et disques", e); }
+            finally { checking = false; }
+        }
+
+        /// <summary>Cherche une nouvelle version dans Téléchargements et propose de l'installer. À appeler hors du fil d'affichage.</summary>
+        public void LookForUpdate(bool answer)
+        {
+            bool found = Updater.Find(Downloads);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (found) Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {Updater.Ready.ToString(3)} est dans tes téléchargements. Clique pour l'installer.", InstallUpdate);
+                else if (answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente dans tes téléchargements.");
+            }));
+        }
+        void InstallUpdate()
+        {
+            Settings.Save();
+            if (Updater.Install()) Quit();
+            else Notify(() => Toast.Badge("\uE783", "Red"), "Mise à jour impossible", "Remplace Docks.exe à la main avec celui du zip.");
         }
 
         /// <summary>Rattache les fenêtres ouvertes aux favoris ; le reste forme les applis « ouvertes ».</summary>
@@ -442,7 +519,7 @@ namespace Docks
             if (same) return;
             HideBubble();
             var p = new PanelWindow(); panel = p; panelTile = t;
-            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; UpdateState(); Slow(); if (!IsMouseOver) Leave(); } };
+            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } };
             GetCursor(out var cy);
             double y = t != null ? t.Top + t.Size / 2 : cy;
             Native.GetWindowRect(hwnd, out var r);

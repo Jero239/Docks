@@ -65,7 +65,8 @@ namespace Docks
             return root;
         }
 
-        static async void NowPlaying(PanelWindow w, StackPanel host)
+        /// <param name="card">Carte du panneau principal : présentation sur une ligne, cachée quand rien ne joue.</param>
+        public static async void NowPlaying(PanelWindow w, StackPanel host, FrameworkElement card = null)
         {
             try
             {
@@ -77,7 +78,7 @@ namespace Docks
                     try
                     {
                         var s = mgr.GetCurrentSession();
-                        if (s == null) { host.Children.Clear(); shown = null; return; }
+                        if (s == null) { host.Children.Clear(); shown = null; if (card != null) card.Visibility = Visibility.Collapsed; return; }
                         var p = await s.TryGetMediaPropertiesAsync();
                         bool playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
                         var key = p.Title + "|" + p.Artist + "|" + playing + "|" + s.SourceAppUserModelId + (p.Thumbnail != null);
@@ -100,6 +101,12 @@ namespace Docks
                         bar.Children.Add(Ui.Icon("\uE892", "Précédent", async () => await s.TrySkipPreviousAsync()));
                         bar.Children.Add(Ui.Icon(playing ? "\uE769" : "\uE768", playing ? "Pause" : "Lecture", async () => { await s.TryTogglePlayPauseAsync(); }, 19));
                         bar.Children.Add(Ui.Icon("\uE893", "Suivant", async () => await s.TrySkipNextAsync()));
+                        if (card != null)
+                        {
+                            pic.Width = pic.Height = 40; top.Margin = new Thickness(0); top.Children.Clear();
+                            DockPanel.SetDock(bar, Dock.Right); top.Children.Add(bar); top.Children.Add(pic); top.Children.Add(texts);
+                            host.Children.Clear(); host.Children.Add(top); card.Visibility = Visibility.Visible; return;
+                        }
                         host.Children.Clear(); host.Children.Add(Ui.Head("À l'écoute")); host.Children.Add(top); host.Children.Add(bar);
                     }
                     catch (Exception e) { Log.Write("Lecture en cours", e); }
@@ -431,6 +438,45 @@ namespace Docks
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 
+        static UIElement Notices(PanelWindow w, DockWindow dock)
+        {
+            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
+            root.Children.Add(Ui.Title("Notifications"));
+            foreach (var (id, name) in DockWindow.Notices)
+                root.Children.Add(Ui.Switch(name, !S.Muted.Contains(id), v => { S.Muted.Remove(id); if (!v) S.Muted.Add(id); Settings.Save(); }));
+            root.Children.Add(Ui.Row("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %.")));
+            return root;
+        }
+
+        /// <summary>Ligne qui montre le raccourci clavier ; un clic, puis les touches voulues, le remplace.</summary>
+        static UIElement Shortcut(DockWindow dock)
+        {
+            var S = Settings.Current; Button row = null; bool waiting = false;
+            string Name()
+            {
+                if (S.HotkeyKey == 0) return "aucun";
+                var m = (ModifierKeys)S.HotkeyMods; var k = KeyInterop.KeyFromVirtualKey(S.HotkeyKey); string t = k >= Key.D0 && k <= Key.D9 ? k.ToString().Substring(1) : k.ToString();
+                return (m.HasFlag(ModifierKeys.Windows) ? "Win + " : "") + (m.HasFlag(ModifierKeys.Control) ? "Ctrl + " : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt + " : "") + (m.HasFlag(ModifierKeys.Shift) ? "Maj + " : "") + t;
+            }
+            void Show(string t) { ((TextBlock)((Grid)row.Content).Children[1]).Text = t; AutomationProperties.SetName(row, t); }
+            void Rest() { waiting = false; dock.Hotkey(true); Show("Raccourci : " + Name() + (dock.HotkeyTaken && S.HotkeyKey != 0 ? " (déjà pris)" : "")); }
+            row = Ui.Row("\uE765", "", () => { waiting = true; dock.Hotkey(false); Keyboard.Focus(row); Show("Appuie sur les touches… (Suppr : aucun)"); });
+            row.ToolTip = "Ouvre Paramètres depuis n'importe où. Clique pour le changer.";
+            row.LostKeyboardFocus += (s, e) => { if (waiting) Rest(); };
+            row.PreviewKeyDown += (s, e) =>
+            {
+                if (!waiting) return;
+                e.Handled = true; var k = e.Key == Key.System ? e.SystemKey : e.Key; var m = Keyboard.Modifiers;
+                if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) m |= ModifierKeys.Windows; // WPF ne le signale pas
+                if (k == Key.Delete || k == Key.Back) { S.HotkeyKey = 0; Settings.Save(); Rest(); return; }
+                if (k >= Key.LeftShift && k <= Key.RightAlt || k == Key.LWin || k == Key.RWin || k == Key.ImeProcessed || k == Key.DeadCharProcessed || k == Key.None) return;
+                // Sans Ctrl, Alt ou Win, la touche ne servirait plus à écrire ; seules F13 à F24 (Stream Deck) sont libres.
+                if ((m & ~ModifierKeys.Shift) == 0 && !(k >= Key.F13 && k <= Key.F24)) return;
+                S.HotkeyMods = (int)m; S.HotkeyKey = KeyInterop.VirtualKeyFromKey(k); Settings.Save(); Rest();
+            };
+            Rest(); return row;
+        }
+
         static UIElement Items(PanelWindow w, DockWindow dock)
         {
             var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
@@ -472,9 +518,10 @@ namespace Docks
             root.Children.Add(Ui.Switch("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
             if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
-            root.Children.Add(Ui.Switch("Notifications de batterie", S.Notify, v => { S.Notify = v; if (!v) Toast.Clear(); dock.SettingsChanged(); }));
-            root.Children.Add(Ui.Row("\uEA8F", "Voir un exemple de notification", () => dock.Notify(new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %.")));
+            root.Children.Add(Shortcut(dock));
+            root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
             root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
+            root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));
             void Sub(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Réglages", () => x.Navigate(y => ControlCenter.Settings(y, dock)), page));
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)
