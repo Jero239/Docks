@@ -41,7 +41,7 @@ namespace Docks
             }
             if (Audio.HasMic) root.Children.Add(mic = Ui.Switch("Couper le micro", Audio.MicMuted, on => Audio.MicMuted = on));
 
-            if (through && Audio.HasMic) root.Children.Insert(root.Children.Count - 1, gain = Ui.Slider("Niveau du micro", 0, 1, Voicemeeter.Mic, v => { if (self) return; Voicemeeter.Mic = (float)v; }));
+            if (through && Audio.HasMic) { root.Children.Insert(root.Children.Count - 1, Ui.Head("Micro")); root.Children.Insert(root.Children.Count - 1, gain = Ui.Slider("Niveau du micro", 0, 1, Voicemeeter.Mic, v => { if (self) return; Voicemeeter.Mic = (float)v; })); }
 
             root.Children.Add(outs);
             if (Voicemeeter.Installed) root.Children.Add(Ui.Switch("Régler Voicemeeter", Settings.Current.Voicemeeter, on => { Settings.Current.Voicemeeter = on; Settings.Save(); }));
@@ -63,7 +63,7 @@ namespace Docks
                 if (list.Count > 0) outs.Children.Add(Ui.Head("Sortie"));
                 foreach (var o in list)
                     outs.Children.Add(Ui.Row(o.Default ? Check : "\uE7F5", o.Name, () => { Audio.SetOutput(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
-                if (mics.Count > 1) outs.Children.Add(Ui.Head("Micro"));
+                if (mics.Count > 1) outs.Children.Add(Ui.Head("Entrée"));
                 if (mics.Count > 1) foreach (var o in mics) outs.Children.Add(Ui.Row(o.Default ? Check : o.Glyph, o.Name, () => { Voicemeeter.ChooseMic(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
             }
             Update(); w.Refresh += Update; NowPlaying(w, media);

@@ -49,7 +49,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Capture qui défile** : `Win + Maj + S`, puis *Défiler*, puis la zone ou la fenêtre. La page descend toute seule et tout est réuni dans une seule grande image ; une conversation déjà en bas est prise en remontant. *Terminer*, ou bouger la souris, arrête en gardant ce qui est fait ; `Échap` annule.
 
-**Widgets du bureau** : *Réglages › Widgets* (ou *Outils › Widgets*) les montre tous, rangés par thème ; un clic pose le widget sur le bureau, un deuxième le retire. On les déplace en les glissant (ils s'alignent entre eux et sur les bords), clic droit pour la taille ou les retirer. Ils restent derrière les fenêtres et visibles avec `Win + D`, avec la même opacité et le même flou que le dock.
+**Widgets du bureau** : *Réglages › Widgets* (ou *Outils › Widgets*) les montre tous, rangés par thème ; un clic pose le widget sur le bureau, un deuxième le retire. On les déplace en les glissant (ils s'alignent entre eux et sur les bords), clic droit pour la taille ou les retirer. Clic droit › *Modifier…* choisit ce qu'ils contiennent (les applis, les boutons rapides, la ville, la photo…) ; clic droit › *Bloquer les widgets* les fixe tous en place. Ils restent derrière les fenêtres et visibles avec `Win + D`, avec la même opacité et le même flou que le dock.
 
 | Thème | Widgets |
 |---|---|
