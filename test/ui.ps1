@@ -219,6 +219,13 @@ $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UT
 $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
 
+# Dock caché : le rebond d'une appli qu'on lance ne doit pas dépasser du bord
+$edge = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Microsoft Edge')) }; $edge = @(@($edge) -ne $null)[0]; Check 'Edge est dans le dock' ([bool]$edge); $c = Center $edge
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; $x0 = $edge.Current.BoundingRectangle.X; Check 'le dock se cache' ($x0 -ge 1920)
+[U]::SetCursorPos(1919, [int]$c[1]) | Out-Null; Start-Sleep 1; Click-At ([int]$c[0]) ([int]$c[1]); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 600
+$min = 9999; $n = 0; $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt 3) { $x = $edge.Current.BoundingRectangle.X; if ($x -lt $min) { $min = $x }; $n++; Start-Sleep -Milliseconds 5 }
+"Icône cachée : au repos $x0, au plus à gauche $min ($n mesures)"; Check 'rien ne dépasse pendant le lancement' ($min -ge 1920)
+
 }
 if ($Partie -in 0, 4) {
 # 6. Notifications de Windows, envoyées par une vraie application (PowerShell)

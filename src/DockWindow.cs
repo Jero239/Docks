@@ -790,7 +790,7 @@ namespace Docks
                 {
                     double el = now - t.BounceStart; bool done = el > 6 || el > .6 && t.Windows.Count > 0 && el % .6 < .05;
                     if (done || !Theme.Motion) t.BounceStart = -1;
-                    else { bounce = Math.Abs(Math.Sin(el / .6 * Math.PI)) * baseSize * .42 * (el > 3 ? .5 : 1); busy = true; }
+                    else { bounce = Math.Abs(Math.Sin(el / .6 * Math.PI)) * baseSize * .42 * (el > 3 ? .5 : 1) * (1 - slide); busy = true; } // rien ne dépasse quand le dock est rangé
                 }
                 if (t == pressed && dragging) { x = Math.Min(x, dragPoint.X - sz / 2); y = dragPoint.Y - sz / 2; }
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design);
