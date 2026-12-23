@@ -410,10 +410,51 @@ namespace Docks
             async void Load() { foreach (var (img, path) in shown) { if (!w.IsVisible && w.IsLoaded) return; img.Source = await Task.Run(() => Icons.Preview(path, 160)); } }
         }
 
+        // ------------------------------------------------------------------ Presse-papiers
+
+        /// <summary>Ce qui a été copié, du plus récent au plus ancien. Un clic, ou Entrée, le colle ; Suppr le retire.</summary>
+        public static UIElement Clipboard(PanelWindow w, DockWindow dock)
+        {
+            var root = new StackPanel { Width = 320 }; var list = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(480, SystemParameters.WorkArea.Height - 160) };
+            root.Children.Add(Ui.Title("Presse-papiers")); root.Children.Add(scroll);
+            var end = Ui.Stack(Ui.Line(), Ui.Row("\uE74D", "Tout effacer", () => w.Navigate(x => Ui.Confirm(x, "Tout effacer ?", "Tout ce que tu as copié sera supprimé de cette liste. Tes fichiers ne sont pas touchés.", "Effacer", () => _ = Clips.Clear())))); root.Children.Add(end);
+            foreach (var c in Clips.All) list.Children.Add(Line(c));
+            Empty(); w.Dispatcher.BeginInvoke(new Action(() => Focus(0)), System.Windows.Threading.DispatcherPriority.Loaded); return root;
+
+            void Empty() { if (list.Children.Count > 0) return; end.Visibility = Visibility.Collapsed; list.Children.Add(Ui.Wrap("Rien pour l'instant. Ce que tu copies s'affichera ici, même après un redémarrage.")); }
+            void Focus(int i) { if (list.Children.Count > 0 && list.Children[Math.Min(i, list.Children.Count - 1)] is Grid g) g.Children[0].Focus(); }
+            UIElement Line(Clip c)
+            {
+                UIElement look; var g = new Grid();
+                if (c.Kind == 'i') look = new Image { Source = Clips.Decode(c.Thumb), MaxWidth = 240, MaxHeight = 100, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left }.With(i => RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality));
+                else
+                {
+                    var t = Ui.Text(c.Text == "" ? "Espaces" : c.Text).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 54; });
+                    if (c.Kind == 't') look = t;
+                    else
+                    {
+                        var icon = new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0) }; Show(icon, c.Path);
+                        var d = new DockPanel(); d.Children.Add(icon); d.Children.Add(t); look = d;
+                    }
+                }
+                var b = new Button { Content = look, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 7, 8, 7) }; AutomationProperties.SetName(b, c.Text); AutomationProperties.SetAutomationId(b, "clip");
+                b.GotKeyboardFocus += (s, e) => b.SetResourceReference(Control.BackgroundProperty, "Fill"); b.LostKeyboardFocus += (s, e) => b.Background = Brushes.Transparent;
+                b.Click += (s, e) => dock.Paste(c);
+                var x_ = Ui.Icon("\uE711", "Retirer", Remove, 10).With(x => { x.Width = 28; x.Focusable = false; }); Grid.SetColumn(x_, 1);
+                g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.Children.Add(b); g.Children.Add(x_);
+                b.KeyDown += (s, e) => { if (e.Key == Key.Delete) { e.Handled = true; Remove(); } };
+                return g;
+                void Remove() { int i = list.Children.IndexOf(g); if (i < 0) return; list.Children.RemoveAt(i); _ = Clips.Remove(c); Empty(); Focus(i); }
+            }
+            async void Show(Image i, string path) => i.Source = await Task.Run(() => Icons.Preview(path, 64));
+        }
+
         // ------------------------------------------------------------------ Le dock lui-même
 
         public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
             Ui.Row(Settings_, "Réglages du dock…", () => w.Replace(DockSettings(w, dock))),
+            Settings.Current.Clips ? Ui.Row("\uE77F", "Presse-papiers…", () => w.Navigate(x => Clipboard(x, dock))) : null,
             Ui.Row("\uE9F9", "Gestionnaire des tâches", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }),
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
@@ -564,6 +605,7 @@ namespace Docks
             root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }));
             root.Children.Add(Ui.Switch("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }));
+            root.Children.Add(Ui.Switch("Garder ce que je copie (Win + V)", S.Clips, v => { S.Clips = v; Settings.Save(); dock.KeepClips(); }));
             if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
             root.Children.Add(Shortcut(dock));
             root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));

@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -336,6 +336,52 @@ Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage 
 Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
 $n = @(Win 'notif')[0]; Start-Sleep 1; $x0 = $n.Current.BoundingRectangle.X; $max = [G]::Far([IntPtr]$n.Current.NativeWindowHandle); "Notification : de $x0 à $max"; Check 'elle glisse vers la droite' ($max -gt $x0 + 60); Check 'puis disparaît' (-not (Toast-On))
+}
+if ($Partie -in 0, 6) {
+# 9. Presse-papiers : gardé d'un démarrage à l'autre, collé depuis la liste
+Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
+$dir = "$env:APPDATA\Docks\clips"; $CB = [Windows.Forms.Clipboard]
+function Clip-Rows { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'clip'))) { $e } }) }
+function Clip-Names { @(Clip-Rows | % { $_.Current.Name }) }
+function Stored { @(Get-ChildItem $dir -Filter *.clip -ErrorAction SilentlyContinue).Count }
+function Copy-Text($s) { $CB::SetText($s); Start-Sleep -Milliseconds 700 }
+$n0 = Stored; "Déjà gardé au départ : $n0"
+$np = Get-Process notepad | ? MainWindowHandle -ne 0 | Select-Object -First 1; $nw = $A::FromHandle($np.MainWindowHandle)
+function Note { $e = $nw.FindFirst($T::Descendants, (New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Document)))); $v = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } else { $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) } }
+
+Copy-Text 'Premier texte copié'; Copy-Text "Deuxième texte copié,`r`nsur deux lignes"
+$bmp = New-Object Drawing.Bitmap 640, 360; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::SteelBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 200, 60, 240, 240); $CB::SetImage($bmp); Start-Sleep 1
+$file = "$env:TEMP\Facture de décembre.txt"; Set-Content $file 'x'; $l = New-Object Collections.Specialized.StringCollection; [void]$l.Add($file); $CB::SetFileDropList($l); Start-Sleep 1
+Check 'quatre copies gardées' ((Stored) -eq $n0 + 4)
+$o = New-Object Windows.Forms.DataObject; $o.SetText('motdepasse-secret'); $o.SetData('ExcludeClipboardContentFromMonitorProcessing', (New-Object IO.MemoryStream (, [byte[]](1, 0, 0, 0)))); $CB::SetDataObject($o, $true); Start-Sleep 1
+$o = New-Object Windows.Forms.DataObject; $o.SetText('motdepasse-secret'); $o.SetData('CanIncludeInClipboardHistory', (New-Object IO.MemoryStream (, [byte[]](0, 0, 0, 0)))); $CB::SetDataObject($o, $true); Start-Sleep 1
+Check 'un mot de passe signalé n''est pas gardé' ((Stored) -eq $n0 + 4)
+Copy-Text 'Premier texte copié'; Check 'copié de nouveau : pas de doublon' ((Stored) -eq $n0 + 4); Copy-Text "Deuxième texte copié,`r`nsur deux lignes"
+$clair = Get-ChildItem $dir -Filter *.clip | ? { $b = [IO.File]::ReadAllBytes($_.FullName); [Text.Encoding]::Unicode.GetString($b).Contains('Premier') -or [Text.Encoding]::UTF8.GetString($b).Contains('Premier') -or [Text.Encoding]::UTF8.GetString($b).Contains('Facture') }
+Check 'rien n''est lisible sur le disque' (-not $clair)
+
+Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; "Liste : $((Clip-Names) -join ' | ')"; Shot '60-presse-papiers'
+Check 'Win + V ouvre la liste' ((Clip-Rows).Count -eq $n0 + 4); Check 'la dernière copie est en tête' ((Clip-Names)[0] -like 'Deuxième*'); Check 'et sélectionnée' ((Clip-Rows)[0].Current.HasKeyboardFocus)
+Check 'le secret n''y est pas' (-not ((Clip-Names) -like '*secret*'))
+Keys 0x5B 0x56; Check 'Win + V la referme' ((Clip-Rows).Count -eq 0)
+Keys 0x5B 0x56; Start-Sleep 1; Keys 0x28; Keys 0x0D; Start-Sleep 1; "Bloc-notes : $(Note)"; Check 'flèche et Entrée : la première copie est collée' ((Note) -like '*Premier texte copié*'); Check 'la liste s''est fermée' ((Clip-Rows).Count -eq 0)
+Keys 0x5B 0x56; Start-Sleep 1; $e = Clip-Rows | ? { $_.Current.Name -like 'Deuxième*' } | Select-Object -First 1; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; "Bloc-notes : $(Note)"
+Check 'un clic colle l''autre à la suite' ((Note) -like "*Premier texte copiéDeuxième texte copié,*sur deux lignes*"); Check 'aucun doublon' ((Stored) -eq $n0 + 4)
+
+# Redémarrage : Windows vide le presse-papiers, le dock le remplit de nouveau
+function Restart-Dock { Stop-Process $p; Start-Sleep 1; $CB::Clear(); Check 'presse-papiers vidé' (-not $CB::ContainsText()) | Out-Host; $script:p = Start-Process $Exe -PassThru; Start-Sleep 8; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
+Restart-Dock; Check 'après redémarrage, Ctrl + V a de nouveau la dernière copie' ($CB::GetText() -eq "Deuxième texte copié,`r`nsur deux lignes")
+Click-At 700 500; Keys 0x11 0x56; Check 'et colle' (([regex]::Matches((Note), 'Deuxième')).Count -eq 2)
+Keys 0x5B 0x56; Start-Sleep 1; Check 'toute la liste est revenue' ((Clip-Rows).Count -eq $n0 + 4); Shot '61-apres-redemarrage'
+$e = Clip-Rows | ? { $_.Current.Name -like 'Image 640*' } | Select-Object -First 1; Check 'l''image y est' ([bool]$e); $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; $i = $CB::GetImage(); Check 'l''image revient entière' ($i -and $i.Width -eq 640 -and $i.GetPixel(320, 180).R -gt 200 -and $i.GetPixel(5, 5).B -gt 150)
+Keys 0x5B 0x56; Start-Sleep 1; $e = Clip-Rows | ? { $_.Current.Name -like 'Facture*' } | Select-Object -First 1; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'le fichier revient' ($CB::GetFileDropList()[0] -eq $file)
+
+# Retirer, couper, effacer
+Keys 0x5B 0x56; Start-Sleep 1; Keys 0x2E; Check 'Suppr retire la copie' ((Stored) -eq $n0 + 3 -and (Clip-Rows).Count -eq $n0 + 3); Check 'et vide le presse-papiers' (-not $CB::ContainsFileDropList()); Keys 0x1B
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
+Keys 0x5B 0x56; Check 'coupé : Win + V n''ouvre plus la liste' ((Clip-Rows).Count -eq 0); Keys 0x1B; Outside
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
+Click-Row 'Tout effacer'; Shot '62-tout-effacer'; Click-Row 'Effacer'; Start-Sleep 1; Check 'tout est effacé' ((Stored) -eq 0); Keys 0x5B 0x56; Start-Sleep 1; Shot '63-vide'; Check 'liste vide' ((Clip-Rows).Count -eq 0 -and (Panels-Open) -gt 0); Keys 0x1B
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

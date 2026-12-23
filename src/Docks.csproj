@@ -26,6 +26,7 @@
     <!-- Sert à compiler seulement : .NET Framework fournit déjà cette façade à l'exécution. -->
     <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="runtime" PrivateAssets="all" />
     <Reference Include="System.Management" />
+    <Reference Include="System.Security" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Numerics" />
     <Reference Include="Microsoft.CSharp" />

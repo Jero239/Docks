@@ -30,7 +30,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
+| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, presse-papiers, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
@@ -54,6 +54,8 @@ Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mo
 **Musique en cours** : *Réglages › Musique* la place dans le dock, dans Paramètres, aux deux endroits ou nulle part. Dans le dock, c'est la pochette du titre : un clic ouvre un petit lecteur, un clic molette met en pause, la molette règle le volume. Elle disparaît quand plus rien n'est ouvert.
 
 **Captures d'écran** : `Win + Maj + S` fige l'écran. Glisse pour choisir une zone, clique sur une fenêtre pour la prendre, `Entrée` prend tout l'écran, `Échap` annule. La capture est copiée, enregistrée dans *Images › Captures d'écran*, et rangée dans un petit cadre en bas à droite (quatre au plus). De là, glisse-la où tu veux : Discord, le bureau, un dossier… Une fois déposée, elle s'en va ; le fichier, lui, reste dans tes Images. *Ouvrir* lance l'éditeur : dessiner, surligner, flécher, encadrer, écrire, flouter, recadrer. Enregistrer crée une copie « (modifié) » et garde l'original. Les captures faites avec `Impr. écran` ou pendant un jeu s'y rangent aussi, si Windows les enregistre. Se coupe dans *Réglages* ; le raccourci redevient alors celui de Windows, comme pendant un jeu.
+
+**Presse-papiers** : tout ce que tu copies (texte, images, fichiers) est gardé, même après un redémarrage. `Win + V` ouvre la liste : un clic, ou les flèches puis `Entrée`, colle là où tu étais ; `Suppr` ou la croix retire. Au retour d'un redémarrage, `Ctrl + V` colle de nouveau la dernière copie. Le dock garde les 50 dernières (200 Mo au plus), chiffrées, sur ce PC seulement, et ignore ce que les gestionnaires de mots de passe marquent comme secret. Un mot de passe copié ailleurs, lui, est gardé : la croix le retire. Se coupe dans *Réglages* ; `Win + V` rouvre alors l'historique de Windows. Devant une application lancée en administrateur, c'est aussi celui de Windows qui répond.
 
 **Alléger Windows** (*Réglages › Alléger Windows…*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
 

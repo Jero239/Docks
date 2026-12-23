@@ -77,7 +77,7 @@ namespace Docks
             BuildTiles();
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); Captures(); };
+            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); Captures(); KeepClips(); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
@@ -101,7 +101,7 @@ namespace Docks
             HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
-                if (m == 0x312 /*WM_HOTKEY*/) OpenSettings();
+                if (m == 0x312 /*WM_HOTKEY*/) { if (w.ToInt32() == 2) OpenClips(); else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -362,7 +362,7 @@ namespace Docks
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Shortcuts.Listen(!full && S.Captures); Shelf.Shown(!full); if (full) { panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); Shelf.Shown(!full); if (full) { panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
                 }
             }
             Awake.Tick(); WindowsNotices();
@@ -442,7 +442,24 @@ namespace Docks
                 Snip.Begin(async img => { Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); } });
             };
             Snip.Ended = () => Shelf.Shown(!hiddenForGame);
-            Shortcuts.Listen(S.Captures && !hiddenForGame); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
+            Listen(); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
+        }
+        void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips) && !hiddenForGame); }
+
+        // ---- Presse-papiers
+        public void KeepClips()
+        {
+            Native.UnregisterHotKey(hwnd, 2); if (S.Clips && !Native.RegisterHotKey(hwnd, 2, 8 /*Win*/ | 0x4000, Shortcuts.Relay)) Log.Write("Win + V indisponible");
+            Docks.Clips.Listen(S.Clips); Listen();
+        }
+        void OpenClips() { if (hiddenForGame || !S.Clips || Snip.Open) return; slideGoal = 0; Wake(); ShowPanel(null, w => Panels.Clipboard(w, this), true); }
+        /// <summary>Remet une copie dans le presse-papiers et la colle dans la fenêtre où l'on était.</summary>
+        public async void Paste(Clip c)
+        {
+            var to = target; if (to != IntPtr.Zero) Native.SetForegroundWindow(to); panel?.Dismiss();
+            if (!await Docks.Clips.Put(c)) { Notify(() => Toast.Badge("\uE783", "Red"), "Impossible de coller", c.Kind == 'f' ? "Ce fichier a été déplacé ou supprimé." : "Un autre programme utilise le presse-papiers. Réessaie."); return; }
+            for (int i = 0; i < 20 && Native.GetForegroundWindow() != to; i++) await System.Threading.Tasks.Task.Delay(25);
+            if (to != IntPtr.Zero && Native.GetForegroundWindow() == to) await Shortcuts.Paste(); // sinon, la copie est prête pour Ctrl + V
         }
         void NextNotice() { while (placed && !hiddenForGame && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
 
@@ -584,8 +601,10 @@ namespace Docks
 
         // ------------------------------------------------------------------ Panneaux
 
-        void ShowPanel(Tile t, Func<PanelWindow, UIElement> build)
+        IntPtr target; // la dernière fenêtre d'une autre application, celle où l'on veut coller
+        void ShowPanel(Tile t, Func<PanelWindow, UIElement> build, bool middle = false)
         {
+            var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
             bool same = panel != null && panelTile == t && !panel.IsMenuOf(build);
             panel?.Dismiss();
             if (same) return;
@@ -594,7 +613,7 @@ namespace Docks
             p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } };
             GetCursor(out var cy);
             double y = t != null ? t.Top + t.Size / 2 : cy;
-            Native.GetWindowRect(hwnd, out var r);
+            Native.GetWindowRect(hwnd, out var r); if (middle) y = (r.Bottom - r.Top) / pxScale / 2;
             p.Open(build, r.Right - (int)((ColumnWidth + Edge + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
         }
         void GetCursor(out double y) { Native.GetCursorPos(out var p); Native.GetWindowRect(hwnd, out var r); y = (p.Y - r.Top) / pxScale; }

@@ -17,14 +17,16 @@ using WinForms = System.Windows.Forms;
 namespace Docks
 {
     /// <summary>
-    /// Prend Win + Maj + S avant Windows. Le crochet clavier vit sur son propre fil, pour ne jamais ralentir la frappe ;
+    /// Prend Win + Maj + S et Win + V avant Windows. Le crochet clavier vit sur son propre fil, pour ne jamais ralentir la frappe ;
     /// il est retiré en jeu, où le raccourci retrouve son effet normal.
     /// </summary>
     static class Shortcuts
     {
-        static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static bool eaten;
+        static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
         public static Action Snip, Cancel, Whole; // appelés sur le fil d'affichage
-        public static volatile bool Snipping;
+        public static volatile bool Snipping, SnipOn, ClipsOn;
+        /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
+        public const byte Relay = 0xE8;
 
         public static void Listen(bool on)
         {
@@ -50,15 +52,22 @@ namespace Docks
             {
                 int key = Marshal.ReadInt32(data); bool down = msg == (IntPtr)0x100 || msg == (IntPtr)0x104;
                 bool Held(int k) => (GetAsyncKeyState(k) & 0x8000) != 0;
-                if (key == 0x53 && down && !eaten && (Held(0x5B) || Held(0x5C)) && Held(0x10) && !Held(0x11) && !Held(0x12))
+                if (down && eaten == 0 && (key == 0x56 && ClipsOn || key == 0x53 && SnipOn) && (Held(0x5B) || Held(0x5C)) && Held(0x10) == (key == 0x53) && !Held(0x11) && !Held(0x12))
                 {
-                    eaten = true; keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
+                    eaten = key; if (key == 0x56) { keybd_event(Relay, 0, 0, IntPtr.Zero); keybd_event(Relay, 0, 2, IntPtr.Zero); return (IntPtr)1; }
+                    keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
-                if (key == 0x53 && eaten) { if (!down) eaten = false; return (IntPtr)1; }
+                if (key == eaten) { if (!down) eaten = 0; return (IntPtr)1; }
                 if (Snipping && (key == 0x1B || key == 0x0D)) { if (down) Run(key == 0x1B ? Cancel : Whole); return (IntPtr)1; }
             }
             return CallNextHookEx(IntPtr.Zero, code, msg, data);
+        }
+        /// <summary>Fait Ctrl + V dans la fenêtre de devant, une fois les touches du raccourci relâchées.</summary>
+        public static async Task Paste()
+        {
+            for (int i = 0; i < 60 && new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0); i++) await Task.Delay(25);
+            keybd_event(0x11, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 2, IntPtr.Zero); keybd_event(0x11, 0, 2, IntPtr.Zero);
         }
         static void Run(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
 
