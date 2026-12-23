@@ -51,6 +51,11 @@ namespace Docks
             }
         }
 
+        /// <summary>Hauteur par rapport à la largeur ; seule la case de l'heure est plus haute que large.</summary>
+        public double Tall { get => tall; set { tall = value; Height = Design * value; } }
+        double tall = 1;
+        public double High => Size * tall;
+
         public bool IsSeparator => Kind == TileKind.Separator;
         public string Label => LabelText?.Invoke() ?? "";
         public ImageSource Image { set { if (Child is Image i) i.Source = value; } }

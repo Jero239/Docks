@@ -627,7 +627,7 @@ while ($true) {
   $b = [Text.Encoding]::UTF8.GetBytes($j); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
 }
 '@
-Remove-Item "$env:TEMP\meteo.txt" -ErrorAction SilentlyContinue; $site = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux; $env:DOCKS_WEATHER = 'http://localhost:8099'
+Remove-Item "$env:TEMP\meteo.txt" -ErrorAction SilentlyContinue; $site = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux; $env:DOCKS_WEATHER = 'http://localhost:8099'; $env:DOCKS_BATTERY = '74,9'
 function Relancer { Stop-Process $p; Start-Sleep 1; $script:p = Start-Process $Exe -PassThru; Start-Sleep 7; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
 . Relancer
 Check 'la case de l''heure dit le jour' ((Tile 'clock').Current.Name -like "*$((Get-Date).ToString('d MMMM', $fr))*"); Check 'sans ville, rien n''est demandé' (-not (Test-Path "$env:TEMP\meteo.txt"))

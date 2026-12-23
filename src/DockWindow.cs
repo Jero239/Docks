@@ -147,8 +147,8 @@ namespace Docks
         void Fit(double height)
         {
             int n = tiles.Count(t => !t.IsSeparator && !t.Leaving), sep = tiles.Count(t => t.IsSeparator && !t.Leaving);
-            double room = height - 2 * Edge - 2 * Pad - sep * (SepSize + Gap) - n * Gap;
-            baseSize = Math.Max(20, Math.Min(S.IconSize, Math.Floor(room / (n + 1.7 * (S.Zoom - 1)))));
+            double high = tiles.Where(t => !t.IsSeparator && !t.Leaving).Sum(t => t.Tall), room = height - 2 * Edge - 2 * Pad - sep * (SepSize + Gap) - n * Gap;
+            baseSize = Math.Max(20, Math.Min(S.IconSize, Math.Floor(room / (high + 1.7 * (S.Zoom - 1)))));
         }
 
         // ---- Espace réservé : les fenêtres agrandies ne passent pas sous le dock
@@ -220,7 +220,7 @@ namespace Docks
             // Applis ouvertes mais non épinglées
             foreach (var g in loose) Reuse("run:" + g.Key, () => LooseTile(g.Key, g.Value));
             Sep("s1");
-            if (Has("clock")) Reuse("clock", () => new Tile("clock", TileKind.Control, new ClockFace()) { LabelText = Day.Label }.With(t => t.Click = () => ShowPanel(t, Day.Panel)));
+            if (Has("clock")) Reuse("clock", () => new Tile("clock", TileKind.Control, new ClockFace()) { LabelText = Day.Label, Tall = ClockFace.Tall }.With(t => t.Click = () => ShowPanel(t, Day.Panel)));
             if (Has("bell")) Control("bell", "\uEA8F", () => "Notifications" + (History.Unseen > 0 ? $" ({History.Unseen})" : ""), Bell);
             if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
             {
@@ -499,7 +499,7 @@ namespace Docks
         {
             Face("settings")?.Active(dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
             if (!S.Hidden.Contains("bell")) Face("bell")?.Active(History.Unseen > 0 ? "Red" : null);
-            if (!S.Hidden.Contains("clock")) { (tiles.FirstOrDefault(t => t.Id == "clock" && !t.Leaving)?.Child as ClockFace)?.Update(); _ = Weather.Refresh(); }
+            if (!S.Hidden.Contains("clock")) { if (tiles.FirstOrDefault(t => t.Id == "clock" && !t.Leaving) is Tile c) { ((ClockFace)c.Child).Update(); if (c.Tall != ClockFace.Tall) { c.Tall = ClockFace.Tall; Place(); } } _ = Weather.Refresh(); }
         }
 
         void UpdateMouse() => Ring?.Update();
@@ -768,7 +768,7 @@ namespace Docks
             // À gauche de l'icône agrandie.
             int right = r.Right - (int)((Edge + Pad + baseSize * S.Zoom + 14) * pxScale);
             var open = t.Windows.Where(w => Native.IsWindowVisible(w.Hwnd)).ToList(); if (open.Count == 0) return;
-            try { peek = new Peek(t, open, right, r.Top + (int)((t.Top + t.Size / 2) * pxScale), Screen.WorkingArea, h => { EndPeek(); Running.Activate(h); }); }
+            try { peek = new Peek(t, open, right, r.Top + (int)((t.Top + t.High / 2) * pxScale), Screen.WorkingArea, h => { EndPeek(); Running.Activate(h); }); }
             catch (Exception e) { restSince = double.MaxValue; Log.Write("Aperçu des fenêtres", e); }
         }
         string ExpectedKey()
@@ -792,7 +792,7 @@ namespace Docks
             HideBubble();
             var p = Show(t);
             GetCursor(out var cy);
-            double y = t != null ? t.Top + t.Size / 2 : cy;
+            double y = t != null ? t.Top + t.High / 2 : cy;
             Native.GetWindowRect(hwnd, out var r); if (middle) y = (r.Bottom - r.Top) / pxScale / 2;
             p.Open(build, r.Right - (int)((ColumnWidth + Edge + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
         }
@@ -812,7 +812,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Souris
 
-        Tile Under(Point p) => tiles.FirstOrDefault(t => !t.IsSeparator && !t.Leaving && p.Y >= t.Top - Gap / 2 && p.Y < t.Top + t.Size + Gap / 2);
+        Tile Under(Point p) => tiles.FirstOrDefault(t => !t.IsSeparator && !t.Leaving && p.Y >= t.Top - Gap / 2 && p.Y < t.Top + t.High + Gap / 2);
 
         void OnMove(object s, MouseEventArgs e)
         {
@@ -870,7 +870,7 @@ namespace Docks
                 // Sa place : après toutes les cases dont elle a dépassé la moitié, comme si elle n'était pas là.
                 int from = tiles.IndexOf(pressed), to = 0; double room = Slot(pressed, pressed.Size);
                 for (int i = 0; i < tiles.Count; i++)
-                    if (i != from && p.Y > tiles[i].Top - tiles[i].Offset + tiles[i].Size / 2 - (i > from ? room / 2 : -room / 2)) to = i < from ? i + 1 : i;
+                    if (i != from && p.Y > tiles[i].Top - tiles[i].Offset + tiles[i].High / 2 - (i > from ? room / 2 : -room / 2)) to = i < from ? i + 1 : i;
                 if (to != from)
                 {
                     // Les voisines glissent vers leur nouvelle place au lieu d'y sauter.
@@ -963,7 +963,7 @@ namespace Docks
             if (noticeTile != null) { busy = true; if (now > noticeEnd) { if (hover != noticeTile) HideBubble(); noticeTile = null; if (S.AutoHide && !IsMouseOver && panel == null) slideGoal = 1; } else bubbleText.Text = noticeTile.Label; }
 
             ApplyLayout(now, ref busy);
-            if (bubble.Tag is Tile bt) PlaceBubble(bt.Top + bt.Size / 2, ActualWidth - Edge - Pad - bt.Size - 12);
+            if (bubble.Tag is Tile bt) PlaceBubble(bt.Top + bt.High / 2, ActualWidth - Edge - Pad - bt.Size - 12);
             if (!busy) { rendering = false; CompositionTarget.Rendering -= Frame; }
         }
 
@@ -983,7 +983,7 @@ namespace Docks
             for (int i = 0; i < n; i++)
             {
                 var t = tiles[i]; double r0 = start + rest[i], b = t.IsSeparator ? SepSize : baseSize, slot = Slot(t, b);
-                double d = Math.Abs(my - (r0 + b / 2)), f = t.IsSeparator || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
+                double d = Math.Abs(my - (r0 + b * t.Tall / 2)), f = t.IsSeparator || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
                 size[i] = b * (1 + (S.Zoom - 1) * main.Zoom * f);
                 double newSlot = Slot(t, size[i]);
                 if (!found && (my < r0 + slot || i == n - 1)) { found = true; double k = slot > 0 ? Math.Max(0, Math.Min(1, (my - r0) / slot)) : 0; anchor = my - (cum + k * newSlot); }
@@ -1009,7 +1009,7 @@ namespace Docks
                     if (done || !Theme.Motion) t.BounceStart = -1;
                     else { bounce = Math.Abs(Math.Sin(el / .6 * Math.PI)) * baseSize * .42 * (el > 3 ? .5 : 1) * (1 - slide); busy = true; } // rien ne dépasse quand le dock est rangé
                 }
-                if (t == pressed && dragging) { x = Math.Min(x, dragPoint.X - sz / 2); y = dragPoint.Y - sz / 2; }
+                if (t == pressed && dragging) { x = Math.Min(x, dragPoint.X - sz / 2); y = dragPoint.Y - sz * t.Tall / 2; }
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design);
                 Canvas.SetLeft(t, x - bounce); Canvas.SetTop(t, y);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, right + Pad / 2 - 2); Canvas.SetTop(t.Dot, anchor + top[i] + t.Offset + size[i] / 2 - 2); }
@@ -1022,7 +1022,7 @@ namespace Docks
             double edgeW = slide > .5 ? 2 : Edge; Put(hotEdge, ActualWidth - edgeW, gy, edgeW, gh);
         }
 
-        double Slot(Tile t, double size) => (size + Gap) * t.Appear;
+        double Slot(Tile t, double size) => (size * t.Tall + Gap) * t.Appear;
         static void Put(FrameworkElement e, double x, double y, double w, double h) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); e.Width = Math.Max(0, w); e.Height = Math.Max(0, h); }
     }
 

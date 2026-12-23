@@ -230,7 +230,7 @@ namespace Docks
         {
             switch (kind)
             {
-                case "clock": return big ? Digits() : Dial();
+                case "clock": return big ? Digits() : Stacked();
                 case "weather": return Sky(big);
                 case "calendar": return Month(big);
                 case "perf": return big ? Curves() : Bars();
@@ -242,15 +242,29 @@ namespace Docks
         /// <summary>Refait le contenu seulement quand « key » change.</summary>
         static (UIElement, Action) Live(Func<object> key, Func<UIElement> draw) { var host = new Border(); object was = new object(); return (host, () => { var k = key(); if (Equals(k, was)) return; was = k; host.Child = draw(); }); }
 
-        static (UIElement, Action) Dial()
+        /// <summary>L'heure en deux étages, et dessous les batteries connues : la souris, puis le casque ou un autre appareil Bluetooth.</summary>
+        static (UIElement, Action) Stacked() => Live(() => (DateTime.Now.ToString("d HH:mm"), string.Join("|", Batteries())), () =>
         {
-            const double R = 63; var g = new Canvas { Width = 2 * R, Height = 2 * R, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var plate = new Ellipse { Width = 2 * R, Height = 2 * R }; plate.SetResourceReference(Shape.FillProperty, "Fill"); g.Children.Add(plate);
-            Line Hand(double from, double to, double thick, double angle, string color) { var l = new Line { X1 = R, X2 = R, Y1 = R - from, Y2 = R - to, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransform = new RotateTransform(angle, R, R) }; l.SetResourceReference(Shape.StrokeProperty, color); g.Children.Add(l); return l; }
-            for (int i = 0; i < 60; i++) if (i % 5 != 0) Hand(R - 5, R - 7, 1, i * 6, "Fg2"); else Hand(R - 5, R - 10, 2, i * 6, "Fg");
-            foreach (var (n, x, y) in new[] { ("12", 0, -1), ("3", 1, 0), ("6", 0, 1), ("9", -1, 0) }) { var t = Num(n, 15); t.Width = 24; t.TextAlignment = TextAlignment.Center; Canvas.SetLeft(t, R - 12 + x * 40); Canvas.SetTop(t, R - 10 + y * 38); g.Children.Add(t); }
-            var hour = Hand(-6, 30, 5, 0, "Fg"); var minute = Hand(-6, 47, 3.5, 0, "Fg"); var pin = new Ellipse { Width = 8, Height = 8 }; pin.SetResourceReference(Shape.FillProperty, "Accent"); Canvas.SetLeft(pin, R - 4); Canvas.SetTop(pin, R - 4); g.Children.Add(pin);
-            return (g, () => { var n = DateTime.Now; ((RotateTransform)hour.RenderTransform).Angle = n.Hour % 12 * 30 + n.Minute * .5; ((RotateTransform)minute.RenderTransform).Angle = n.Minute * 6; });
+            var all = Batteries(); if (all.Count == 0) return new BigTime(46, 14) { VerticalAlignment = VerticalAlignment.Center };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 5, 0, 0) };
+            foreach (var (glyph, percent, charging) in all) row.Children.Add(Ui.Stack(Ring(glyph, percent, charging), Ui.Text(percent + " %", 11, true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 1, 0, 0); })).With(s => s.Margin = new Thickness(8, 0, 8, 0)));
+            return Ui.Stack(new BigTime(33, 12), row).With(s => s.VerticalAlignment = VerticalAlignment.Center);
+        });
+        // Remplacé pendant les essais, où il n'y a pas de souris.
+        static readonly string Fake = Environment.GetEnvironmentVariable("DOCKS_BATTERY");
+        static List<(string glyph, int percent, bool charging)> Batteries()
+        {
+            if (Fake != null) return Fake.Split(',').Select((p, i) => (i == 0 ? "\uE962" : "\uE7F6", int.Parse(p), false)).ToList();
+            var l = new List<(string, int, bool)>(); if (MouseBattery.Percent >= 0) l.Add(("\uE962", MouseBattery.Percent, MouseBattery.Charging));
+            bool Named(BtDevice b, params string[] w) => w.Any(x => b.Name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (Docks.Bluetooth.Devices.FirstOrDefault(b => b.Connected && b.Battery >= 0 && !b.IsMouse) is BtDevice d) l.Add((Named(d, "clavier", "keyboard") ? "\uE765" : Named(d, "manette", "controller", "xbox") ? "\uE7FC" : "\uE7F6", d.Battery, false));
+            return l;
+        }
+        static UIElement Ring(string glyph, int percent, bool charging)
+        {
+            const double S = 25, T = 2.6, R = (S - T) / 2; var g = new Grid { Width = S, Height = S, HorizontalAlignment = HorizontalAlignment.Center }; var track = new Ellipse { StrokeThickness = T }; track.SetResourceReference(Shape.StrokeProperty, "Track"); g.Children.Add(track);
+            double a = Math.Min(359.9, percent * 3.6) * Math.PI / 180; var arc = new Path { StrokeThickness = T, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Data = new PathGeometry(new[] { new PathFigure(new Point(S / 2, S / 2 - R), new[] { new ArcSegment(new Point(S / 2 + R * Math.Sin(a), S / 2 - R * Math.Cos(a)), new Size(R, R), 0, percent > 50, SweepDirection.Clockwise, true) }, false) }) };
+            arc.SetResourceReference(Shape.StrokeProperty, charging || percent > 30 ? "Green" : percent > 15 ? "Orange" : "Red"); g.Children.Add(arc); g.Children.Add(Ui.Glyph(glyph, 11.5).With(x => { x.HorizontalAlignment = HorizontalAlignment.Center; x.VerticalAlignment = VerticalAlignment.Center; })); return g;
         }
         static (UIElement, Action) Digits()
         {

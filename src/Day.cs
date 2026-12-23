@@ -103,21 +103,30 @@ namespace Docks
         }
     }
 
-    /// <summary>La case de l'heure : l'heure, et dessous le temps qu'il fait, ou le jour sans ville choisie.</summary>
-    class ClockFace : Border
+    /// <summary>L'heure en deux étages, les minutes plus fines, et la date dessous.</summary>
+    class BigTime : StackPanel
     {
-        readonly TextBlock time = new TextBlock { FontSize = 19.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center }; readonly StackPanel under = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 0) };
-        string key;
-        public ClockFace()
+        readonly TextBlock hour, minute, date;
+        public BigTime(double size, double small)
         {
-            Margin = new Thickness(3, 5, 3, 5); CornerRadius = new CornerRadius(14); BorderThickness = new Thickness(1); SetResourceReference(BackgroundProperty, "Face"); SetResourceReference(BorderBrushProperty, "Card");
-            time.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); time.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); Child = Ui.Stack(time, under).With(s => s.VerticalAlignment = VerticalAlignment.Center); Update();
+            TextBlock Line(FontWeight w) { var t = new TextBlock { FontSize = size, FontWeight = w, LineHeight = size, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, HorizontalAlignment = HorizontalAlignment.Center }; t.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); t.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); Children.Add(t); return t; }
+            hour = Line(FontWeights.Bold); minute = Line(FontWeights.Light); date = Ui.Text("", small, false, "Fg");
+            Children.Add(new Viewbox { Child = date, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(0, size * .13, 0, 0) }); Update();
         }
+        public void Update() { var n = DateTime.Now; hour.Text = n.ToString("HH"); minute.Text = n.ToString("mm"); date.Text = n.ToString("ddd d MMM", Day.French); }
+    }
+
+    /// <summary>La case de l'heure ; le temps qu'il fait vient dessous si une ville est choisie.</summary>
+    class ClockFace : StackPanel
+    {
+        public static double Tall => Settings.Current.City == null ? 1.36 : 1.68;
+        readonly BigTime time = new BigTime(32, 11.5); readonly StackPanel under = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+        string key;
+        public ClockFace() { VerticalAlignment = VerticalAlignment.Center; Children.Add(time); Children.Add(under); Update(); }
         public void Update()
         {
-            var n = DateTime.Now; var w = Weather.Now; time.Text = n.ToString("HH:mm"); var k = w == null ? n.ToString("d") : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == key) return; key = k; under.Children.Clear();
-            if (w != null) under.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 15));
-            under.Children.Add(Ui.Text(w != null ? Weather.Degrees(w.Temp) : n.ToString("ddd d", Day.French), 12.5, true, "Fg2").With(t => t.Margin = new Thickness(w != null ? 3 : 0, 0, 0, 0)));
+            time.Update(); var w = Weather.Now; var k = w == null ? "" : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == key) return; key = k; under.Children.Clear(); if (w == null) return;
+            under.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 15)); under.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 12.5, true).With(t => t.Margin = new Thickness(3, 0, 0, 0)));
         }
     }
 

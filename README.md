@@ -16,7 +16,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | --- | --- | --- |
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
-| Heure et météo | La date, la météo de ta ville sur six jours, le calendrier du mois | Molette sur le calendrier : changer de mois |
+| Heure | L'heure en grand, les minutes dessous, puis la date et la météo si une ville est choisie ; un clic montre la météo des prochains jours et le calendrier | Molette sur le calendrier : changer de mois |
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
