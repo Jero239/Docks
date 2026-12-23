@@ -6,6 +6,10 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet build src/Docks.csproj -c Release
+        with: { fetch-depth: 5 }
       - shell: pwsh
-        run: ./test/chrono.ps1
+        run: |
+          dotnet build src/Docks.csproj -c Release | Select-Object -Last 3
+          git worktree add avant ecc6c29cbb95334d933a4fd8ab5d07c438d9fc50
+          dotnet build avant/src/Docks.csproj -c Release | Select-Object -Last 3
+          ./test/chrono.ps1
