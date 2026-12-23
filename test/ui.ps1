@@ -474,16 +474,16 @@ $h2 = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 -and $_.MainWindowHan
 foreach ($x in $h, $h2) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Fw]::SetForegroundWindow($x); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep 1 }; Check 'deux Bloc-notes, la deuxième devant' ([W]::GetForegroundWindow() -eq $h2)
 [U]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [U]::keybd_event(9, 0, 0, [IntPtr]::Zero); [U]::keybd_event(9, 0, 2, [IntPtr]::Zero); Start-Sleep 4; Shot '71B-alt-tab'; [U]::keybd_event(9, 0, 0, [IntPtr]::Zero); [U]::keybd_event(9, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 200; [U]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero); [U]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero); [U]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
 Start-Sleep 3; function Devant2($x) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Fw]::SetForegroundWindow($x); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 600 }
-foreach ($tour in 1..5) { $x, $y = if ($tour % 2) { $h, $h2 } else { $h2, $h }; Start-Sleep -Milliseconds 1500; Devant2 $x; Devant2 $y; Keys 0x12 0x09; "Rapide $tour : devant $([W]::GetForegroundWindow()), voulu $x"; Check "Alt + Tab très rapide $tour : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $x) }
+foreach ($i in 1..5) { $x, $y = if ($i % 2) { $h, $h2 } else { $h2, $h }; Start-Sleep -Milliseconds 1500; Devant2 $x; Devant2 $y; Keys 0x12 0x09; "Rapide $i : devant $([W]::GetForegroundWindow()), voulu $x"; Check "Alt + Tab très rapide $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $x) }
 Check 'Alt est bien relâché' (([Fw]::GetAsyncKeyState(0x12) -band 0x8000) -eq 0); Start-Sleep 2
-foreach ($tour in 1..4) { $but = if ($tour % 2) { $h2 } else { $h }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; "Devant : $([W]::GetForegroundWindow()), voulu : $but"; Check "Alt + Tab $tour : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
+foreach ($i in 1..4) { $but = if ($i % 2) { $h2 } else { $h }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; "Devant : $([W]::GetForegroundWindow()), voulu : $but"; Check "Alt + Tab $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
 Start-Sleep 4; Check 'ensuite la barre de Windows est de nouveau sans doublon' (-not (Bar-Has '*Notepad*'))
 
 Hover-Np; Shot '72-apercu'; $p1 = By-Id 'peek-window'; "Aperçus : $(@($p1 | % { $_.Current.Name }) -join ' | ')"; Check 'l''aperçu montre les deux fenêtres' ($p1.Count -eq 2)
 $c = Center $p1[0]; $bm = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($bm).CopyFromScreen([int]$c[0] - 30, [int]$c[1], 0, 0, (New-Object Drawing.Size 60, 40)); $blancs = 0; foreach ($x in 0..59) { foreach ($y in 0..39) { $q = $bm.GetPixel($x, $y); if ($q.R -gt 240 -and $q.G -gt 240 -and $q.B -gt 240) { $blancs++ } } }; "Points blancs dans l'aperçu : $blancs / 2400"; Check 'avec la vraie image de la fenêtre' ($blancs -gt 1500)
 [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Check 'il reste quand la souris est dessus' ((By-Id 'peek-window').Count -eq 2); Shot '73-apercu-survol'
 [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 1; Hover-Np; Shot '74-apercu-reduite'; $n1b = foreach ($e in By-Id 'peek-window') { $e }; Check 'la fenêtre réduite y est aussi' (@($n1b).Count -eq 2)
-foreach ($tour in 0, 1) { if (-not [W]::IsIconic($h)) { break }; if ($tour) { Hover-Np }; $c = Center @(By-Id 'peek-window')[$tour]; Click-At $c[0] ($c[1] + 20); Start-Sleep 1 }; Check 'un clic ouvre la fenêtre choisie' (-not [W]::IsIconic($h) -and [W]::GetForegroundWindow() -eq $h); Check 'et ferme l''aperçu' ((By-Id 'peek-window').Count -eq 0)
+foreach ($i in 0, 1) { if (-not [W]::IsIconic($h)) { break }; if ($i) { Hover-Np }; $c = Center @(By-Id 'peek-window')[$i]; Click-At $c[0] ($c[1] + 20); Start-Sleep 1 }; Check 'un clic ouvre la fenêtre choisie' (-not [W]::IsIconic($h) -and [W]::GetForegroundWindow() -eq $h); Check 'et ferme l''aperçu' ((By-Id 'peek-window').Count -eq 0)
 Hover-Np; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Fermer la fenêtre'))) { $e } }; $c = Center @($x)[0]; $k0 = @(Get-Process notepad).Count; Click-At $c[0] $c[1]; Start-Sleep 2; Check 'la croix ferme la fenêtre' (@(Get-Process notepad).Count -eq $k0 - 1); Check 'et l''aperçu se met à jour' ((By-Id 'peek-window').Count -le 1)
 [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Check 'il part quand la souris s''en va' ((By-Id 'peek-window').Count -eq 0)
 # Quitter remet tout dans la barre de Windows
@@ -506,9 +506,9 @@ public static class Dnd {
   public static string Lire() { for (int i = 0; ; i++) try { string p; ((I)new S()).Get(out p); return p == null || p.EndsWith("Unrestricted") ? "désactivé" : "activé"; } catch (COMException) { if (i > 5) throw; System.Threading.Thread.Sleep(150); } } }
 '@
 foreach ($i in 1..5) {
-  Click-Tile 'cc-mode-0'; Start-Sleep 2; $a = "$(State 'cc-dnd') / $([Dnd]::Lire())"; Click-Tile 'cc-mode-0'; Start-Sleep 3; $b = "$(State 'cc-dnd') / $([Dnd]::Lire())"
-  "Mode Jeu, passage $i, affiché / Windows : $a, puis $b"; Check 'le mode Jeu coupe les notifications, affiché et en vrai' ($a -eq 'activé / activé')
-  Check 'un deuxième clic remet comme avant' ((State 'cc-mode-0') -eq 'désactivé' -and $b -eq 'désactivé / désactivé' -and (State 'cc-awake') -eq 'désactivé')
+  Click-Tile 'cc-mode-0'; Start-Sleep 2; $enJeu = "$(State 'cc-dnd') / $([Dnd]::Lire())"; Click-Tile 'cc-mode-0'; Start-Sleep 3; $apres = "$(State 'cc-dnd') / $([Dnd]::Lire())"
+  "Mode Jeu, passage $i, affiché / Windows : $enJeu, puis $apres"; Check 'le mode Jeu coupe les notifications, affiché et en vrai' ($enJeu -eq 'activé / activé')
+  Check 'un deuxième clic remet comme avant' ((State 'cc-mode-0') -eq 'désactivé' -and $apres -eq 'désactivé / désactivé' -and (State 'cc-awake') -eq 'désactivé')
 }
 $c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '82-mode-nuit'; Click-Row 'Écran toujours allumé : Oui'; Start-Sleep 1; Check 'le mode Nuit se règle' ((Conf).Modes[2].Awake -eq $true); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
