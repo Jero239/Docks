@@ -39,26 +39,26 @@ namespace Docks
         /// <summary>État actuel ; en cas d'échec passager du service, la dernière valeur connue.</summary>
         public static bool Get()
         {
-            try { Service().GetUserSelectedProfile(out var p); failing = false; return last = p != null && p != Off; }
+            try { string p = null; Ask(s => s.GetUserSelectedProfile(out p)); failing = false; return last = p != null && p != Off; }
             catch (Exception e) { if (!failing) Log.Write("Ne pas déranger (lecture)", e); failing = true; return last; }
         }
         public static bool Set(bool on)
         {
             try
             {
-                Service().SetUserSelectedProfile(on ? On : Off);
+                Ask(s => s.SetUserSelectedProfile(on ? On : Off));
                 if (Get() == on && !failing) return true;
                 Log.Write("Ne pas déranger : Windows a ignoré le changement");
             }
             catch (Exception e) { Log.Write("Ne pas déranger (écriture)", e); }
             return false;
         }
-        static IQuietHoursSettings Service()
+        static void Ask(Action<IQuietHoursSettings> what)
         {
-            // Le service de Windows s'arrête quand il ne sert pas ; le premier appel peut échouer le temps qu'il redémarre.
+            // Le service de Windows s'arrête quand il ne sert pas : à chaque étape, un appel peut échouer le temps qu'il redémarre.
             for (int i = 0; ; i++)
-                try { return (IQuietHoursSettings)new QuietHoursSettings(); }
-                catch (COMException) when (i < 3) { Thread.Sleep(120); }
+                try { what((IQuietHoursSettings)new QuietHoursSettings()); return; }
+                catch (Exception e) when (i < 5 && (e is COMException || e is InvalidCastException)) { Thread.Sleep(150); }
         }
 
         [ComImport, Guid("F53321FA-34F8-4B7F-B9A3-361877CB94CF")] class QuietHoursSettings { }

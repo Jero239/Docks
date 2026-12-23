@@ -122,7 +122,7 @@ namespace Docks
         [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
 
         // ---- Les icônes de la zone de notification, dans leur petite fenêtre, sans montrer la barre
-        static AutomationElement arrow; static bool popping;
+        static AutomationElement arrow; static bool popping; public static bool IconsOn => popping || Overflow != IntPtr.Zero;
         static IntPtr Overflow => Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null) is var o && Native.IsWindowVisible(o) ? o : IntPtr.Zero;
         /// <summary>Ouvre la fenêtre des icônes au-dessus d'une case, ou la referme.</summary>
         public static async void Icons(int x, int bottom)
@@ -346,7 +346,7 @@ namespace Docks
             foreach (var f in S.MainPins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
             foreach (var (key, ws) in loose) Reuse("win:" + key, () => { var w = ws[0]; var shell = w.Aumid != null ? Apps.AppsFolder + w.Aumid : null; var name = (shell != null ? Icons.DisplayName(shell) : null) ?? (w.Exe != null ? Apps.Describe(w.Exe) : null) ?? w.Title; return App("win:" + key, () => name, shell ?? w.Exe, w.Exe); });
             Reuse("main-sep", () => new Tile("main-sep", TileKind.Separator, null).With(t => { t.Width = 1; t.Height = Tile.Design; }));
-            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = () => { dock.ClosePanel(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
+            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = () => { dock.ClosePanel(); Hush(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
             Reuse("main-state", () => new Tile("main-state", TileKind.Control, state) { Long = 1.5, LabelText = () => clock.Elapsed.TotalSeconds < soundUntil ? Sound() : "Paramètres" }.With(t => { t.Click = () => Open(t, w => ControlCenter.Build(w, dock)); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; Volume(t); }; }));
             Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = 1.85, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
 
@@ -400,7 +400,7 @@ namespace Docks
             mouseX = p.X; if (!WindowsBar.Lent) slideGoal = 0;
             if (pressed != null && !dragging && (p - pressAt).Length > 8 && pressed.Fav != null) { dragging = true; Hush(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
-            zoomGoal = 1; var t = Under(p); if (t != hover) { hover = t; if (t == null || dock.PanelOn) Hush(); else if (peek == null || t.Windows.Count == 0) Bubble(t); peeking.Start(); }
+            zoomGoal = 1; var t = Under(p); if (t != hover) { hover = t; if (t == null || dock.PanelOn || WindowsBar.IconsOn) Hush(); else if (peek == null || t.Windows.Count == 0) Bubble(t); peeking.Start(); }
             Wake();
         }
         void Leave() { zoomGoal = 0; hover = null; if (notice == null) Hush(); Rest(); }
