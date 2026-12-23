@@ -461,7 +461,7 @@ namespace Docks
             root.Children.Add(Ui.Head("Éléments affichés"));
             foreach (var (id, name) in DockWindow.Optional)
                 root.Children.Add(Ui.Switch(name, !S.Hidden.Contains(id), v => { S.Hidden.Remove(id); if (!v) S.Hidden.Add(id); dock.SettingsChanged(); }));
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 620 };
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
     }
 }
