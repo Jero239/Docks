@@ -60,8 +60,10 @@ namespace Docks
         static Settings S => Settings.Current;
         double ColumnWidth => baseSize + 2 * Pad;
 
-        public DockWindow()
+        readonly bool updated;
+        public DockWindow(bool updated)
         {
+            this.updated = updated;
             Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font");
@@ -94,7 +96,7 @@ namespace Docks
         void Rest()
         {
             Captures(); KeepClips(); second.Start(); Tick();
-            Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => LookForUpdate(false));
+            Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 
         // ------------------------------------------------------------------ Fenêtre et écran

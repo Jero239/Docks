@@ -52,13 +52,12 @@ namespace Docks
             if (S.HiddenApps == null) { S.HiddenApps = Apps.Defaults().Where(d => !S.Favorites.Any(f => string.Equals(f.Path, d.Path, StringComparison.OrdinalIgnoreCase))).ToList(); Settings.Save(); }
             Chrono.Step("réglages"); Theme.Apply(); Chrono.Step("thème");
             if (Theme.Transparency) { await Backdrop.Probe(); Theme.Apply(); }
-            Chrono.Step("flou"); dock = new DockWindow(); Chrono.Step("construit");
+            Chrono.Step("flou"); dock = new DockWindow(updated); Chrono.Step("construit");
             dock.Show(); Chrono.Step("montré");
             int im = 0; EventHandler r = null; r = (s, a) => { if (im == 0) Chrono.Step("image 1"); if (++im == 3) { Chrono.Step("image 3"); Chrono.End(); System.Windows.Media.CompositionTarget.Rendering -= r; } }; System.Windows.Media.CompositionTarget.Rendering += r;
             Chrono.Step("souris"); _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(MouseBattery.Start));
             if (updated)
             {
-                _ = System.Threading.Tasks.Task.Run(Updater.Clean);
                 dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"La version {Updater.Current.ToString(3)} est installée.");
             }
             SystemEvents.UserPreferenceChanged += (s, a) =>

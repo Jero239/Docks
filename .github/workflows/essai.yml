@@ -3,10 +3,10 @@ on: { push: { paths: ['test/chrono.ps1'] } }
 jobs:
   chrono:
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 5 }
+        with: { fetch-depth: 8 }
       - shell: pwsh
         run: |
           dotnet build src/Docks.csproj -c Release | Select-Object -Last 3

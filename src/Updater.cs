@@ -80,6 +80,7 @@ namespace Docks
                 }
             }
             catch (Exception e) { Log.Write("Recherche d'une mise à jour", e); }
+            if (best == null) try { Directory.Delete(Temp, true); } catch (Exception) { /* encore ouvert : effacé la prochaine fois */ }
             readyFile = file; Ready = best; link = digest = null; return best != null;
         }
 
