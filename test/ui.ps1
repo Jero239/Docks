@@ -40,10 +40,6 @@ Set-ItemProperty $pers EnableTransparency 1; Set-ItemProperty $pers AppsUseLight
 Remove-Item "$env:APPDATA\Docks" -Recurse -ErrorAction SilentlyContinue
 
 "--- Diagnostic"
-# TEMPORAIRE
-dotnet build test/verre -c Release -o verre-bin | Select-String error
-$v = Start-Process verre-bin/Verre.exe -PassThru -RedirectStandardOutput v.txt; Start-Sleep 3; Shot '00-verre'; $v.WaitForExit(); Get-Content v.txt
-# FIN TEMPORAIRE
 Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
@@ -74,6 +70,19 @@ function Open-Panel($id, $name) {
 [U]::SetCursorPos(300, 500) | Out-Null
 $i = 3
 foreach ($id in 'apps', 'mouse', 'sound', 'net', 'bt', 'screen', 'power', 'downloads') { Open-Panel $id ("{0:00}-{1}-sombre" -f $i++, $id) }
+
+# Vrais glisser-déposer : réordonner, puis retirer du dock
+function Favs { ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Favorites | % Name) -join ', ' }
+function Drag($x1, $y1, $x2, $y2, $shot) {
+  [U]::SetCursorPos($x1, $y1) | Out-Null; Start-Sleep -Milliseconds 600; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
+  1..25 | % { [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $_ / 25), [int]($y1 + ($y2 - $y1) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }
+  Start-Sleep -Milliseconds 400; if ($shot) { Shot $shot }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+  [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
+}
+$f0 = Favs; $f = (Tile 'fav:C:\Windows\explorer.exe').Current.BoundingRectangle; $x = [int]($f.X + 24); $y = [int]($f.Y + 24)
+Drag $x $y $x ($y + 95) '11-a-reordonner'; $f1 = Favs; "Ordre : $f0  ->  $f1"; if ($f1 -eq $f0) { throw 'Le réordonnancement ne marche pas' }
+$f = (Tile 'fav:C:\Windows\explorer.exe').Current.BoundingRectangle
+Drag ([int]($f.X + 24)) ([int]($f.Y + 24)) ([int]($f.X - 160)) ([int]($f.Y + 24)) '11-b-retirer'; $f2 = Favs; "Après retrait : $f2"; if ($f2 -match 'Explorateur') { throw 'Le retrait ne marche pas' }
 
 # Bascules
 foreach ($id in 'dnd', 'awake') { (Tile $id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; "$id -> " + (Tile $id).Current.Name }

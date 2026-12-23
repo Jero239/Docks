@@ -14,7 +14,7 @@ namespace Docks
         Mutex single;
         DockWindow dock;
 
-        protected override void OnStartup(StartupEventArgs e)
+        protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
             DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; };
@@ -28,6 +28,7 @@ namespace Docks
             Settings.Load();
             if (Settings.Current.Favorites == null) { Settings.Current.Favorites = Apps.Defaults(); Settings.Save(); }
             Theme.Apply();
+            if (Theme.Transparency) { await Backdrop.Probe(); Theme.Apply(); }
             dock = new DockWindow();
             dock.Show();
             MouseBattery.Start();

@@ -58,6 +58,9 @@ namespace Docks
         [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern int GetApplicationUserModelId(IntPtr h, ref int n, StringBuilder s);
         [DllImport("powrprof")] public static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
 
+        [DllImport("user32")] public static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32")] public static extern uint GetPixel(IntPtr dc, int x, int y);
         [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr h);
 
         // ---- Réservation d'espace (AppBar)

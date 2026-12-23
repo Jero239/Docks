@@ -39,10 +39,11 @@ namespace Docks
         {
             Dark = Read("AppsUseLightTheme", 1) == 0;
             Transparency = Read("EnableTransparency", 1) != 0 && !SystemParameters.HighContrast;
-            var solid = Transparency ? "" : "FF";
+            // Opacité du fond : verre flouté, translucide sans flou, ou opaque si les effets de transparence sont coupés.
+            string Glass(string blurred, string plain) => !Transparency ? "FF" : Backdrop.Current == Backdrop.Mode.None ? plain : blurred;
             if (Dark)
             {
-                Set("Tint", solid == "" ? "#8C1C1C1E" : "#FF1C1C1E"); Set("PanelTint", solid == "" ? "#B31C1C1E" : "#FF1C1C1E");
+                Set("Tint", "#" + Glass("8C", "D9") + "1C1C1E"); Set("PanelTint", "#" + Glass("B3", "F0") + "1C1C1E"); Set("Face", "#FF3A3A3C");
                 Set("Fg", "#FFFFFFFF"); Set("Fg2", "#B3FFFFFF");
                 Set("Fill", "#24FFFFFF"); Set("FillHover", "#33FFFFFF"); Set("Card", "#14FFFFFF");
                 Set("Track", "#33FFFFFF"); Set("Stroke", "#38FFFFFF"); Set("StrokeOuter", "#80000000"); Set("Sep", "#40FFFFFF");
@@ -51,7 +52,7 @@ namespace Docks
             }
             else
             {
-                Set("Tint", solid == "" ? "#80F2F2F7" : "#FFF2F2F7"); Set("PanelTint", solid == "" ? "#BFF6F6F9" : "#FFF6F6F9");
+                Set("Tint", "#" + Glass("80", "D9") + "ECECF1"); Set("PanelTint", "#" + Glass("BF", "F0") + "F6F6F9"); Set("Face", "#FFFFFFFF");
                 Set("Fg", "#FF1D1D1F"); Set("Fg2", "#B31D1D1F");
                 Set("Fill", "#14000000"); Set("FillHover", "#21000000"); Set("Card", "#73FFFFFF");
                 Set("Track", "#26000000"); Set("Stroke", "#99FFFFFF"); Set("StrokeOuter", "#2E000000"); Set("Sep", "#30000000");

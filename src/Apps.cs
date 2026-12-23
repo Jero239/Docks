@@ -24,18 +24,32 @@ namespace Docks
             if (string.IsNullOrEmpty(path)) return null;
             var key = size + "|" + path;
             if (!fresh && cache.TryGetValue(key, out var hit)) return hit;
-            ImageSource img = null;
+            BitmapSource img = null;
             try
             {
-                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 &&
-                    ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, 0x104 /*ICONONLY | SCALEUP : sans cadre autour des petites icônes*/, out var hbm) == 0)
-                {
-                    try { img = FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
-                }
+                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0)
+                    // Quand l'icône est trop petite, Windows l'entoure d'un cadre : on redemande alors une taille plus basse.
+                    foreach (var n in new[] { size, 48, 32 })
+                    {
+                        if (((IShellItemImageFactory)o).GetImage(new SIZE { cx = n, cy = n }, 4 /*ICONONLY*/, out var hbm) != 0) continue;
+                        try { img = FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
+                        if (!Framed(img)) break;
+                    }
             }
             catch (Exception e) { Log.Write("Icône de " + path, e); }
             if (img != null) cache[key] = img;
             return img;
+        }
+
+        /// <summary>Vrai si l'image a un liseré uni sur tout son bord et du vide juste à l'intérieur.</summary>
+        static bool Framed(BitmapSource b)
+        {
+            int w = b.PixelWidth, h = b.PixelHeight;
+            if (b.Format != PixelFormats.Pbgra32 || w < 40) return false;
+            var p = new int[w * h]; b.CopyPixels(p, w * 4, 0);
+            int edge = p[w / 2]; if ((edge >> 24 & 255) < 40) return false;
+            for (int x = 0; x < w; x++) if (p[x] != edge || p[(h - 1) * w + x] != edge) return false;
+            return (p[(h / 16 + 1) * w + w / 2] >> 24 & 255) == 0;
         }
 
         static BitmapSource FromHBitmap(IntPtr hbm)

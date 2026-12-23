@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
 using WColor = Windows.UI.Color;
@@ -13,21 +14,59 @@ namespace Docks
     /// </summary>
     sealed class Backdrop : IDisposable
     {
+        /// <summary>Column : une fenêtre fixe, seule la forme bouge. Tight : la fenêtre épouse la forme. None : pas de flou.</summary>
+        public enum Mode { Column, Tight, None }
+        public static Mode Current { get; private set; } = Mode.None;
+
         static Compositor compositor;
         static object queue;
+        readonly Mode mode;
+        RECT area;
 
         public readonly IntPtr Hwnd;
         readonly DesktopWindowTarget target;
         readonly SpriteVisual visual;
         readonly CompositionRoundedRectangleGeometry shape;
 
-        public Backdrop()
+        /// <summary>
+        /// Le flou dépend de la carte graphique et de la version de Windows ; en cas d'échec, Windows peint du noir.
+        /// On l'essaie donc au démarrage sur un petit carré blanc, et on ne garde que ce qui marche vraiment.
+        /// </summary>
+        public static async Task Probe()
         {
+            foreach (var m in new[] { Mode.Column, Mode.Tight })
+            {
+                var wa = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; const int n = 48;
+                var r = new RECT { Left = wa.Right - n, Top = wa.Top + wa.Height / 2, Right = wa.Right, Bottom = wa.Top + wa.Height / 2 + n };
+                var white = Native.CreateWindowEx(Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST, "Static", "",
+                    0x80000006 /*WS_POPUP | SS_WHITERECT*/, r.Left, r.Top, n, n, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                Native.ShowWindow(white, Native.SW_SHOWNOACTIVATE);
+                var glass = new Backdrop(m);
+                glass.Place(r); glass.SetShape(0, 0, n, n, 0);
+                glass.Show(true, true);
+                await Task.Delay(150);
+                var dc = Native.GetDC(IntPtr.Zero);
+                uint c = Native.GetPixel(dc, r.Left + n / 2, r.Top + n / 2);
+                Native.ReleaseDC(IntPtr.Zero, dc);
+                bool ok = glass.visual != null && c != 0xFFFFFFFF && (c & 255) + (c >> 8 & 255) + (c >> 16 & 255) > 60;
+                glass.Dispose(); Native.DestroyWindow(white);
+                if (ok) { Current = m; return; }
+            }
+            Current = Mode.None;
+            Log.Write("Flou non disponible sur ce PC : fond translucide simple");
+        }
+
+        public Backdrop() : this(Current) { }
+
+        Backdrop(Mode m)
+        {
+            mode = m;
             Hwnd = Native.CreateWindowEx(
-                Native.WS_EX_NOREDIRECTIONBITMAP | Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT |
+                (m == Mode.Column ? Native.WS_EX_LAYERED : 0) | Native.WS_EX_NOREDIRECTIONBITMAP | Native.WS_EX_TRANSPARENT |
                 Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST,
                 "Static", "", 0x80000000 /*WS_POPUP*/, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-            Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
+            if (m == Mode.Column) Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
+            if (m == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
             try
             {
                 if (compositor == null)
@@ -56,7 +95,9 @@ namespace Docks
         public void SetShape(double x, double y, double w, double h, double radius)
         {
             if (visual == null) return;
-            visual.Offset = new Vector3((float)x, (float)y, 0);
+            if (mode == Mode.Tight)
+                Native.SetWindowPos(Hwnd, IntPtr.Zero, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | 4 /*NOZORDER*/);
+            else visual.Offset = new Vector3((float)x, (float)y, 0);
             var size = new Vector2((float)Math.Max(0, w), (float)Math.Max(0, h));
             visual.Size = size; shape.Size = size;
             shape.CornerRadius = new Vector2((float)radius);
@@ -70,10 +111,17 @@ namespace Docks
             visual.StartAnimation("Opacity", a);
         }
 
-        public void Place(RECT r) =>
-            Native.SetWindowPos(Hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
+        public void Place(RECT r)
+        {
+            area = r;
+            if (mode != Mode.Tight) Native.SetWindowPos(Hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
+        }
 
-        public void Show(bool on) => Native.ShowWindow(Hwnd, on && Theme.Transparency ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
+        public void Show(bool on, bool force = false)
+        {
+            bool visible = on && visual != null && (force || Theme.Transparency);
+            Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
+        }
 
         public void Dispose()
         {

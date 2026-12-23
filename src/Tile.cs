@@ -89,7 +89,7 @@ namespace Docks
         public string Glyph { set => glyph.Text = value; }
         public void Active(string color)
         {
-            SetResourceReference(BackgroundProperty, color ?? "Fill");
+            SetResourceReference(BackgroundProperty, color ?? "Face");
             if (color == null) glyph.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else glyph.Foreground = Brushes.White;
         }
     }
