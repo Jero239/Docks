@@ -64,7 +64,8 @@ namespace Docks
         /// <summary>Lâchée assez loin, ou lancée d'un geste vif, elle continue sa route ; sinon elle revient.</summary>
         void Release()
         {
-            pulling = false; ReleaseMouseCapture(); if (closing) return; Native.GetCursorPos(out var p); double x = p.X - (grip ?? p).X; grip = null;
+            Native.GetCursorPos(out var p); double x = p.X - (grip ?? p).X;
+            pulling = false; grip = null; ReleaseMouseCapture(); if (closing) return; // lâcher la souris renvoie aussitôt un mouvement : la distance est mesurée avant
             if (Environment.TickCount - moved > 120) speed = 0;
             if (x > w * .3 || x > 20 * k && speed > 700 * k) Dismiss(true); else Slide(0, 1, 220, EasingMode.EaseOut, null);
         }
