@@ -45,6 +45,10 @@ namespace Docks
             var o = new StringBuilder($"Docks {typeof(App).Assembly.GetName().Version} — {Environment.OSVersion} — {DateTime.Now}\r\n\r\n");
             void Try(string n, Func<object> f) { try { o.AppendLine($"{n} : {f()}"); } catch (Exception x) { o.AppendLine($"{n} : ERREUR {x.GetType().Name} {x.Message}"); } }
             Try("Volume", () => Audio.Volume);
+            Try("Volume (écriture)", () => { var v = Audio.Volume; if (v < 0) return "pas de sortie"; Audio.Volume = v; return Math.Abs(Audio.Volume - v) < .02 ? "ok" : "ignorée"; });
+            Try("Micro", () => Audio.HasMic);
+            Try("Accès aux radios", () => System.Threading.Tasks.Task.Run(async () => await global::Windows.Devices.Radios.Radio.RequestAccessAsync()).Result);
+            Try("Mode du flou", () => { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return "transparence=" + k?.GetValue("EnableTransparency"); });
             Try("Sorties audio", () => string.Join(" | ", Audio.Outputs().Select(a => a.Name + (a.Default ? " *" : ""))));
             Try("Ne pas déranger", () => Dnd.Get());
             Try("Réseau", () => { Net.Refresh(); return Net.Label; });
@@ -60,6 +64,8 @@ namespace Docks
             o.AppendLine("\r\nPériphériques HID (la souris doit y figurer) :");
             foreach (var d in MouseBattery.Enumerate())
                 o.AppendLine($"  {d.Vid:X4}:{d.Pid:X4} page {d.UsagePage:X4} usage {d.Usage:X4} entrée {d.InLen} sortie {d.OutLen} {d.Product}{(d.IsBatteryInterface ? "  <- interrogé" : "")}");
+            o.AppendLine("\r\nJournal (fin) :");
+            Try("", () => { var l = Path.Combine(Log.Dir, "docks.log"); return File.Exists(l) ? "\r\n" + string.Join("\r\n", File.ReadLines(l).Reverse().Take(60).Reverse()) : "vide"; });
             Directory.CreateDirectory(Log.Dir);
             var file = Path.Combine(Log.Dir, "diagnostic.txt");
             File.WriteAllText(file, o.ToString(), Encoding.UTF8);

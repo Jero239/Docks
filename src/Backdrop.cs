@@ -56,15 +56,16 @@ namespace Docks
             Log.Write("Flou non disponible sur ce PC : fond translucide simple");
         }
 
-        public Backdrop() : this(Current) { }
+        /// <param name="owner">Fenêtre au-dessus de laquelle celle-ci doit toujours rester.</param>
+        public Backdrop(IntPtr owner = default) : this(Current, owner) { }
 
-        Backdrop(Mode m)
+        Backdrop(Mode m, IntPtr owner = default)
         {
             mode = m;
             Hwnd = Native.CreateWindowEx(
                 (m == Mode.Column ? Native.WS_EX_LAYERED : 0) | Native.WS_EX_NOREDIRECTIONBITMAP | Native.WS_EX_TRANSPARENT |
                 Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST,
-                "Static", "", 0x80000000 /*WS_POPUP*/, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                "Static", "", 0x80000000 /*WS_POPUP*/, 0, 0, 1, 1, owner, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (m == Mode.Column) Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
             if (m == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
             try
@@ -102,6 +103,8 @@ namespace Docks
             visual.Size = size; shape.Size = size;
             shape.CornerRadius = new Vector2((float)radius);
         }
+
+        public void SetOpacity(double o) { if (visual != null) visual.Opacity = (float)o; }
 
         public void FadeIn(int ms)
         {

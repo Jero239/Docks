@@ -34,6 +34,8 @@ namespace Docks
         [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h, uint c);
         [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32")] public static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
         [DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("user32")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
         [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);

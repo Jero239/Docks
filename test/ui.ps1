@@ -56,58 +56,82 @@ function Tile($id) {
   $c2 = New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id
   foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e } }
 }
-$snd = Tile 'dnd'; $rc = $snd.Current.BoundingRectangle; "Case dnd : $rc ($($snd.Current.Name))"
-$cx = [int]($rc.X + $rc.Width / 2)
-[U]::SetCursorPos($cx - 1, [int]($rc.Y)) | Out-Null; Start-Sleep -Milliseconds 200
-1..6 | % { [U]::SetCursorPos($cx, [int]($rc.Y + $rc.Height / 2 + $_)) | Out-Null; Start-Sleep -Milliseconds 60 }; Start-Sleep 1
-Shot '02-survol-sombre'
 
-function Open-Panel($id, $name) {
-  $e = Tile $id; if (-not $e) { "Case absente : $id"; return }
-  $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3
-  Shot $name; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500
+# De vrais clics, comme à la souris
+function Click-At($x, $y, $right) {
+  [U]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 350
+  if ($right) { [U]::mouse_event(8, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(16, 0, 0, 0, [IntPtr]::Zero) }
+  else { [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
+  Start-Sleep -Milliseconds 700
 }
-[U]::SetCursorPos(300, 500) | Out-Null
-$i = 3
-foreach ($id in 'apps', 'mouse', 'sound', 'net', 'bt', 'screen', 'power', 'downloads') { Open-Panel $id ("{0:00}-{1}-sombre" -f $i++, $id) }
+function Center($e) { $r = $e.Current.BoundingRectangle; @(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)) }
+function Click-Tile($id) { $e = Tile $id; if (-not $e) { throw "Case absente : $id" }; $c = Center $e; Click-At $c[0] $c[1] }
+function Named($name) {
+  $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name
+  foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e } }
+}
+function Click-Named($name) {
+  $e = Named $name; if (-not $e) { throw "Élément introuvable : $name" }
+  $si = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$si)) { $si.ScrollIntoView() }
+  $c = Center $e; Click-At $c[0] $c[1]
+}
+function Side-Open { [bool](Tile 'power') -and -not (Tile 'power').Current.IsOffscreen }
+function Outside { Click-At 700 980 }
+function Check($what, $ok) { if (-not $ok) { Shot 'echec'; if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $what" }; "ok : $what" }
+$all = 'apps', 'mouse', 'sound', 'net', 'bt', 'screen', 'dnd', 'awake', 'power', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; sound = 'Son'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; power = 'Veille et arrêt'; downloads = 'Téléchargements'; trash = 'Corbeille' }
 
-# Vrais glisser-déposer : réordonner, puis retirer du dock
+# 1. Barre secondaire
+Check 'la barre secondaire est fermée au départ' (-not (Side-Open))
+Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-barre-secondaire'; Check 'la barre secondaire s''ouvre' (Side-Open)
+$c = Center (Tile 'dnd'); 1..6 | % { [U]::SetCursorPos([int]$c[0], [int]$c[1] + $_) | Out-Null; Start-Sleep -Milliseconds 60 }; Start-Sleep 1; Shot '03-survol-barre'
+$n = 4
+foreach ($id in 'sound', 'net', 'bt', 'screen', 'power') {
+  Click-Tile $id; Start-Sleep 2; Shot ("{0:00}-{1}" -f $n++, $id)
+  Check "panneau $id ouvert" (@($A::RootElement.FindAll($T::Children, $c1)).Count -ge 2)
+  Click-Tile $id; Check "panneau $id refermé" (@($A::RootElement.FindAll($T::Children, $c1)).Count -eq 1)
+}
+Click-Tile 'dnd'; Start-Sleep 1; Check 'ne pas déranger activé' ((Tile 'dnd').Current.Name -match ': activé')
+Click-Tile 'awake'; Check 'écran gardé allumé' ((Tile 'awake').Current.Name -match 'gardé'); Check 'Windows confirme' ([bool]((powercfg /requests | Out-String) -match 'Docks.exe'))
+Shot '09-actifs'
+Click-Tile 'dnd'; Start-Sleep 1; Check 'ne pas déranger désactivé' ((Tile 'dnd').Current.Name -match 'désactivé')
+Click-Tile 'awake'; Check 'écran libéré' (-not ((powercfg /requests | Out-String) -match 'Docks.exe'))
+Outside; Check 'un clic ailleurs ferme la barre' (-not (Side-Open))
+
+# 2. Mode sombre, depuis le panneau Écran
+Click-Tile 'settings'; Click-Tile 'screen'; Start-Sleep 1; Click-Named 'Mode sombre'; Start-Sleep 2
+Check 'passage en clair' ((Get-ItemProperty $pers).AppsUseLightTheme -eq 1); Shot '10-clair'
+
+# 3. Désactiver puis réactiver chaque élément : la case doit disparaître, puis revenir
+Outside; Click-Tile 'settings'; Click-Tile 'dock'; Start-Sleep 1; Shot '11-reglages'
+foreach ($id in $all) {
+  Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
+  Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
+}
+Start-Sleep 1; Shot '12-tout-revenu'
+Outside; Start-Sleep 1
+
+# 4. Applications ouvertes et favoris
+Click-Tile 'mouse'; Start-Sleep 1; Shot '13-souris'; Outside
+Click-Tile 'apps'; Start-Sleep 4; $plus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) } ) | ? { $_.Current.Name -like 'Garder dans le dock*' } | Select-Object -First 1
 function Favs { ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Favorites | % Name) -join ', ' }
+$f0 = Favs; $c = Center $plus; Click-At $c[0] $c[1]; Start-Sleep 1; $f1 = Favs; "Favoris : $f0  ->  $f1"; Check 'le bouton + ajoute un favori' ($f1 -ne $f0); Outside
+
 function Drag($x1, $y1, $x2, $y2, $shot) {
   [U]::SetCursorPos($x1, $y1) | Out-Null; Start-Sleep -Milliseconds 600; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
   1..25 | % { [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $_ / 25), [int]($y1 + ($y2 - $y1) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }
   Start-Sleep -Milliseconds 400; if ($shot) { Shot $shot }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
   [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
 }
-$f0 = Favs; $f = (Tile 'fav:C:\Windows\explorer.exe').Current.BoundingRectangle; $x = [int]($f.X + 24); $y = [int]($f.Y + 24)
-Drag $x $y $x ($y + 95) '11-a-reordonner'; $f1 = Favs; "Ordre : $f0  ->  $f1"; if ($f1 -eq $f0) { throw 'Le réordonnancement ne marche pas' }
-$f = (Tile 'fav:C:\Windows\explorer.exe').Current.BoundingRectangle
-Drag ([int]($f.X + 24)) ([int]($f.Y + 24)) ([int]($f.X - 160)) ([int]($f.Y + 24)) '11-b-retirer'; $f2 = Favs; "Après retrait : $f2"; if ($f2 -match 'Explorateur') { throw 'Le retrait ne marche pas' }
+$f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
+$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
 
-# Bascules
-foreach ($id in 'dnd', 'awake') { (Tile $id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; "$id -> " + (Tile $id).Current.Name }
-"powercfg :"; powercfg /requests | Select-String -Context 0, 1 'DISPLAY|SYSTEM' | Out-String
-Shot '11-bascules'
-
-# Clic réel (clic droit sur le fond du dock) puis Réglages, en clair
-Set-ItemProperty $pers AppsUseLightTheme 1
-[U]::SystemParametersInfo(20, 0, $wp, 3) | Out-Null
-Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 5
-$c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
-Shot '12-repos-clair'
-Open-Panel 'sound' '13-son-clair'
-$rc = (Tile 'power').Current.BoundingRectangle
-[U]::SetCursorPos([int]($rc.X + $rc.Width / 2), [int]($rc.Bottom + 8)) | Out-Null; Start-Sleep 1
-[U]::mouse_event(8, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(16, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2; Shot '14-clic-droit'
-$c3 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Réglages du dock…'
-$item = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, $c3) }
-if ($item) { @($item)[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Shot '15-reglages' } else { 'Menu du dock introuvable' }
-[Windows.Forms.SendKeys]::SendWait('{ESC}')
-
-# Repos : le dock ne doit presque rien consommer
-[U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 8; $p.Refresh()
-"Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 8 * 100), ($p.WorkingSet64 / 1MB)
-if ($p.HasExited) { throw 'Le dock a planté pendant le test' }
+# 5. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
+Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
+"Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
+Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
-"--- Journal"; $log = "$env:APPDATA\Docks\docks.log"
-if (Test-Path $log) { Get-Content $log -Encoding UTF8 } else { 'vide' }
+$log = "$env:APPDATA\Docks\docks.log"
+# Tolérés : la machine de test n'a pas de carte graphique, et le service des notifications y démarre lentement.
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|0x800706BA' } })
+$err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

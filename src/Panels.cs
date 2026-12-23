@@ -279,7 +279,9 @@ namespace Docks
 
             async void Load()
             {
-                var l = await Brightness.Read(); bright.Children.Clear();
+                List<Screen_> l;
+                try { l = await Brightness.Read(); } catch (Exception e) { Log.Write("Lecture de la luminosité", e); l = new List<Screen_>(); }
+                bright.Children.Clear();
                 foreach (var s in l)
                 {
                     bright.Children.Add(Ui.Head(l.Count == 1 ? "Luminosité" : "Luminosité : " + s.Name));

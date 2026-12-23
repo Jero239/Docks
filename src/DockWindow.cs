@@ -24,20 +24,35 @@ namespace Docks
     {
         const double Pad = 7, Gap = 5, Edge = 8, SepSize = 15, LabelRoom = 270, Radius = 20;
 
+        /// <summary>Une rangée de cases sur son verre : le dock lui-même, ou la barre secondaire des paramètres.</summary>
+        class Bar
+        {
+            public readonly List<Tile> Tiles = new List<Tile>();
+            public readonly Border Glass = new Border { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) };
+            public readonly Border Outer = new Border { CornerRadius = new CornerRadius(Radius + 1), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+            public readonly Backdrop Drop;
+            public double Zoom, ZoomGoal, MouseY, Open, OpenGoal;
+            public Bar(Backdrop d)
+            {
+                Drop = d;
+                Glass.SetResourceReference(Border.BackgroundProperty, "Tint"); Glass.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+                Outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
+            }
+        }
+
         readonly Canvas canvas = new Canvas();
-        readonly Border glass = new Border { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) };
-        readonly Border outer = new Border { CornerRadius = new CornerRadius(Radius + 1), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        readonly Bar main, side; // side : la barre secondaire, à gauche du dock
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
         readonly Border bubble = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = LabelRoom - 40 };
-        readonly Backdrop backdrop = new Backdrop();
-        readonly List<Tile> tiles = new List<Tile>();
+        List<Tile> tiles => main.Tiles;
+        IEnumerable<Tile> AllTiles => main.Tiles.Concat(side.Tiles);
         readonly DispatcherTimer second = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         readonly Stopwatch clock = Stopwatch.StartNew();
 
         IntPtr hwnd;
         PanelWindow panel; Tile panelTile;
-        double baseSize = 48, zoomT, zoomGoal, mouseY, slide, slideGoal, lastFrame;   // slide : 0 visible, 1 rangé
+        double baseSize = 48, slide, slideGoal, lastFrame;   // slide : 0 visible, 1 rangé
         double pxScale = 1; bool rendering, hiddenForGame, placed;
         Tile hover, noticeTile; double noticeEnd;
         // glisser-déposer interne
@@ -45,24 +60,29 @@ namespace Docks
 
         static Settings S => Settings.Current;
         double ColumnWidth => baseSize + 2 * Pad;
+        double SideRight => ActualWidth - Edge - ColumnWidth - Edge; // bord droit de la barre secondaire
 
         public DockWindow()
         {
             Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font");
-            glass.SetResourceReference(Border.BackgroundProperty, "Tint"); glass.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
+            // Chaque fenêtre possède la suivante : les deux verres restent sous le dock, quoi qu'il arrive.
+            var under = new Backdrop(); side = new Bar(under); main = new Bar(new Backdrop(under.Hwnd)) { Open = 1, OpenGoal = 1 };
             bubble.SetResourceReference(Border.BackgroundProperty, "Bubble"); bubble.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
             bubbleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); bubble.Child = bubbleText;
-            canvas.Children.Add(hotEdge); canvas.Children.Add(outer); canvas.Children.Add(glass); canvas.Children.Add(bubble);
+            canvas.Children.Add(hotEdge);
+            foreach (var b in new[] { side, main }) { canvas.Children.Add(b.Outer); canvas.Children.Add(b.Glass); }
+            canvas.Children.Add(bubble);
             Panel.SetZIndex(bubble, 10);
             Content = canvas;
 
             BuildTiles();
-            new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Place(); backdrop.Show(true); Wake(); };
+            Loaded += (s, e) => { Place(); main.Drop.Show(true); Wake(); };
+            settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
+            outside.Tick += (s, e) => CloseSideOnOutsideClick();
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
             MouseRightButtonUp += (s, e) => { var t = Under(e.GetPosition(canvas)); ShowPanel(t, t?.Menu ?? (w => Panels.DockMenu(w, this))); };
@@ -100,13 +120,14 @@ namespace Docks
             Native.SetWindowPos(hwnd, IntPtr.Zero, scr.Bounds.Right - 100, wa.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
             pxScale = Native.GetDpiForWindow(hwnd) / 96.0;
             Fit(wa.Height / pxScale);
-            double w = ColumnWidth + Edge + baseSize * (S.Zoom - 1) + LabelRoom;
+            double w = 2 * (ColumnWidth + Edge) + baseSize * (S.Zoom - 1) + LabelRoom;
             int pw = (int)Math.Ceiling(w * pxScale);
             var r = new RECT { Left = scr.Bounds.Right - pw, Top = wa.Top, Right = scr.Bounds.Right, Bottom = wa.Bottom };
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
-            backdrop.Place(r);
+            main.Drop.Place(r); side.Drop.Place(r);
+            // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
+            if (placed) { settle.Stop(); settle.Start(); } else UpdateAppBar(scr);
             placed = true;
-            UpdateAppBar(scr);
             Wake();
         }
 
@@ -144,13 +165,14 @@ namespace Docks
         protected override void OnClosed(EventArgs e)
         {
             if (appBar) { var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = hwnd }; Native.SHAppBarMessage(1, ref d); }
-            backdrop.Dispose();
+            main.Drop.Dispose(); side.Drop.Dispose();
             base.OnClosed(e);
         }
 
-        public void Quit() { Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { backdrop.Show(!hiddenForGame); }
-        public void SettingsChanged() { Settings.Save(); BuildTiles(); Place(); }
+        public void Quit() { settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); side.Drop.Show(!hiddenForGame && side.Open > 0); }
+        readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        public void SettingsChanged() { BuildTiles(); Place(); }
 
         // ------------------------------------------------------------------ Contenu
 
@@ -165,14 +187,14 @@ namespace Docks
             ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
-        readonly BatteryRing ring = new BatteryRing(52);
+        BatteryRing Ring => tiles.FirstOrDefault(t => t.Id == "mouse" && !t.Leaving)?.Child as BatteryRing;
         readonly Dictionary<string, ControlFace> faces = new Dictionary<string, ControlFace>();
         long trashCount = -1;
 
         void BuildTiles()
         {
-            var order = new List<Tile>();
-            Tile Reuse(string id, Func<Tile> make) { var t = tiles.FirstOrDefault(x => x.Id == id && !x.Leaving) ?? make(); order.Add(t); return t; }
+            var order = new List<Tile>(); var bar = main;
+            Tile Reuse(string id, Func<Tile> make) { var t = bar.Tiles.FirstOrDefault(x => x.Id == id && !x.Leaving) ?? make(); order.Add(t); return t; }
             bool Has(string id) => !S.Hidden.Contains(id);
             void Sep(string id) { if (order.Count > 0 && !order[order.Count - 1].IsSeparator) Reuse(id, () => new Tile(id, TileKind.Separator, null)); }
 
@@ -181,24 +203,8 @@ namespace Docks
             // Applis ouvertes mais non épinglées
             foreach (var g in loose) Reuse("run:" + g.Key, () => LooseTile(g.Key, g.Value));
             Sep("s1");
-            if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, ring) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
-            if (Has("sound")) Control("sound", "\uE995", () => Audio.Volume < 0 ? "Son : aucune sortie" : Audio.Muted ? "Son coupé" : $"Son : {Math.Round(Audio.Volume * 100)} %", Panels.Sound).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; UpdateSound(); };
-            if (Has("net")) Control("net", "\uE774", () => Net.Label, Panels.Network);
-            if (Has("bt")) Control("bt", "\uE702", () => btOn == null ? "Bluetooth : absent" : btOn == true ? "Bluetooth : activé" : "Bluetooth : désactivé", Panels.Bluetooth);
-            if (Has("screen")) Control("screen", "\uE706", () => "Écran", Panels.Screen);
-            if (Has("dnd")) Control("dnd", "\uE708", () => "Ne pas déranger : " + (Dnd.Get() ? "activé" : "désactivé"), null).With(t =>
-            {
-                t.Click = () => { if (!Dnd.Set(!Dnd.Get())) Shell.Open("ms-settings:notifications"); Slow(); Notice(t, 1.6); };
-                t.Menu = w => Ui.Menu(w, ("Réglages des notifications…", () => Shell.Open("ms-settings:notifications")));
-            });
-            if (Has("awake")) Control("awake", "\uEC32", () => !Awake.Active ? "Garder l'écran allumé" : Awake.Until == null ? "Écran gardé allumé" : $"Écran allumé jusqu'à {Awake.Until:HH:mm}", null).With(t =>
-            {
-                t.Click = () => { Awake.Set(!Awake.Active); UpdateAwake(); Notice(t, 1.6); };
-                void For(double h) { Awake.Set(true, TimeSpan.FromHours(h)); UpdateAwake(); }
-                t.Menu = w => Ui.Menu(w, ("Pendant 30 minutes", () => For(.5)), ("Pendant 1 heure", () => For(1)), ("Pendant 2 heures", () => For(2)), ("Pendant 5 heures", () => For(5)),
-                    ("Sans limite", () => { Awake.Set(true); UpdateAwake(); }), ("Désactiver", () => { Awake.Set(false); UpdateAwake(); }));
-            });
-            if (Has("power")) Control("power", "\uE7E8", () => "Veille et arrêt", w => Panels.PowerMenu(w, hwnd));
+            if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
+            Control("settings", "\uE9E9", SettingsLabel, null).Click = () => ToggleSide(side.OpenGoal == 0);
             Sep("s2");
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, Icons.Get(Downloads))).With(t =>
             {
@@ -212,19 +218,33 @@ namespace Docks
                 t.Menu = w => Ui.Menu(w, ("Ouvrir", () => Shell.Open("shell:RecycleBinFolder")),
                     ("Vider la corbeille…", () => ShowPanel(t, p => Ui.Confirm(p, "Vider la corbeille ?", "Les éléments seront supprimés définitivement.", "Vider la corbeille", Trash.Empty))));
             });
-            if (order.Count > 0 && order[order.Count - 1].IsSeparator) order.RemoveAt(order.Count - 1);
+            if (order[order.Count - 1].IsSeparator) order.RemoveAt(order.Count - 1);
+            Reconcile(main, order);
 
-            foreach (var t in tiles.Where(t => !order.Contains(t)).ToList()) { t.Leaving = true; if (t.Dot != null) t.Dot.Visibility = Visibility.Hidden; }
-            foreach (var t in order.Where(t => !tiles.Contains(t)))
+            // ---- Barre secondaire
+            order = new List<Tile>(); bar = side;
+            if (Has("sound")) Control("sound", "\uE995", () => Audio.Volume < 0 ? "Son : aucune sortie" : Audio.Muted ? "Son coupé" : $"Son : {Math.Round(Audio.Volume * 100)} %", Panels.Sound).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; UpdateSound(); };
+            if (Has("net")) Control("net", "\uE774", () => Net.Label, Panels.Network);
+            if (Has("bt")) Control("bt", "\uE702", () => btOn == null ? "Bluetooth : absent" : btOn == true ? "Bluetooth : activé" : "Bluetooth : désactivé", Panels.Bluetooth);
+            if (Has("screen")) Control("screen", "\uE706", () => "Écran", Panels.Screen);
+            if (Has("dnd")) Control("dnd", "\uE708", () => "Ne pas déranger : " + (Dnd.Get() ? "activé" : "désactivé"), null).With(t =>
             {
-                canvas.Children.Add(t); if (t.Dot != null) { canvas.Children.Add(t.Dot); }
-            }
-            // Les cases qui s'en vont restent à leur place le temps de l'animation.
-            var next = new List<Tile>(order);
-            foreach (var t in tiles.Where(t => t.Leaving)) next.Insert(Math.Min(tiles.IndexOf(t), next.Count), t);
-            tiles.Clear(); tiles.AddRange(next);
+                t.Click = () => { if (!Dnd.Set(!Dnd.Get())) Shell.Open("ms-settings:notifications"); Slow(); Notice(t, 1.6); };
+                t.Menu = w => Ui.Menu(w, ("Réglages des notifications…", () => Shell.Open("ms-settings:notifications")));
+            });
+            if (Has("awake")) Control("awake", "\uEC32", () => !Awake.Active ? "Garder l'écran allumé" : Awake.Until == null ? "Écran gardé allumé" : $"Écran allumé jusqu'à {Awake.Until:HH:mm}", null).With(t =>
+            {
+                t.Click = () => { Awake.Set(!Awake.Active); UpdateState(); Notice(t, 1.6); };
+                void For(double h) { Awake.Set(true, TimeSpan.FromHours(h)); UpdateState(); }
+                t.Menu = w => Ui.Menu(w, ("Pendant 30 minutes", () => For(.5)), ("Pendant 1 heure", () => For(1)), ("Pendant 2 heures", () => For(2)), ("Pendant 5 heures", () => For(5)),
+                    ("Sans limite", () => { Awake.Set(true); UpdateState(); }), ("Désactiver", () => { Awake.Set(false); UpdateState(); }));
+            });
+            if (Has("power")) Control("power", "\uE7E8", () => "Veille et arrêt", w => Panels.PowerMenu(w, hwnd));
+            Control("dock", "\uE713", () => "Réglages du dock", w => Panels.DockSettings(w, this));
+            Reconcile(side, order);
+
             shapeKey = Key();
-            UpdateSound(); UpdateAwake(); ring.Update();
+            UpdateSound(); UpdateState(); Ring?.Update();
             Wake();
 
             Tile Control(string id, string glyph, Func<string> label, Func<PanelWindow, UIElement> open) => Reuse(id, () =>
@@ -233,6 +253,46 @@ namespace Docks
                 if (open != null) t.Click = () => ShowPanel(t, open);
                 return t;
             }).With(t => t.LabelText = label);
+        }
+
+        /// <summary>Fait passer une barre à sa nouvelle liste de cases ; les partantes restent le temps de leur animation.</summary>
+        void Reconcile(Bar bar, List<Tile> order)
+        {
+            foreach (var t in bar.Tiles.Where(t => !order.Contains(t))) { t.Leaving = true; if (t.Dot != null) t.Dot.Visibility = Visibility.Hidden; }
+            foreach (var t in order.Where(t => !bar.Tiles.Contains(t)))
+            {
+                canvas.Children.Add(t); if (t.Dot != null) canvas.Children.Add(t.Dot);
+            }
+            var next = new List<Tile>(order);
+            foreach (var t in bar.Tiles.Where(t => t.Leaving)) next.Insert(Math.Min(bar.Tiles.IndexOf(t), next.Count), t);
+            bar.Tiles.Clear(); bar.Tiles.AddRange(next);
+        }
+
+        // ---- Barre secondaire des paramètres
+        readonly DispatcherTimer outside = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+
+        string SettingsLabel()
+        {
+            var on = new List<string>();
+            if (dndOn) on.Add("ne pas déranger"); if (Awake.Active) on.Add("écran gardé allumé");
+            return "Paramètres" + (on.Count > 0 ? " : " + string.Join(", ", on) : "");
+        }
+
+        public void ToggleSide(bool open)
+        {
+            if (open == (side.OpenGoal > 0)) return;
+            side.OpenGoal = open ? 1 : 0; side.ZoomGoal = 0; HideBubble(); panel?.Dismiss();
+            if (open) { side.Drop.Show(true); Native.GetAsyncKeyState(1); Native.GetAsyncKeyState(2); outside.Start(); Slow(); }
+            else { outside.Stop(); if (!IsMouseOver) Leave(); }
+            UpdateState(); Wake();
+        }
+
+        // Le dock ne prend jamais le focus : c'est donc à lui de remarquer un clic donné ailleurs.
+        void CloseSideOnOutsideClick()
+        {
+            if (((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8001) == 0) return;
+            Native.GetCursorPos(out var p); Native.GetWindowThreadProcessId(Native.WindowFromPoint(p), out var pid);
+            if (pid != (uint)Process.GetCurrentProcess().Id) ToggleSide(false);
         }
 
         string shapeKey;
@@ -310,7 +370,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
-        int ticks; bool? btOn; bool lowWarned;
+        int ticks; bool? btOn; bool lowWarned, dndOn;
         void Tick()
         {
             if (placed)
@@ -319,14 +379,14 @@ namespace Docks
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); backdrop.Show(!full);
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); if (full) { ToggleSide(false); side.Drop.Show(false); }
                 }
             }
             Awake.Tick();
             if (hiddenForGame) return;
             ScanWindows();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
-            UpdateSound(); UpdateAwake();
+            UpdateSound(); UpdateState();
             if (ticks++ % 4 == 0) Slow();
         }
 
@@ -334,7 +394,7 @@ namespace Docks
         {
             var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); return (dnd: Dnd.Get(), bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
             Face("net")?.With(f => { f.Glyph = Net.Glyph; f.Active(Net.Type == Net.Kind.None ? null : "Accent"); });
-            Face("dnd")?.Active(d.dnd ? "Indigo" : null);
+            dndOn = d.dnd; UpdateState();
             if (btOn != d.bt) { btOn = d.bt; if (btOn == true) await Docks.Bluetooth.Refresh(); }
             Face("bt")?.Active(btOn == true ? "Accent" : null);
             if (trashCount != d.trash)
@@ -350,11 +410,16 @@ namespace Docks
             float v = Audio.Volume;
             f.Glyph = v < 0 || Audio.Muted ? "\uE74F" : v < .01 ? "\uE992" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995";
         });
-        void UpdateAwake() => Face("awake")?.Active(Awake.Active ? "Orange" : null);
+        void UpdateState()
+        {
+            Face("awake")?.Active(Awake.Active ? "Orange" : null);
+            Face("dnd")?.Active(dndOn ? "Indigo" : null);
+            Face("settings")?.Active(side.OpenGoal > 0 ? "Accent" : dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
+        }
 
         void UpdateMouse()
         {
-            ring.Update();
+            Ring?.Update();
             bool low = MouseBattery.Online && !MouseBattery.Charging && MouseBattery.Percent >= 0 && MouseBattery.Percent <= 15;
             if (low && !lowWarned) { var t = tiles.FirstOrDefault(x => x.Id == "mouse"); if (t != null) Notice(t, 8); }
             if (low || MouseBattery.Percent > 20) lowWarned = low;
@@ -407,21 +472,24 @@ namespace Docks
             GetCursor(out var cy);
             double y = t != null ? t.Top + t.Size / 2 : cy;
             Native.GetWindowRect(hwnd, out var r);
-            p.Open(build, r.Right - (int)((ColumnWidth + Edge + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
+            double from = side.Tiles.Contains(t) ? 2 * (ColumnWidth + Edge) : ColumnWidth + Edge;
+            p.Open(build, r.Right - (int)((from + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
         }
         void GetCursor(out double y) { Native.GetCursorPos(out var p); Native.GetWindowRect(hwnd, out var r); y = (p.Y - r.Top) / pxScale; }
 
         // ------------------------------------------------------------------ Souris
 
-        Tile Under(Point p) => tiles.FirstOrDefault(t => !t.IsSeparator && !t.Leaving && p.Y >= t.Top - Gap / 2 && p.Y < t.Top + t.Size + Gap / 2);
+        Bar BarAt(Point p) => side.OpenGoal > 0 && p.X < SideRight + Edge / 2 ? side : main;
+        Tile Under(Point p) => BarAt(p).Tiles.FirstOrDefault(t => !t.IsSeparator && !t.Leaving && p.Y >= t.Top - Gap / 2 && p.Y < t.Top + t.Size + Gap / 2);
 
         void OnMove(object s, MouseEventArgs e)
         {
             var p = e.GetPosition(canvas);
-            mouseY = p.Y; slideGoal = 0;
+            var bar = BarAt(p); bar.MouseY = p.Y; slideGoal = 0;
             if (pressed != null && !dragging && pressed.Fav != null && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
-            zoomGoal = 1;
+            // Barre secondaire ouverte : le dock ne grossit plus, sinon ses icônes la recouvriraient.
+            side.ZoomGoal = bar == side ? 1 : 0; main.ZoomGoal = bar == main && side.OpenGoal == 0 ? 1 : 0;
             var t = Under(p);
             if (t != hover) { hover = t; if (t == null || panel != null) HideBubble(); else ShowBubble(t); }
             Wake();
@@ -429,8 +497,8 @@ namespace Docks
 
         void Leave()
         {
-            zoomGoal = 0; hover = null; if (noticeTile == null) HideBubble();
-            if (S.AutoHide && panel == null) slideGoal = 1;
+            main.ZoomGoal = side.ZoomGoal = 0; hover = null; if (noticeTile == null) HideBubble();
+            if (S.AutoHide && panel == null && side.OpenGoal == 0) slideGoal = 1;
             Wake();
         }
 
@@ -461,7 +529,7 @@ namespace Docks
         /// <summary>Glisser verticalement réordonne ; glisser loin vers la gauche retire du dock.</summary>
         void Drag(Point p)
         {
-            zoomGoal = 0;
+            main.ZoomGoal = 0;
             tearing = p.X < ActualWidth - ColumnWidth - Edge - 60;
             pressed.Opacity = tearing ? .45 : .9;
             if (tearing) { bubbleText.Text = "Retirer du dock"; PlaceBubble(p.Y, p.X - 40); FadeBubble(1); }
@@ -491,7 +559,7 @@ namespace Docks
         // ---- Déposer des fichiers, applis ou dossiers depuis l'Explorateur
         void OnDragOver(object s, DragEventArgs e)
         {
-            e.Handled = true; var p = e.GetPosition(canvas); mouseY = p.Y; slideGoal = 0; zoomGoal = 0;
+            e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = side.ZoomGoal = 0;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
             var t = Under(p);
             bool trash = t?.Id == "trash";
@@ -547,28 +615,47 @@ namespace Docks
                 if (!Theme.Motion || Math.Abs(goal - v) < .002) return goal;
                 busy = true; return v + (goal - v) * (1 - Math.Exp(-speed * dt));
             }
-            zoomT = Ease(zoomT, S.Zoom > 1.01 && Theme.Motion ? zoomGoal : 0, 22);
+            foreach (var b in new[] { main, side })
+            {
+                b.Zoom = Ease(b.Zoom, S.Zoom > 1.01 && Theme.Motion ? b.ZoomGoal : 0, 22);
+                double was = b.Open; b.Open = Ease(b.Open, b.OpenGoal, 20);
+                if (was > 0 && b.Open == 0) b.Drop.Show(false);
+            }
             slide = Ease(slide, S.AutoHide ? slideGoal : 0, 14);
-            foreach (var t in tiles.ToList())
+            foreach (var b in new[] { main, side })
+            foreach (var t in b.Tiles.ToList())
             {
                 t.Appear = Ease(t.Appear, t.Leaving ? 0 : 1, 14);
                 t.Offset = Math.Abs(t.Offset) < .3 ? 0 : Ease(t.Offset, 0, 18);
-                if (t.Leaving && t.Appear <= 0) { tiles.Remove(t); canvas.Children.Remove(t); if (t.Dot != null) canvas.Children.Remove(t.Dot); }
+                if (t.Leaving && t.Appear <= 0) { b.Tiles.Remove(t); canvas.Children.Remove(t); if (t.Dot != null) canvas.Children.Remove(t.Dot); }
             }
-            if (noticeTile != null) { busy = true; if (now > noticeEnd) { if (hover != noticeTile) HideBubble(); noticeTile = null; if (S.AutoHide && !IsMouseOver && panel == null) slideGoal = 1; } else bubbleText.Text = noticeTile.Label; }
+            if (noticeTile != null) { busy = true; if (now > noticeEnd) { if (hover != noticeTile) HideBubble(); noticeTile = null; if (S.AutoHide && !IsMouseOver && panel == null && side.OpenGoal == 0) slideGoal = 1; } else bubbleText.Text = noticeTile.Label; }
 
-            ApplyLayout(now, ref busy);
+            ApplyLayout(main, now, ref busy); ApplyLayout(side, now, ref busy);
+            if (bubble.Tag is Tile bt) PlaceBubble(bt.Top + bt.Size / 2, (side.Tiles.Contains(bt) ? SideRight : ActualWidth - Edge) - Pad - bt.Size - 12);
             if (!busy) { rendering = false; CompositionTarget.Rendering -= Frame; }
         }
 
-        void ApplyLayout(double now, ref bool busy)
+        void ApplyLayout(Bar bar, double now, ref bool busy)
         {
+            var tiles = bar.Tiles; bool second = bar == side;
             int n = tiles.Count; if (n == 0 || ActualHeight < 10) return;
-            // 1. Disposition au repos, centrée
+            var vis = bar.Open > 0 ? Visibility.Visible : Visibility.Hidden;
+            bar.Glass.Visibility = bar.Outer.Visibility = vis;
+            foreach (var t in tiles) t.Visibility = vis;
+            if (bar.Open <= 0) return;
+
+            // 1. Disposition au repos : le dock est centré, la barre secondaire est en face de sa case
             var rest = new double[n]; double total = 0;
             for (int i = 0; i < n; i++) { rest[i] = total; total += Slot(tiles[i], tiles[i].IsSeparator ? SepSize : baseSize); }
             double start = (ActualHeight - (total - Gap)) / 2, reach = 2.7 * (baseSize + Gap);
-            double my = Math.Max(start, Math.Min(start + total - Gap, mouseY));
+            if (second)
+            {
+                var from = main.Tiles.FirstOrDefault(t => t.Id == "settings");
+                double room = Pad + Edge + 1.5 * baseSize * (S.Zoom - 1);
+                if (from != null) start = Math.Max(room, Math.Min(ActualHeight - room - (total - Gap), from.Top + from.Size / 2 - (total - Gap) / 2));
+            }
+            double my = Math.Max(start, Math.Min(start + total - Gap, bar.MouseY));
 
             // 2. Tailles agrandies selon la distance à la souris ; le point sous la souris reste immobile
             var size = new double[n]; double cum = 0, anchor = start; bool found = false;
@@ -577,14 +664,14 @@ namespace Docks
             {
                 var t = tiles[i]; double r0 = start + rest[i], b = t.IsSeparator ? SepSize : baseSize, slot = Slot(t, b);
                 double d = Math.Abs(my - (r0 + b / 2)), f = t.IsSeparator || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
-                size[i] = b * (1 + (S.Zoom - 1) * zoomT * f);
+                size[i] = b * (1 + (S.Zoom - 1) * bar.Zoom * f);
                 double newSlot = Slot(t, size[i]);
                 if (!found && (my < r0 + slot || i == n - 1)) { found = true; double k = slot > 0 ? Math.Max(0, Math.Min(1, (my - r0) / slot)) : 0; anchor = my - (cum + k * newSlot); }
                 top[i] = cum; cum += newSlot;
             }
 
-            // 3. Placement
-            double hide = slide * (ColumnWidth + Edge + 4), right = ActualWidth - Edge - Pad + hide;
+            // 3. Placement ; la barre secondaire sort de derrière le dock
+            double hide = slide * (ColumnWidth + Edge + 4) + (1 - bar.Open) * 24, right = (second ? SideRight : ActualWidth - Edge) - Pad + hide;
             for (int i = 0; i < n; i++)
             {
                 var t = tiles[i]; double a = t.Appear, sz = size[i] * (t.IsSeparator ? 1 : a), y = anchor + top[i] + t.Offset;
@@ -595,6 +682,7 @@ namespace Docks
                     Canvas.SetLeft(t, right - baseSize + 4); Canvas.SetTop(t, y + SepSize / 2);
                     continue;
                 }
+                if (second && t != pressed) t.Opacity = bar.Open;
                 double x = right - size[i] / 2 - sz / 2, bounce = 0;
                 if (t.BounceStart >= 0)
                 {
@@ -608,14 +696,13 @@ namespace Docks
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, right + Pad / 2 - 2); Canvas.SetTop(t.Dot, anchor + top[i] + t.Offset + size[i] / 2 - 2); }
             }
 
-            double gx = ActualWidth - Edge - ColumnWidth + hide, gy = anchor - Pad, gh = cum - Gap + 2 * Pad;
-            Put(glass, gx, gy, ColumnWidth, gh); Put(outer, gx - 1, gy - 1, ColumnWidth + 2, gh + 2);
+            double gx = right + Pad - ColumnWidth, gy = anchor - Pad, gh = cum - Gap + 2 * Pad;
+            Put(bar.Glass, gx, gy, ColumnWidth, gh); Put(bar.Outer, gx - 1, gy - 1, ColumnWidth + 2, gh + 2);
+            bar.Glass.Opacity = bar.Outer.Opacity = bar.Open; bar.Drop.SetOpacity(bar.Open);
+            bar.Drop.SetShape(gx * pxScale, gy * pxScale, ColumnWidth * pxScale, gh * pxScale, Radius * pxScale);
+            if (second) return;
             // Jusqu'au bord de l'écran : on peut viser une case en poussant la souris à fond à droite.
             double edgeW = slide > .5 ? 2 : Edge; Put(hotEdge, ActualWidth - edgeW, gy, edgeW, gh);
-            backdrop.SetShape(gx * pxScale, gy * pxScale, ColumnWidth * pxScale, gh * pxScale, Radius * pxScale);
-
-            var bt = bubble.Tag as Tile;
-            if (bt != null) PlaceBubble(bt.Top + bt.Size / 2, right - bt.Size - 12);
         }
 
         double Slot(Tile t, double size) => (size + Gap) * t.Appear;
