@@ -27,18 +27,18 @@ namespace Docks
                 try
                 {
                     var c = ReadCpu(); if (c >= 0) Cpu = Push(Cpu, c);
-                    var m = new MEMORYSTATUSEX { len = 64 };
-                    if (GlobalMemoryStatusEx(ref m))
-                    {
-                        const double Go = 1 << 30;
-                        RamTotal = m.total / Go; RamUsed = (m.total - m.avail) / Go; Ram = Push(Ram, (float)(RamUsed / RamTotal));
-                    }
+                    if (ReadRam()) Ram = Push(Ram, (float)(RamUsed / RamTotal));
                     var g = ReadGpu(); if (g >= 0) Gpu = Push(Gpu, g);
                     Version++;
                 }
                 catch (Exception e) { Log.Write("Performances", e); }
                 finally { Interlocked.Exchange(ref busy, 0); }
             });
+        }
+        public static bool ReadRam()
+        {
+            const double Go = 1 << 30; var m = new MEMORYSTATUSEX { len = 64 }; if (!GlobalMemoryStatusEx(ref m)) return false;
+            RamTotal = m.total / Go; RamUsed = (m.total - m.avail) / Go; return true;
         }
         static float[] Push(float[] a, float v) => a.Skip(Math.Max(0, a.Length - Keep + 1)).Concat(new[] { Math.Max(0, Math.Min(1, v)) }).ToArray();
 

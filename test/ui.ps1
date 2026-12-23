@@ -442,7 +442,7 @@ Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 
 $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
 # La fenêtre Outils : chaque bouton ouvre le bon outil
-Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'shot', 'scroll', 'video', 'text', 'pick', 'clips', 'tray', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; Outside
+Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'shot', 'scroll', 'video', 'text', 'pick', 'clips', 'tray', 'memory', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; Outside
 foreach ($id in 'scroll', 'video', 'text') { Outil $id; Start-Sleep 1; Check "l'outil $id ouvre le choix de zone, sans la barre" (@(Win 'snip').Count -ge 1 -and -not (Dock-Id 'snip-image')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule' (@(Win 'snip').Count -eq 0) }
 Outil 'shot'; Start-Sleep 1; Check 'l''outil Capture ouvre la barre' (Dock-Id 'snip-image'); Keys 0x1B; Start-Sleep 1
 Outil 'find'; Start-Sleep 1; Check 'l''outil Rechercher ouvre la recherche' (Dock-Id 'find'); Keys 0x1B; Start-Sleep 1
@@ -503,6 +503,24 @@ Click-Tile 'cc-mode-0'; Start-Sleep 2; Click-Tile 'cc-mode-0'; Start-Sleep 3; Ch
 $c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '82-mode-nuit'; Click-Row 'Écran toujours allumé : Oui'; Start-Sleep 1; Check 'le mode Nuit se règle' ((Conf).Modes[2].Awake -eq $true); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
 Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Modes*'; Start-Sleep 1; Shot '83-liste-modes'; Click-Row 'Travail*'; Start-Sleep 1; Shot '84-mode-travail'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux réglages' ([bool](Named 'Masquer automatiquement')); Outside
+
+# 12 bis. Mémoire : une application à fenêtre et une cachée, 400 Mo chacune
+$g = "$env:TEMP\gourmand"; New-Item -ItemType Directory -Force $g | Out-Null
+@'
+using System; using System.Windows.Forms;
+static class P { [STAThread] static void Main() { var a = new byte[400 << 20]; for (int i = 0; i < a.Length; i += 1024) a[i] = (byte)(i * 7); if (Application.ExecutablePath.Contains("Gourmand")) Application.Run(new Form { Text = "Gourmand", Left = 100, Top = 100 }); else Application.Run(); GC.KeepAlive(a); } }
+'@ | Set-Content "$g\p.cs"
+foreach ($n in 'Gourmand', 'Cachette') { & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$g\$n.exe" /r:System.Windows.Forms.dll "$g\p.cs"; Start-Process "$g\$n.exe" }
+Start-Sleep 5
+function By-Name($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n)); if ($e) { return $e } } }
+function Prive($n) { $c = Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "Name='$n'"; [int]($c.WorkingSetPrivate / 1MB) }
+Click-Tile 'tools'; Start-Sleep 1; Click-Tile 'tool-memory'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '8A-memoire'; "Mémoire : $((Tile 'mem-used').Current.Name)"
+Check 'les deux grosses applications sont listées' ((By-Name 'Fermer Gourmand') -and (By-Name 'Fermer Cachette')); Check 'rien de Windows sans fenêtre' (-not (By-Name 'Fermer Explorateur Windows') -and -not (By-Name 'Fermer Windows Explorer'))
+$m0 = Prive 'Cachette'; Click-Tile 'mem-free'; Start-Sleep 5; $m1 = Prive 'Cachette'; Shot '8B-liberee'; "Cachette : $m0 Mo, puis $m1 Mo ; annoncé : $((Tile 'mem-said').Current.Name)"
+Check 'elle prenait bien 400 Mo' ($m0 -ge 380); Check 'elle en rend' ($m1 -lt $m0 / 2); Check 'le gain est annoncé' ((Tile 'mem-said').Current.Name -like '* libérés'); Check 'rien n''est fermé' (@(Get-Process Gourmand, Cachette -ErrorAction SilentlyContinue).Count -eq 2)
+$c = Center (By-Name 'Fermer Gourmand'); Click-At $c[0] $c[1]; Start-Sleep 5; Check 'la croix ferme l''application' (-not (Get-Process Gourmand -ErrorAction SilentlyContinue)); Check 'et sa ligne s''en va' (-not (By-Name 'Fermer Gourmand'))
+$c = Center (By-Name 'Fermer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 1; Shot '8C-forcer'; Check 'sans fenêtre, il faut confirmer' ([bool](Get-Process Cachette -ErrorAction SilentlyContinue) -and [bool](By-Name 'Forcer Cachette'))
+$c = Center (By-Name 'Forcer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 4; Check 'puis elle s''arrête' (-not (Get-Process Cachette -ErrorAction SilentlyContinue)); Shot '8D-apres'; Outside
 
 # 13. Étagère
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; $bur = [Environment]::GetFolderPath('Desktop'); 'Un', 'Deux', 'Trois' | % { Set-Content "$dl\$_.txt" $_ }

@@ -20,10 +20,12 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
-| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : capture d'écran, capture qui défile, vidéo, texte à lire sur l'écran, pipette, presse-papiers, étagère, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
+| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : capture d'écran, capture qui défile, vidéo, texte à lire sur l'écran, pipette, presse-papiers, étagère, mémoire, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde les fichiers que tu y poses, à ressortir un par un ou tous ensemble ; ils restent dans leur dossier en attendant. Toutes deux peuvent aussi avoir leur propre case : *Réglages › Éléments affichés*.
+
+**Mémoire** : *Libérer* demande à Windows de reprendre ce que les programmes gardent sans s'en servir ; rien n'est fermé, et l'application que tu utilises n'est pas touchée. En dessous, les dix applications les plus lourdes : la croix les ferme comme d'habitude (elles peuvent proposer d'enregistrer) ; celles qui restent cachées en mémoire peuvent être forcées.
 
 Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 

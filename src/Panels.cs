@@ -417,7 +417,7 @@ namespace Docks
         /// <summary>Tous les petits outils réunis, et les dernières couleurs de la pipette.</summary>
         public static UIElement Tools(PanelWindow w, DockWindow dock)
         {
-            const int Side = 88; var S = Settings.Current; var root = new StackPanel { Width = 4 * Side }; var grid = new WrapPanel { ItemWidth = Side };
+            const int Side = 100; var S = Settings.Current; var root = new StackPanel { Width = 3 * Side }; var grid = new WrapPanel { ItemWidth = Side };
             void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Outils", () => x.Navigate(y => Tools(y, dock)), page));
             Button Add(string id, string glyph, string name, Action click, bool lit = false)
             {
@@ -435,9 +435,10 @@ namespace Docks
             Add("pick", "\uEF3C", "Pipette", () => Use(SnipMode.Color)).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => Go(x => Tray(x, dock)), S.Tray.Count > 0);
+            Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); if (S.Colors.Count == 0) return root;
-            var row = new WrapPanel { ItemWidth = 4 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
+            var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
             foreach (var code in S.Colors)
             {
                 var dot = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(code)), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BorderBrushProperty, "Stroke");
@@ -445,6 +446,71 @@ namespace Docks
                 AutomationProperties.SetName(b, code); AutomationProperties.SetAutomationId(b, "color"); b.Click += (s, e) => { w.Dismiss(); dock.CopyColor(code); }; row.Children.Add(b);
             }
             return root;
+        }
+
+        /// <summary>La mémoire utilisée, un bouton pour en rendre, et les applications qui en prennent le plus.</summary>
+        static UIElement Memory_(PanelWindow w, DockWindow dock)
+        {
+            var root = new StackPanel { Width = 340 }; var list = new StackPanel { Margin = new Thickness(0, 0, 6, 0) }; var rows = new Dictionary<string, (Eater e, TextBlock size, Grid row, Action<bool> turn)>(StringComparer.OrdinalIgnoreCase);
+            var used = Ui.Text("", 15, true); AutomationProperties.SetAutomationId(used, "mem-used"); var said = Ui.Text("", 12, false, "Fg2"); AutomationProperties.SetAutomationId(said, "mem-said"); bool busy = false; int beats = 0;
+            var fill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left }; var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Margin = new Thickness(8, 8, 8, 6), Child = fill }; track.SetResourceReference(Border.BackgroundProperty, "Fill");
+            Button free = null; free = Ui.Pill("Libérer", Free, "Accent"); AutomationProperties.SetAutomationId(free, "mem-free"); DockPanel.SetDock(free, Dock.Right);
+            var head = new DockPanel { Margin = new Thickness(8, 0, 8, 0) }; head.Children.Add(free); head.Children.Add(Ui.Stack(used, said).With(s => s.VerticalAlignment = VerticalAlignment.Center));
+            foreach (var x in new UIElement[] { Ui.Title("Mémoire"), head, track, Ui.Head("Ce qui en prend le plus"), new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 380 } }) root.Children.Add(x);
+            Gauge(); Update(true); w.Refresh += () => { if (beats++ % 2 == 1) Update(false); }; return root;
+
+            HashSet<string> Open() => new HashSet<string>(Running.Windows().Select(x => x.Exe).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
+            void Gauge()
+            {
+                if (!Perf.ReadRam()) return; double part = Perf.RamUsed / Perf.RamTotal; used.Text = $"{Perf.RamUsed:0.0} sur {Math.Round(Perf.RamTotal)} Go"; fill.Width = 324 * part;
+                fill.SetResourceReference(Border.BackgroundProperty, part > .85 ? "Red" : part > .7 ? "Orange" : "Green");
+            }
+            // Les lignes ne changent pas de place sous la souris : l'ordre n'est fait qu'à l'ouverture.
+            async void Update(bool sort)
+            {
+                if (busy) return; busy = true;
+                try
+                {
+                    var open = Open(); var l = await Task.Run(() => { var r = Memory.Read(open); foreach (var e in r.Take(10)) e.Name = Apps.Describe(e.Exe) ?? Path.GetFileNameWithoutExtension(e.Exe); return r; }); Gauge();
+                    if (sort) { rows.Clear(); list.Children.Clear(); foreach (var e in l.Take(10)) Line(e); return; }
+                    foreach (var k in rows.Keys.ToList())
+                    {
+                        var e = l.FirstOrDefault(x => string.Equals(x.Exe, k, StringComparison.OrdinalIgnoreCase)); var r = rows[k];
+                        if (e == null) { list.Children.Remove(r.row); rows.Remove(k); } else { r.size.Text = Memory.Say(e.Bytes); rows[k] = (e, r.size, r.row, r.turn); }
+                    }
+                }
+                catch (Exception e) { Log.Write("Mémoire des applications", e); }
+                finally { busy = false; }
+            }
+            async void Free()
+            {
+                free.IsEnabled = false; said.Text = "…"; Perf.ReadRam(); double before = Perf.RamUsed; var front = dock.Front;
+                await Task.Run(() => Memory.Trim(front)); await Task.Delay(1500); Gauge(); // Windows met un instant à reprendre ce qui est rendu
+                double got = before - Perf.RamUsed; said.Text = got > .05 ? Memory.Say(got * (1 << 30)) + " libérés" : "Rien de plus à libérer"; free.IsEnabled = true; Update(false);
+            }
+            void Line(Eater e)
+            {
+                var g = new Grid { MinHeight = 38, Margin = new Thickness(8, 0, 0, 0) }; foreach (var width in new[] { new GridLength(34), new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+                void Put(FrameworkElement c, int col) { Grid.SetColumn(c, col); g.Children.Add(c); }
+                var icon = new Image { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left }; RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality); Load(); async void Load() => icon.Source = await Task.Run(() => Icons.Get(e.Exe));
+                var size = Ui.Text(Memory.Say(e.Bytes), 12, false, "Fg2"); size.Margin = new Thickness(8, 0, 4, 0); AutomationProperties.SetAutomationId(size, "mem-size");
+                Button close = null, force = null; close = Ui.Icon("\uE711", "Fermer " + e.Name, Close, 10); close.Width = 30; AutomationProperties.SetAutomationId(close, "mem-close");
+                force = Ui.Pill("Forcer", Force, "Red"); force.MinHeight = 26; force.Padding = new Thickness(10, 2, 10, 2); force.ToolTip = "Ce qui n'est pas enregistré sera perdu"; force.Visibility = Visibility.Collapsed; AutomationProperties.SetName(force, "Forcer " + e.Name); AutomationProperties.SetAutomationId(force, "mem-force");
+                Put(icon, 0); Put(Ui.Text(e.Name), 1); Put(size, 2); Put(close, 3); Put(force, 3); list.Children.Add(g); rows[e.Exe] = (e, size, g, Turn);
+                void Turn(bool hard) { close.Visibility = hard ? Visibility.Collapsed : Visibility.Visible; force.Visibility = hard ? Visibility.Visible : Visibility.Collapsed; close.IsEnabled = true; }
+                // D'abord poliment : l'application peut proposer d'enregistrer. Si elle reste cachée en mémoire, on propose de forcer.
+                async void Close()
+                {
+                    var mine = Running.Windows().Where(x => string.Equals(x.Exe, e.Exe, StringComparison.OrdinalIgnoreCase)).ToList(); if (mine.Count == 0) { Turn(true); return; }
+                    close.IsEnabled = false; foreach (var x in mine) Native.PostMessage(x.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
+                    await Task.Delay(3000); Turn(!Open().Contains(e.Exe)); Update(false);
+                }
+                async void Force()
+                {
+                    force.IsEnabled = false; var open = Open(); var ok = await Task.Run(() => { var now = Memory.Read(open).FirstOrDefault(x => string.Equals(x.Exe, e.Exe, StringComparison.OrdinalIgnoreCase)); return now == null || Memory.Kill(now); });
+                    if (!ok) said.Text = e.Name + " est protégé par Windows"; await Task.Delay(500); force.IsEnabled = true; Turn(false); Update(false);
+                }
+            }
         }
 
         /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>

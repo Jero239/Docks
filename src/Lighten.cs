@@ -16,8 +16,8 @@ namespace Docks
         /// <summary>Mémoire (octets, comme le Gestionnaire des tâches) et processeur (0 à 1) d'un groupe de programmes.</summary>
         public struct Cost { public int Count; public long Memory; public double Cpu; }
 
-        class Proc { public uint Parent; public string Name; public long Memory; public double Cpu; }
-        static Dictionary<uint, Proc> now = new Dictionary<uint, Proc>();
+        public class Proc { public long Start; public uint Parent; public string Name; public long Memory; public double Cpu; }
+        static Dictionary<uint, Proc> now = new Dictionary<uint, Proc>(); public static Dictionary<uint, Proc> Now => now;
         static Dictionary<uint, (string name, long time)> before = new Dictionary<uint, (string, long)>();
         static readonly Stopwatch clock = Stopwatch.StartNew(); static long measured;
 
@@ -38,7 +38,7 @@ namespace Docks
                         var m = new MEMORY { cb = Marshal.SizeOf<MEMORY>() };
                         if (K32GetProcessMemoryInfo(h, ref m, m.cb)) p.Memory = (long)m.privateWorkingSet;
                         else { m.cb = 80; if (K32GetProcessMemoryInfo(h, ref m, m.cb)) p.Memory = (long)m.privateUsage; } // Windows plus ancien
-                        if (GetProcessTimes(h, out _, out _, out var k, out var u))
+                        if (GetProcessTimes(h, out p.Start, out _, out var k, out var u))
                         {
                             times[e.pid] = (e.exe, k + u);
                             if (before.TryGetValue(e.pid, out var b) && b.name == e.exe && span > 0) p.Cpu = Math.Max(0, Math.Min(1, (k + u - b.time) / span));

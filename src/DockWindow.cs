@@ -770,6 +770,8 @@ namespace Docks
 
         // ------------------------------------------------------------------ Panneaux
 
+        /// <summary>Le programme de cette fenêtre.</summary>
+        public string Front { get { Native.GetWindowThreadProcessId(target, out var pid); return Running.ExeOf(pid); } }
         IntPtr target; // la dernière fenêtre d'une autre application, celle où l'on veut coller
         void ShowPanel(Tile t, Func<PanelWindow, UIElement> build, bool middle = false)
         {
