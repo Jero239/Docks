@@ -22,7 +22,7 @@ jobs:
       - name: Essayer sur un vrai bureau Windows
         shell: pwsh
         run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie ${{ matrix.partie }} ${{ matrix.partie == 3 && '-Maj maj/Docks.exe' || '' }}
-      - name: Captures dans le journal : celles d'un échec, ou toutes si le message du commit contient « [captures] »
+      - name: Captures dans le journal, celles d'un échec, ou toutes si le message du commit contient « [captures] »
         if: always()
         shell: pwsh
         env:
