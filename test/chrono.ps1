@@ -3,4 +3,5 @@ function Lancer($titre) { Remove-Item $env:DOCKS_CHRONO -ErrorAction SilentlyCon
 Lancer 'première fois'; 1..4 | % { Lancer "à chaud $_" }
 # Comme à l'ouverture de session : tous les processeurs occupés
 $n = [Environment]::ProcessorCount; $j = 1..$n | % { Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' }; Start-Sleep 3
+# Mesure après allègement
 1..3 | % { Lancer "PC occupé ($n) $_" }; $j | Stop-Process

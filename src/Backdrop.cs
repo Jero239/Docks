@@ -34,6 +34,9 @@ namespace Docks
         /// </summary>
         public static async Task Probe()
         {
+            // L'essai prend du temps et montre un carré : une fois réussi, il n'est refait que si Windows ou la carte graphique change.
+            var pc = Machine(); using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Docks"))
+                if ((k?.GetValue("Glass") as string)?.Split('|') is string[] was && was.Length == 2 && was[1] == pc && Enum.TryParse(was[0], out Mode known) && known != Mode.None) { Current = known; return; }
             foreach (var m in new[] { Mode.Column, Mode.Tight })
             {
                 var wa = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; const int n = 48;
@@ -50,10 +53,17 @@ namespace Docks
                 Native.ReleaseDC(IntPtr.Zero, dc);
                 bool ok = glass.visual != null && c != 0xFFFFFFFF && (c & 255) + (c >> 8 & 255) + (c >> 16 & 255) > 60;
                 glass.Dispose(); Native.DestroyWindow(white);
-                if (ok) { Current = m; return; }
+                if (ok) { Current = m; using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Docks")) k.SetValue("Glass", m + "|" + pc); return; }
             }
             Current = Mode.None;
             Log.Write("Flou non disponible sur ce PC : fond translucide simple");
+        }
+
+        static string Machine()
+        {
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+            using (var g = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000"))
+                return $"{k?.GetValue("CurrentBuild")}.{k?.GetValue("UBR")} {g?.GetValue("DriverDesc")} {g?.GetValue("DriverVersion")}".Replace('|', ' ');
         }
 
         // Tous les verres suivent le réglage « Flou » ; « level » est leur propre fondu, par-dessus.

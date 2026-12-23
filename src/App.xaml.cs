@@ -21,6 +21,12 @@ namespace Docks
         Mutex single;
         DockWindow dock;
 
+        /// <summary>Retient ce qui sert au lancement : la fois suivante, Windows le prépare d'avance sur les autres coeurs.</summary>
+        static App()
+        {
+            try { Directory.CreateDirectory(Log.Dir); System.Runtime.ProfileOptimization.SetProfileRoot(Log.Dir); System.Runtime.ProfileOptimization.StartProfile("lancement.bin"); } catch (Exception) { /* seulement plus lent */ }
+        }
+
         protected override async void OnStartup(StartupEventArgs e)
         {
             Chrono.Step("entrée"); base.OnStartup(e);
@@ -49,7 +55,7 @@ namespace Docks
             Chrono.Step("flou"); dock = new DockWindow(); Chrono.Step("construit");
             dock.Show(); Chrono.Step("montré");
             int im = 0; EventHandler r = null; r = (s, a) => { if (im == 0) Chrono.Step("image 1"); if (++im == 3) { Chrono.Step("image 3"); Chrono.End(); System.Windows.Media.CompositionTarget.Rendering -= r; } }; System.Windows.Media.CompositionTarget.Rendering += r;
-            MouseBattery.Start(); Chrono.Step("souris");
+            Chrono.Step("souris"); _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(MouseBattery.Start));
             if (updated)
             {
                 _ = System.Threading.Tasks.Task.Run(Updater.Clean);

@@ -77,7 +77,7 @@ namespace Docks
             Chrono.Step("fenêtre"); BuildTiles(); Chrono.Step("cases");
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Chrono.Step("chargé"); Hotkey(true); Place(); Chrono.Step("placé"); main.Drop.Show(true); Wake(); Captures(); Chrono.Step("captures"); KeepClips(); Chrono.Step("copies"); };
+            Loaded += (s, e) => { Chrono.Step("chargé"); Hotkey(true); Place(); Chrono.Step("placé"); main.Drop.Show(true); Wake(); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Rest)); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
@@ -88,7 +88,12 @@ namespace Docks
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
-            Chrono.Step("événements"); second.Start(); Tick(); Chrono.Step("relevé");
+        }
+
+        /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
+        void Rest()
+        {
+            Captures(); KeepClips(); second.Start(); Tick();
             Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => LookForUpdate(false));
         }
 
@@ -124,7 +129,7 @@ namespace Docks
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
             main.Drop.Place(r); Backdrop.Follow();
             // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
-            if (placed) { settle.Stop(); settle.Start(); } else UpdateAppBar(scr);
+            if (placed) { settle.Stop(); settle.Start(); } else settle.Start(); // au démarrage du PC, la barre de Windows met longtemps à répondre
             placed = true; Shelf.Arrange();
             Wake();
         }
@@ -217,12 +222,12 @@ namespace Docks
             Sep("s2");
             if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = PickColor; t.Menu = w => Panels.Colors(w, this); }));
             if (Has("tray")) { Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)); faces["tray"].Active(S.Tray.Count > 0 ? "Accent" : null); }
-            if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, Icons.Get(Downloads))).With(t =>
+            if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, null).With(t => LoadIcon(t, Downloads, plain: true))).With(t =>
             {
                 t.LabelText = () => "Téléchargements"; t.Click = () => ShowPanel(t, w => Panels.Downloads(w, Downloads));
                 t.Menu = w => Ui.Menu(w, ("Ouvrir le dossier", () => Shell.Open(Downloads)));
             });
-            if (Has("trash")) Reuse("trash", () => Tile.Icon("trash", TileKind.Folder, Icons.Get(Trash.Path))).With(t =>
+            if (Has("trash")) Reuse("trash", () => Tile.Icon("trash", TileKind.Folder, null).With(t => LoadIcon(t, Trash.Path, plain: true))).With(t =>
             {
                 t.LabelText = () => "Corbeille" + (trashCount > 0 ? $" ({trashCount})" : "");
                 t.Click = () => Shell.Open("shell:RecycleBinFolder");
@@ -281,10 +286,10 @@ namespace Docks
             return t;
         }
 
-        async void LoadIcon(Tile t, string path, string fallback = null)
+        async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
         {
-            t.Repaint = () => LoadIcon(t, path, fallback);
-            var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
+            t.Repaint = () => LoadIcon(t, path, fallback, plain);
+            var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && !plain && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
             t.Image = plate?.Draw() ?? img;
         }
 
