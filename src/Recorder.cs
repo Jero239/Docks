@@ -187,7 +187,7 @@ namespace Docks
                     uint frames, flags; byte* data; ulong place, time; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, byte**, uint*, uint*, ulong*, ulong*, int>)Slot(reader, 3))(reader, &data, &frames, &flags, &place, &time);
                     if (hr != 0) break; // rien de neuf, ou sortie débranchée
                     long at = ((long)time - start) * Rate / Second, gap = at - sent; int skip = 0;
-                    if (gap > Rate / 50) Silence(writer, stream, gap); else if (gap < -Rate / 50) skip = (int)Math.Min(frames, -gap);
+                    if (gap > Rate / 20) Silence(writer, stream, gap); else if (gap < -Rate / 20) skip = (int)Math.Min(frames, -gap);
                     int n = (int)frames - skip; if (n > 0) Put(writer, stream, Sound && (flags & 2) == 0 ? (IntPtr)(data + skip * Block) : IntPtr.Zero, n);
                     ((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(reader, 4))(reader, frames);
                 }
