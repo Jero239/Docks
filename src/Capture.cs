@@ -147,14 +147,14 @@ namespace Docks
         readonly System.Windows.Shapes.Path dim = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)) };
         readonly System.Windows.Shapes.Rectangle frame = new System.Windows.Shapes.Rectangle { Stroke = Brushes.White, StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         readonly Border size, bar; Point? from; bool dragging;
-        static readonly (SnipMode mode, string glyph, string name, string hint)[] Modes =
+        static readonly (SnipMode mode, string glyph, string name)[] Modes =
         {
-            (SnipMode.Image, "\uE722", "Image", "Glisse pour choisir une zone  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler"),
-            (SnipMode.Video, "\uE714", "Vidéo", "Glisse pour choisir la zone à filmer  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler"),
-            (SnipMode.Text, "\uE8D2", "Texte", "Glisse sur le texte à copier  ·  Clique sur une fenêtre  ·  Échap : annuler"),
-            (SnipMode.Color, "\uEF3C", "Couleur", "Clique sur une couleur pour copier son code  ·  Échap : annuler"),
+            (SnipMode.Image, "\uE722", "Image"),
+            (SnipMode.Video, "\uE714", "Vidéo"),
+            (SnipMode.Text, "\uE8D2", "Texte"),
+            (SnipMode.Color, "\uEF3C", "Couleur"),
         };
-        readonly List<Button> tabs = new List<Button>(); readonly TextBlock hint = new TextBlock { FontSize = 13, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12, 7, 12, 4) };
+        readonly List<Button> tabs = new List<Button>();
         // Loupe de la pipette : 15 × 15 points agrandis, et le code de celui du milieu.
         const int Near = 15; readonly Image zoom = new Image { Width = 120, Height = 120, Stretch = Stretch.Fill }; readonly TextBlock code = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 1) };
         readonly Border loupe;
@@ -173,7 +173,7 @@ namespace Docks
                 ((TextBlock)c.Children[1]).Margin = new Thickness(8, 0, 0, 0); var b = new Button { Content = c, Style = (Style)Application.Current.Resources["Row"], Focusable = false, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(2), Cursor = Cursors.Arrow };
                 AutomationProperties.SetName(b, m.name); AutomationProperties.SetAutomationId(b, "snip-" + m.mode.ToString().ToLowerInvariant()); b.Click += (o, e) => Switch(m.mode); tabs.Add(b); row.Children.Add(b);
             }
-            bar = new Border { Background = new SolidColorBrush(Color.FromArgb(225, 28, 28, 30)), CornerRadius = new CornerRadius(14), Padding = new Thickness(5), Child = Ui.Stack(row, hint), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 28, 0, 0), Cursor = Cursors.Arrow };
+            bar = new Border { Background = new SolidColorBrush(Color.FromArgb(225, 28, 28, 30)), CornerRadius = new CornerRadius(14), Padding = new Thickness(5), Child = row, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 28, 0, 0), Cursor = Cursors.Arrow };
             bar.MouseLeftButtonDown += (o, e) => e.Handled = true; // un clic à côté d'un bouton ne prend pas la fenêtre dessous
             RenderOptions.SetBitmapScalingMode(zoom, BitmapScalingMode.NearestNeighbor);
             var lens = new Grid(); lens.Children.Add(zoom); lens.Children.Add(new System.Windows.Shapes.Rectangle { Width = 10, Height = 10, Stroke = Brushes.White, StrokeThickness = 1 }); lens.Children.Add(new System.Windows.Shapes.Rectangle { Width = 12, Height = 12, Stroke = Brushes.Black, StrokeThickness = 1 });
@@ -195,7 +195,7 @@ namespace Docks
         void Mode()
         {
             for (int i = 0; i < tabs.Count; i++) tabs[i].Background = Modes[i].mode == mode ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Brushes.Transparent;
-            hint.Text = Modes.First(m => m.mode == mode).hint; dim.Visibility = mode == SnipMode.Color ? Visibility.Hidden : Visibility.Visible; Draw(null);
+            dim.Visibility = mode == SnipMode.Color ? Visibility.Hidden : Visibility.Visible; Draw(null);
         }
         Color At(Point p)
         {
