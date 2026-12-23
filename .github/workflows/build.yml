@@ -1,0 +1,24 @@
+name: Docks
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: dotnet build src/Docks.csproj -c Release
+      - name: Essayer sur un vrai bureau Windows
+        shell: pwsh
+        run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Docks
+          path: |
+            src/bin/Release/net48/Docks.exe
+            captures/*.png

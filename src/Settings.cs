@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using Microsoft.Win32;
+
+namespace Docks
+{
+    [DataContract]
+    class Favorite
+    {
+        [DataMember] public string Name;
+        /// <summary>Chemin (exe, dossier, fichier, raccourci) ou « shell:AppsFolder\… ».</summary>
+        [DataMember] public string Path;
+        [DataMember] public string Exe;
+        [DataMember] public string Aumid;
+    }
+
+    [DataContract]
+    class Settings
+    {
+        [DataMember] public double IconSize = 48;
+        [DataMember] public double Zoom = 1.6;
+        [DataMember] public bool AutoHide;
+        [DataMember] public bool Reserve = true;
+        [DataMember] public bool ShowRunning = true;
+        [DataMember] public string Monitor = "";
+        [DataMember] public List<string> Hidden = new List<string>();
+        [DataMember] public List<Favorite> Favorites;
+
+        // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Monitor = ""; Hidden = new List<string>(); }
+
+        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
+        public static Settings Current;
+
+        public static void Load()
+        {
+            try
+            {
+                if (File.Exists(File_))
+                    using (var s = File.OpenRead(File_))
+                        Current = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Réglages illisibles, copie gardée dans settings.json.bak", e);
+                try { File.Copy(File_, File_ + ".bak", true); } catch { }
+            }
+            Current = Current ?? new Settings();
+            Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
+            Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
+            Current.Hidden = Current.Hidden ?? new List<string>();
+        }
+
+        public static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Log.Dir);
+                var tmp = File_ + ".tmp";
+                using (var s = File.Create(tmp)) new DataContractJsonSerializer(typeof(Settings)).WriteObject(s, Current);
+                if (File.Exists(File_)) File.Replace(tmp, File_, null); else File.Move(tmp, File_);
+            }
+            catch (Exception e) { Log.Write("Enregistrement des réglages", e); }
+        }
+
+        const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public static bool AutoStart
+        {
+            get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k?.GetValue("Docks") != null; }
+            set
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(Run))
+                    if (value) k.SetValue("Docks", "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
+                    else k.DeleteValue("Docks", false);
+            }
+        }
+    }
+}

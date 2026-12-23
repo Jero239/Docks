@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using Microsoft.Win32;
+using Windows_RadioKind = global::Windows.Devices.Radios.RadioKind;
+
+namespace Docks
+{
+    public partial class App : Application
+    {
+        Mutex single;
+        DockWindow dock;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+            DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; };
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, a) => { Log.Write("Erreur de tâche", a.Exception); a.SetObserved(); };
+
+            if (e.Args.Contains("--diagnostic")) { Diagnostic(); Shutdown(); return; }
+
+            single = new Mutex(true, "Docks.SingleInstance", out var first);
+            if (!first) { Shutdown(); return; }
+
+            Settings.Load();
+            if (Settings.Current.Favorites == null) { Settings.Current.Favorites = Apps.Defaults(); Settings.Save(); }
+            Theme.Apply();
+            dock = new DockWindow();
+            dock.Show();
+            MouseBattery.Start();
+            SystemEvents.UserPreferenceChanged += (s, a) =>
+            {
+                if (a.Category == UserPreferenceCategory.General || a.Category == UserPreferenceCategory.Accessibility || a.Category == UserPreferenceCategory.Color)
+                    Dispatcher.BeginInvoke(new Action(() => { Theme.Apply(); dock.ThemeChanged(); }));
+            };
+        }
+
+        /// <summary>Docks.exe --diagnostic : écrit ce que le dock voit de ce PC, pour comprendre une souris non reconnue.</summary>
+        static void Diagnostic()
+        {
+            var o = new StringBuilder($"Docks {typeof(App).Assembly.GetName().Version} — {Environment.OSVersion} — {DateTime.Now}\r\n\r\n");
+            void Try(string n, Func<object> f) { try { o.AppendLine($"{n} : {f()}"); } catch (Exception x) { o.AppendLine($"{n} : ERREUR {x.GetType().Name} {x.Message}"); } }
+            Try("Volume", () => Audio.Volume);
+            Try("Sorties audio", () => string.Join(" | ", Audio.Outputs().Select(a => a.Name + (a.Default ? " *" : ""))));
+            Try("Ne pas déranger", () => { var v = Dnd.Get(); return Dnd.Supported ? v.ToString() : "non pris en charge"; });
+            Try("Réseau", () => { Net.Refresh(); return Net.Label; });
+            Try("Radio Wi-Fi", () => System.Threading.Tasks.Task.Run(() => Radio.Get(Windows_RadioKind.WiFi)).Result?.ToString() ?? "absente");
+            Try("Radio Bluetooth", () => System.Threading.Tasks.Task.Run(() => Radio.Get(Windows_RadioKind.Bluetooth)).Result?.ToString() ?? "absente");
+            Try("Appareils Bluetooth", () => { System.Threading.Tasks.Task.Run(Bluetooth.Refresh).Wait(); return string.Join(" | ", Bluetooth.Devices.Select(b => $"{b.Name} connecté={b.Connected} batterie={b.Battery}")); });
+            Try("Écrans réglables", () => string.Join(" | ", Brightness.Read().Result.Select(b => $"{b.Name} {b.Value}/{b.Max}")));
+            Try("Applications", () => Apps.All().Result.Count);
+            Try("Fenêtres ouvertes", () => string.Join(" | ", Running.Windows().Select(w => w.Title)));
+            Try("Corbeille", () => Trash.Count());
+            Try("Requête batterie", () => BitConverter.ToString(MouseBattery.BuildQuery()));
+            Try("Batterie souris", () => { MouseBattery.PollOnce(); return $"{MouseBattery.Name} {MouseBattery.Percent} % en ligne={MouseBattery.Online} charge={MouseBattery.Charging} {MouseBattery.Millivolts} mV"; });
+            o.AppendLine("\r\nPériphériques HID (la souris doit y figurer) :");
+            foreach (var d in MouseBattery.Enumerate())
+                o.AppendLine($"  {d.Vid:X4}:{d.Pid:X4} page {d.UsagePage:X4} usage {d.Usage:X4} entrée {d.InLen} sortie {d.OutLen} {d.Product}{(d.IsBatteryInterface ? "  <- interrogé" : "")}");
+            Directory.CreateDirectory(Log.Dir);
+            var file = Path.Combine(Log.Dir, "diagnostic.txt");
+            File.WriteAllText(file, o.ToString(), Encoding.UTF8);
+            if (!Environment.GetCommandLineArgs().Contains("--quiet")) Shell.Open(file);
+        }
+    }
+}

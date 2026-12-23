@@ -1,0 +1,168 @@
+using System;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+
+namespace Docks
+{
+    /// <summary>Panneau de verre qui s'ouvre à gauche du dock. Se ferme par Échap ou en cliquant ailleurs.</summary>
+    class PanelWindow : Window
+    {
+        readonly Backdrop backdrop = new Backdrop();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        readonly Border card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12) };
+        Delegate built; bool closing;
+        int right, centerY; System.Drawing.Rectangle area; double scale = 1;
+        IntPtr hwnd;
+
+        /// <summary>Appelé deux fois par seconde tant que le panneau est ouvert.</summary>
+        public event Action Refresh;
+
+        public PanelWindow()
+        {
+            Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
+            ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
+            card.SetResourceReference(Border.BackgroundProperty, "PanelTint"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var outer = new Border { CornerRadius = new CornerRadius(19), BorderThickness = new Thickness(1), Child = card };
+            outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
+            Content = outer;
+            KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
+            KeyboardNavigation.SetDirectionalNavigation(card, KeyboardNavigationMode.Cycle);
+            new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            SourceInitialized += (s, e) =>
+            {
+                hwnd = new WindowInteropHelper(this).Handle;
+                Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TOOLWINDOW);
+            };
+            SizeChanged += (s, e) => Place();
+            Deactivated += (s, e) => Dismiss();
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); } };
+            timer.Tick += (s, e) => Refresh?.Invoke();
+        }
+
+        public bool IsMenuOf(Delegate b) => built != null && built.Method != b.Method;
+
+        public void Open(Func<PanelWindow, UIElement> build, int right, int centerY, System.Drawing.Rectangle area, double scale)
+        {
+            built = build; this.right = right; this.centerY = centerY; this.area = area; this.scale = scale;
+            MaxHeight = area.Height / scale - 16;
+            // Placée d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
+            var h = new WindowInteropHelper(this).EnsureHandle();
+            Native.SetWindowPos(h, IntPtr.Zero, right - 340, centerY, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
+            card.Child = build(this);
+            Opacity = Theme.Motion ? 0 : 1;
+            Show(); Place(); backdrop.Show(true);
+            if (Theme.Motion) { backdrop.FadeIn(130); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(130))); }
+            Native.SetForegroundWindow(hwnd); Activate();
+            timer.Start();
+        }
+
+        public void Replace(UIElement content) => card.Child = content;
+
+        void Place()
+        {
+            if (hwnd == IntPtr.Zero || ActualWidth < 1) return;
+            int w = (int)Math.Ceiling(ActualWidth * scale), h = (int)Math.Ceiling(ActualHeight * scale), m = (int)(8 * scale);
+            var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
+            r.Right = r.Left + w; r.Bottom = r.Top + h;
+            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            backdrop.Place(r);
+            backdrop.SetShape(scale, scale, w - 2 * scale, h - 2 * scale, 18 * scale);
+        }
+
+        public void Dismiss()
+        {
+            if (closing) return;
+            closing = true; timer.Stop(); backdrop.Show(false); Close(); backdrop.Dispose();
+        }
+    }
+
+    /// <summary>Petites briques communes à tous les panneaux.</summary>
+    static class Ui
+    {
+        public const double Wide = 300;
+
+        public static StackPanel Stack(params UIElement[] c) { var s = new StackPanel(); foreach (var e in c) if (e != null) s.Children.Add(e); return s; }
+
+        public static TextBlock Text(string t, double size = 13, bool bold = false, string color = "Fg")
+        {
+            var b = new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            if (bold) b.FontWeight = FontWeights.SemiBold;
+            b.SetResourceReference(TextBlock.ForegroundProperty, color); return b;
+        }
+        public static TextBlock Wrap(string t, string color = "Fg2") => Text(t, 12, false, color).With(b => { b.TextWrapping = TextWrapping.Wrap; b.TextTrimming = TextTrimming.None; b.Margin = new Thickness(8, 2, 8, 6); });
+        public static TextBlock Head(string t) => Text(t, 12, true, "Fg2").With(b => b.Margin = new Thickness(8, 10, 8, 4));
+        public static TextBlock Title(string t) => Text(t, 15, true).With(b => b.Margin = new Thickness(8, 2, 8, 8));
+
+        public static TextBlock Glyph(string g, double size = 15, string color = "Fg")
+        {
+            var b = new TextBlock { Text = g, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            b.SetResourceReference(TextBlock.FontFamilyProperty, "Glyphs"); b.SetResourceReference(TextBlock.ForegroundProperty, color); return b;
+        }
+        public static Border Line() { var b = new Border { Height = 1, Margin = new Thickness(8, 6, 8, 6) }; b.SetResourceReference(Border.BackgroundProperty, "Sep"); return b; }
+
+        /// <summary>Ligne : symbole, texte, et élément facultatif à droite.</summary>
+        public static Button Row(string glyph, string text, Action click, UIElement tail = null, string glyphColor = "Fg")
+        {
+            var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (glyph != null) g.Children.Add(Glyph(glyph, 15, glyphColor).With(x => x.Margin = new Thickness(0, 0, 10, 0)));
+            var t = Text(text); Grid.SetColumn(t, 1); g.Children.Add(t);
+            if (tail != null) { Grid.SetColumn(tail, 2); g.Children.Add(tail); }
+            var b = new Button { Content = g, Style = (Style)Application.Current.Resources["Row"] };
+            AutomationProperties.SetName(b, text);
+            b.Click += (s, e) => click(); return b;
+        }
+
+        public static Button Pill(string text, Action click, string color = null)
+        {
+            var b = new Button { Content = text, Style = (Style)Application.Current.Resources["Pill"] };
+            if (color != null) { b.SetResourceReference(Control.BackgroundProperty, color); b.Foreground = Brushes.White; }
+            b.Click += (s, e) => click(); return b;
+        }
+        public static Button Icon(string glyph, string name, Action click, double size = 15)
+        {
+            var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Row"], Width = 36, MinHeight = 32, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = name };
+            AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
+        }
+
+        public static CheckBox Switch(string text, bool on, Action<bool> set, bool strong = false)
+        {
+            var c = new CheckBox { Content = Text(text, strong ? 15 : 13, strong), IsChecked = on };
+            AutomationProperties.SetName(c, text);
+            c.Click += (s, e) => set(c.IsChecked == true); return c;
+        }
+
+        public static Slider Slider(string name, double min, double max, double v, Action<double> set)
+        {
+            var s = new Slider { Minimum = min, Maximum = max, Value = v, Margin = new Thickness(8, 4, 8, 8), SmallChange = (max - min) / 50, LargeChange = (max - min) / 10 };
+            AutomationProperties.SetName(s, name);
+            s.ValueChanged += (o, e) => set(e.NewValue);
+            s.MouseWheel += (o, e) => { s.Value += Math.Sign(e.Delta) * s.SmallChange; e.Handled = true; };
+            return s;
+        }
+
+        public static UIElement Menu(PanelWindow w, params (string text, Action run)[] items)
+        {
+            var s = new StackPanel { MinWidth = 210, MaxWidth = 320 };
+            foreach (var (text, run) in items)
+                s.Children.Add(text == null ? (UIElement)Line() : Row(null, text, () => { w.Dismiss(); run(); }));
+            return s;
+        }
+
+        public static UIElement Confirm(PanelWindow w, string title, string detail, string yes, Action run)
+        {
+            var g = new Grid { Margin = new Thickness(8, 8, 8, 2) };
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            var no = Pill("Annuler", w.Dismiss); var ok = Pill(yes, () => { w.Dismiss(); run(); }, "Red"); Grid.SetColumn(ok, 2);
+            no.Loaded += (s, e) => no.Focus();
+            g.Children.Add(no); g.Children.Add(ok);
+            return Stack(Title(title), Wrap(detail), g).With(s => s.Width = Wide);
+        }
+    }
+}

@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Docks
+{
+    static class Icons
+    {
+        static readonly ConcurrentDictionary<string, ImageSource> cache = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Icône haute définition de n'importe quel élément du shell (exe, dossier, appli du Store…).</summary>
+        public static ImageSource Get(string path, int size = 256, bool fresh = false)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            var key = size + "|" + path;
+            if (!fresh && cache.TryGetValue(key, out var hit)) return hit;
+            ImageSource img = null;
+            try
+            {
+                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 &&
+                    ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, 4 /*ICONONLY*/ , out var hbm) == 0)
+                {
+                    try { img = FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
+                }
+            }
+            catch (Exception e) { Log.Write("Icône de " + path, e); }
+            if (img != null) cache[key] = img;
+            return img;
+        }
+
+        static BitmapSource FromHBitmap(IntPtr hbm)
+        {
+            // CreateBitmapSourceFromHBitmap perd la transparence : on relit les pixels et on les déclare en alpha prémultiplié.
+            var src = Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            int w = src.PixelWidth, h = src.PixelHeight, stride = w * 4;
+            if (src.Format.BitsPerPixel != 32) { src.Freeze(); return src; }
+            var px = new byte[stride * h]; src.CopyPixels(px, stride, 0);
+            bool alpha = false; for (int i = 3; i < px.Length && !alpha; i += 4) alpha = px[i] != 0;
+            var r = BitmapSource.Create(w, h, 96, 96, alpha ? PixelFormats.Pbgra32 : PixelFormats.Bgr32, null, px, stride);
+            r.Freeze(); return r;
+        }
+
+        public static string DisplayName(string path)
+        {
+            try
+            {
+                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItem).GUID, out var o) == 0 &&
+                    ((IShellItem)o).GetDisplayName(0, out var n) == 0) return n;
+            }
+            catch (Exception e) { Log.Write("Nom de " + path, e); }
+            return null;
+        }
+    }
+
+    class AppInfo
+    {
+        public string Name { get; set; }
+        public string Path, Exe, Aumid;
+        public ImageSource Icon => Icons.Get(Path, 64);
+        public string PinGlyph => Pinned ? "\uE73E" : "\uE710";
+        public string PinHelp => (Pinned ? "Retirer du dock : " : "Garder dans le dock : ") + Name;
+        public bool Pinned => Settings.Current.Favorites.Any(f => string.Equals(f.Path, Path, StringComparison.OrdinalIgnoreCase));
+        public Favorite ToFavorite() => new Favorite { Name = Name, Path = Path, Exe = Exe, Aumid = Aumid };
+    }
+
+    static class Apps
+    {
+        public const string AppsFolder = "shell:AppsFolder\\";
+        static Task<List<AppInfo>> all;
+
+        /// <summary>Toutes les applications du menu Démarrer, y compris celles du Store.</summary>
+        public static Task<List<AppInfo>> All(bool refresh = false)
+        {
+            if (all != null && !refresh) return all;
+            var t = new TaskCompletionSource<List<AppInfo>>();
+            var th = new Thread(() =>
+            {
+                var list = new List<AppInfo>();
+                try
+                {
+                    dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+                    foreach (dynamic i in shell.NameSpace("shell:AppsFolder").Items())
+                    {
+                        string id = i.Path, name = i.Name;
+                        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) continue;
+                        if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue; // liens « site de l'éditeur »
+                        string exe = null;
+                        try { exe = i.ExtendedProperty("System.Link.TargetParsingPath") as string; } catch { }
+                        list.Add(new AppInfo { Name = name, Path = AppsFolder + id, Exe = exe, Aumid = id });
+                    }
+                }
+                catch (Exception e) { Log.Write("Liste des applications", e); }
+                t.SetResult(list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+            }) { IsBackground = true };
+            th.SetApartmentState(ApartmentState.STA); th.Start();
+            return all = t.Task;
+        }
+
+        public static Favorite FromFile(string path)
+        {
+            var f = new Favorite { Path = path, Name = Icons.DisplayName(path) ?? System.IO.Path.GetFileNameWithoutExtension(path) };
+            if (f.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) f.Name = Describe(path) ?? f.Name.Substring(0, f.Name.Length - 4);
+            if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) f.Exe = path;
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                if (f.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) f.Name = f.Name.Substring(0, f.Name.Length - 4);
+                try
+                {
+                    dynamic l = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))).CreateShortcut(path);
+                    string exe = l.TargetPath;
+                    if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) f.Exe = exe;
+                    // On garde notre copie du raccourci : l'original peut être supprimé du Bureau.
+                    var dir = System.IO.Path.Combine(Log.Dir, "Raccourcis"); Directory.CreateDirectory(dir);
+                    var copy = System.IO.Path.Combine(dir, System.IO.Path.GetFileName(path));
+                    if (!string.Equals(copy, path, StringComparison.OrdinalIgnoreCase)) File.Copy(path, copy, true);
+                    f.Path = copy;
+                }
+                catch (Exception e) { Log.Write("Raccourci " + path, e); }
+            }
+            return f;
+        }
+
+        /// <summary>Premier lancement : on reprend les applications épinglées à la barre des tâches.</summary>
+        public static List<Favorite> Defaults()
+        {
+            var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var list = new List<Favorite> { new Favorite { Name = "Explorateur de fichiers", Path = win + "\\explorer.exe", Exe = win + "\\explorer.exe" } };
+            try
+            {
+                var pins = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+                if (Directory.Exists(pins))
+                    foreach (var l in Directory.GetFiles(pins, "*.lnk").Take(9))
+                    {
+                        var f = FromFile(l);
+                        if (f.Exe != null && !list.Any(x => string.Equals(x.Exe, f.Exe, StringComparison.OrdinalIgnoreCase))) list.Add(f);
+                    }
+            }
+            catch (Exception e) { Log.Write("Applications épinglées", e); }
+            list.Add(new Favorite { Name = "Paramètres", Path = AppsFolder + "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", Aumid = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel" });
+            return list;
+        }
+
+        public static string Describe(string exe)
+        {
+            try { var d = FileVersionInfo.GetVersionInfo(exe).FileDescription; return string.IsNullOrWhiteSpace(d) ? null : d.Trim(); } catch { return null; }
+        }
+    }
+
+    class AppWindow { public IntPtr Hwnd; public string Exe, Aumid; public string Title => Native.Text(Hwnd); }
+
+    static class Running
+    {
+        class Proc { public string Exe, Aumid; }
+        static readonly Dictionary<uint, Proc> procs = new Dictionary<uint, Proc>();
+        static readonly Dictionary<IntPtr, AppWindow> known = new Dictionary<IntPtr, AppWindow>();
+        static readonly uint self = (uint)Process.GetCurrentProcess().Id;
+
+        /// <summary>Fenêtres ouvertes, de la plus récente à la plus ancienne (celles que montrerait Alt+Tab).</summary>
+        public static List<AppWindow> Windows()
+        {
+            var list = new List<AppWindow>(); var seen = new HashSet<IntPtr>(); var pids = new HashSet<uint>();
+            Native.EnumWindows((h, l) =>
+            {
+                if (!Native.IsWindowVisible(h)) return true;
+                int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+                bool app = (ex & Native.WS_EX_APPWINDOW) != 0;
+                if (!app && ((ex & (Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0 || Native.GetWindow(h, 4) != IntPtr.Zero)) return true;
+                if (Native.DwmGetWindowAttribute(h, 14, out var cloaked, 4) == 0 && cloaked != 0) return true;
+                Native.GetWindowThreadProcessId(h, out var pid);
+                if (pid == self || Native.Text(h) == "" || Native.Class(h) == "Progman") return true;
+                seen.Add(h); pids.Add(pid);
+                if (!known.TryGetValue(h, out var w)) known[h] = w = Identify(h, pid);
+                list.Add(w);
+                return true;
+            }, IntPtr.Zero);
+            foreach (var h in known.Keys.Where(k => !seen.Contains(k)).ToList()) known.Remove(h);
+            foreach (var p in procs.Keys.Where(k => !pids.Contains(k)).ToList()) procs.Remove(p);
+            return list;
+        }
+
+        static AppWindow Identify(IntPtr h, uint pid)
+        {
+            if (!procs.TryGetValue(pid, out var p))
+            {
+                p = new Proc();
+                var ph = Native.OpenProcess(0x1000, false, pid);
+                if (ph != IntPtr.Zero)
+                {
+                    var s = new StringBuilder(1024); int n = s.Capacity;
+                    if (Native.QueryFullProcessImageName(ph, 0, s, ref n)) p.Exe = s.ToString();
+                    n = 512; var a = new StringBuilder(n);
+                    if (Native.GetApplicationUserModelId(ph, ref n, a) == 0) p.Aumid = a.ToString();
+                    Native.CloseHandle(ph);
+                }
+                procs[pid] = p;
+            }
+            string id = null;
+            if (Native.SHGetPropertyStoreForWindow(h, typeof(IPropertyStore).GUID, out var ps) == 0) id = ps.Get(PROPERTYKEY.AppId);
+            return new AppWindow { Hwnd = h, Exe = p.Exe, Aumid = id ?? p.Aumid };
+        }
+
+        static bool Eq(string a, string b) => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        public static bool SameId(Favorite f, AppWindow w) => Eq(f.Aumid, w.Aumid);
+        public static bool SameExe(Favorite f, AppWindow w) => Eq(f.Exe, w.Exe) && !w.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+
+        public static void Activate(IntPtr h)
+        {
+            if (Native.IsIconic(h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
+            Native.SetForegroundWindow(h);
+        }
+
+        /// <summary>Vrai quand un jeu ou une vidéo occupe tout l'écran donné.</summary>
+        public static bool FullScreenOn(System.Drawing.Rectangle m)
+        {
+            var h = Native.GetForegroundWindow();
+            if (h == IntPtr.Zero) return false;
+            Native.GetWindowThreadProcessId(h, out var pid);
+            if (pid == self || !Native.GetWindowRect(h, out var r)) return false;
+            if (r.Left > m.Left || r.Top > m.Top || r.Right < m.Right || r.Bottom < m.Bottom) return false;
+            if (Native.IsZoomed(h) && (Native.GetWindowLong(h, Native.GWL_STYLE) & 0x00C00000) == 0x00C00000) return false; // simple fenêtre agrandie
+            var c = Native.Class(h);
+            return c != "Progman" && c != "WorkerW" && c != "XamlExplorerHostIslandWindow" && c != "Windows.UI.Core.CoreWindow";
+        }
+    }
+
+    static class Trash
+    {
+        public const string Path = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+        public static long Count()
+        {
+            var i = new Native.SHQUERYRBINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.SHQUERYRBINFO>() };
+            return Native.SHQueryRecycleBin(null, ref i) == 0 ? i.count : 0;
+        }
+        public static void Empty() => Task.Run(() => Native.SHEmptyRecycleBin(IntPtr.Zero, null, 7));
+        public static void Put(string[] files) => Task.Run(() =>
+        {
+            // AllDialogs : même comportement que l'Explorateur, qui prévient si un fichier ne peut qu'être supprimé définitivement.
+            foreach (var f in files)
+                try
+                {
+                    if (Directory.Exists(f)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(f, Microsoft.VisualBasic.FileIO.UIOption.AllDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    else Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f, Microsoft.VisualBasic.FileIO.UIOption.AllDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                }
+                catch (Exception e) { Log.Write("Mise à la corbeille de " + f, e); }
+        });
+    }
+}
