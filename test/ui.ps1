@@ -302,11 +302,13 @@ Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Sh
 
 # Liste des applications : le rond de la barre de défilement
 Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
-# Téléchargements : grandes vignettes, à glisser
+# Téléchargements : grandes vignettes, à glisser. Windows Server coupe les miniatures par défaut, pas Windows 11.
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' IconsOnly 0; Add-Type 'using System; using System.Runtime.InteropServices; public static class Sh { [DllImport("shell32")] public static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b); }'; [Sh]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
 Copy-Item $f1.FullName "$dl\photo.png"; Set-Content "$dl\Guide du jeu avec un nom assez long.txt" 'x'; Compress-Archive "$dl\photo.png" "$dl\base.zip" -Force; New-Item -ItemType Directory -Force "$dl\Dossier" | Out-Null; 1..9 | % { Copy-Item $wp "$dl\fond $_.bmp"; (Get-Item "$dl\fond $_.bmp").LastWriteTime = (Get-Date).AddDays(-[int]($_ / 3)) }
 Click-Tile 'downloads'; Start-Sleep 4; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep -Milliseconds 500; Shot '51-telechargements'
-$e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'photo.png')) }; $e = @(@($e) -ne $null)[0]; Check 'l''image est dans la liste' ([bool]$e); $c = Center $e
+$e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'photo.png')) }; $e = @(@($e) -ne $null)[0]; Check 'l''image est dans la liste' ([bool]$e)
+$noms = @(Get-ChildItem $dl | % Name); $vus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) | % { $_.Current.Name } | ? { $_ -in $noms } }); "Téléchargements affichés : $($vus -join ', ')"; Check 'seulement les 8 plus récents' ($vus.Count -eq 8); $c = Center $e
 Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '52-glisser-telechargement'; Start-Sleep 2; Check 'fichier déposé sur le bureau' (Test-Path "$bur\photo.png"); Outside
 # Icônes sans fond
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'

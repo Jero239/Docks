@@ -408,27 +408,21 @@ namespace Docks
             return Ui.Menu(w, items.ToArray());
         }
 
-        /// <summary>Les derniers téléchargements en grandes vignettes, rangés par jour ; un clic ouvre, et on peut les glisser ailleurs.</summary>
+        /// <summary>Les huit téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
         {
-            const int Side = 104; var root = new DockPanel { Width = 4 * Side + 20, MaxHeight = 640 }; var list = new StackPanel(); var shown = new List<(Image img, string path)>();
-            var title = Ui.Title("Téléchargements"); DockPanel.SetDock(title, Dock.Top); root.Children.Add(title);
-            var foot = Ui.Stack(Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); })); DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
-            root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; var shown = new List<(Image img, string path)>();
+            root.Children.Add(Ui.Title("Téléchargements"));
             try
             {
-                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(28).ToList();
-                foreach (var day in files.GroupBy(f => Day(f.LastWriteTime)))
-                {
-                    list.Children.Add(Ui.Head(day.Key)); var grid = new WrapPanel { ItemWidth = Side, HorizontalAlignment = HorizontalAlignment.Left }; list.Children.Add(grid);
-                    foreach (var f in day) grid.Children.Add(Card(f));
-                }
-                if (files.Count == 0) list.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
+                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(8).ToList();
+                var grid = new WrapPanel { ItemWidth = Side }; root.Children.Add(grid); foreach (var f in files) grid.Children.Add(Card(f));
+                if (files.Count == 0) root.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
             }
-            catch (Exception e) { Log.Write("Téléchargements", e); list.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
+            catch (Exception e) { Log.Write("Téléchargements", e); root.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
+            root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); }));
             Load(); return root;
 
-            string Day(DateTime t) { int d = (DateTime.Today - t.Date).Days; return d <= 0 ? "Aujourd'hui" : d == 1 ? "Hier" : d < 7 ? "Cette semaine" : d < 31 ? "Ce mois-ci" : "Plus ancien"; }
             Button Card(FileSystemInfo f)
             {
                 var img = new Image { Width = 80, Height = 72, Margin = new Thickness(0, 4, 0, 6), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); shown.Add((img, f.FullName));
