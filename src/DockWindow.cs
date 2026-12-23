@@ -95,14 +95,14 @@ namespace Docks
                 dragOut.Stop(); if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); Widgets.Place(); }));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
         }
 
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
         void Rest()
         {
-            Captures(); KeepClips(); second.Start(); Tick();
+            Captures(); KeepClips(); Widgets.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 
@@ -182,7 +182,7 @@ namespace Docks
         }
 
         public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
@@ -231,7 +231,7 @@ namespace Docks
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
             if (Has("tools")) Control("tools", "\uE90F", () => "Outils" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tools(w, this));
-            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => Use(SnipMode.Color); t.Menu = w => Panels.Colors(w, this); }));
+            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => PickColor(); t.Menu = w => Panels.Colors(w, this); }));
             if (Has("tray")) Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this));
             TrayFaces();
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, null).With(t => LoadIcon(t, Downloads, plain: true))).With(t =>
@@ -429,21 +429,24 @@ namespace Docks
             else if (S.AutoHide && !full && !IsMouseOver && panel == null) Leave();
         }
 
-        int ticks, btRead; bool? btOn; bool dndOn;
+        /// <summary>Vrai pour ce qui est sur l'écran du jeu, donc caché derrière lui.</summary>
+        public bool Covers(System.Drawing.Rectangle r) => hiddenForGame && WinForms.Screen.FromRectangle(r).DeviceName == Screen.DeviceName;
+        bool half; int ticks, btRead; bool? btOn; bool dndOn;
         void Tick()
         {
             if (placed)
             {
                 CheckGame();
             }
-            Awake.Tick(); WindowsNotices();
+            Awake.Tick(); WindowsNotices(); half = !half;
+            if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Shown("perf"))) Perf.Sample();
+            Widgets.Tick();
             if (hiddenForGame) return;
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
             ScanWindows(); ReadMusic();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
             UpdateState();
-            if (ticks % 2 == 0 && !S.Hidden.Contains("perf")) Perf.Sample();
             if (ticks++ % 4 == 0) Slow();
         }
 
@@ -522,7 +525,7 @@ namespace Docks
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
             Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
-            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
@@ -565,8 +568,8 @@ namespace Docks
             bool ok = Shots.Copy(code); var c = (Color)ColorConverter.ConvertFromString(code);
             Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(c), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers.", keep: false);
         }
-        /// <summary>Un seul usage de la capture, sans sa barre : la pipette, le texte, la vidéo ou le défilement.</summary>
-        public async void Use(SnipMode m) { HideBubble(); await System.Threading.Tasks.Task.Delay(150); if (m == SnipMode.Video && Recorder.On) Recorder.Stop(true); else StartSnip(m); }
+        /// <summary>La pipette seule, sans la barre de capture.</summary>
+        public async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
         async void Record(Taken zone)
@@ -792,6 +795,13 @@ namespace Docks
             double y = t != null ? t.Top + t.Size / 2 : cy;
             Native.GetWindowRect(hwnd, out var r); if (middle) y = (r.Bottom - r.Top) / pxScale / 2;
             p.Open(build, r.Right - (int)((ColumnWidth + Edge + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
+        }
+        /// <summary>L'écran du dock, où commence le dock, et son échelle.</summary>
+        public (System.Drawing.Rectangle area, int right, double k) Desk { get { Native.GetWindowRect(hwnd, out var r); return (Screen.WorkingArea, Math.Min(Screen.WorkingArea.Right, r.Right - (int)((ColumnWidth + Edge) * pxScale)), pxScale); } }
+        /// <summary>Ouvre un panneau à côté de quelque chose à l'écran : à gauche, ou à droite s'il n'y a pas la place.</summary>
+        public void OpenBeside(Func<PanelWindow, UIElement> page, System.Drawing.Rectangle at, double k)
+        {
+            panel?.Dismiss(); var a = WinForms.Screen.FromRectangle(at).WorkingArea; var p = Show(null); p.Open(page, at.Left - (int)(8 * k), at.Top + at.Height / 2, a, k); p.Turn(at.Right + (int)(8 * k));
         }
         PanelWindow Show(Tile t)
         {

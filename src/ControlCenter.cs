@@ -328,7 +328,7 @@ namespace Docks
         }
 
         /// <summary>Petite courbe remplie : verte, orange au-delà de 70 %, rouge au-delà de 85 %.</summary>
-        class Graph : FrameworkElement
+        internal class Graph : FrameworkElement
         {
             float[] values = new float[0];
             public float[] Values { set { values = value; InvalidateVisual(); } }

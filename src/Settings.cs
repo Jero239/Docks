@@ -65,6 +65,8 @@ namespace Docks
         [DataMember] public City City;
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
+        /// <summary>Widgets posés sur le bureau.</summary>
+        [DataMember] public List<Spot> Widgets = new List<Spot>();
         /// <summary>Faux dans les réglages d'avant la case Outils : elle remplace alors les cases Pipette et Étagère.</summary>
         [DataMember] public bool Tools;
         /// <summary>Applis retirées du dock : elles n'y reviennent pas quand elles sont ouvertes.</summary>
@@ -103,6 +105,7 @@ namespace Docks
             if (Current.Notify == false) Current.Muted.Add("mouse");
             Current.Notify = null;
             Current.Hidden = Current.Hidden ?? new List<string>(); Current.Tray = Current.Tray ?? new List<string>(); Current.Colors = Current.Colors ?? new List<string>();
+            Current.Widgets = Current.Widgets ?? new List<Spot>();
             if (!Current.Tools)
             {
                 Current.Tools = true; foreach (var id in new[] { "pick", "tray" }) if (!Current.Hidden.Contains(id)) Current.Hidden.Add(id);

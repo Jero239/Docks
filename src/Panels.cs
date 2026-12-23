@@ -427,15 +427,11 @@ namespace Docks
                 var b = new Button { Content = Ui.Stack(dot, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 8, 0, 7) };
                 AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "tool-" + id); b.Click += (s, e) => click(); grid.Children.Add(b); return b;
             }
-            void Use(SnipMode m) { w.Dismiss(); dock.Use(m); }
-            Add("shot", "\uE722", "Capture", () => { w.Dismiss(); dock.TakeShot(); });
-            Add("scroll", "\uEC8F", "Défiler", () => Use(SnipMode.Scroll));
-            Add("video", "\uE714", "Vidéo", () => Use(SnipMode.Video));
-            Add("text", "\uE8D2", "Texte", () => Use(SnipMode.Text));
-            Add("pick", "\uEF3C", "Pipette", () => Use(SnipMode.Color)).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
+            Add("pick", "\uEF3C", "Pipette", () => { w.Dismiss(); dock.PickColor(); }).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => Go(x => Tray(x, dock)), S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
+            Add("widgets", "\uF246", "Widgets", () => Go(Widgets.Gallery));
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => Go(x => Tray(x, dock))); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);

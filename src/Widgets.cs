@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using WinForms = System.Windows.Forms;
+
+namespace Docks
+{
+    /// <summary>Un widget posé sur le bureau : lequel, sa taille, et son coin en pixels de l'écran.</summary>
+    [DataContract] class Spot { [DataMember] public string Kind; [DataMember] public bool Big; [DataMember] public int X, Y; }
+
+    /// <summary>Les widgets du bureau, façon Mac : toujours derrière les fenêtres, et jamais cachés par « Afficher le bureau ».</summary>
+    static class Widgets
+    {
+        public const double Small = 156, Gap = 12, Large = 2 * Small + Gap;
+        static readonly (string id, string name, bool small, bool big)[] kinds =
+        {
+            ("clock", "Heure", true, true), ("weather", "Météo", true, true), ("calendar", "Calendrier", true, true),
+            ("perf", "Performances", true, true), ("battery", "Batterie de la souris", true, false), ("music", "Musique", false, true),
+        };
+        static readonly List<Widget> open = new List<Widget>(); static DockWindow dock;
+        static List<Spot> Spots => Settings.Current.Widgets;
+        public static string Name(string id) => kinds.First(k => k.id == id).name;
+        public static bool Both(string id) => kinds.Any(k => k.id == id && k.small && k.big);
+        public static bool Shown(string kind) => open.Any(w => w.Spot.Kind == kind && !dock.Covers(w.Area));
+
+        public static void Start(DockWindow d)
+        {
+            dock = d; Spots.RemoveAll(s => !kinds.Any(k => k.id == s.Kind && (s.Big ? k.big : k.small)));
+            foreach (var s in Spots) Open(s, false);
+        }
+        static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); }
+        public static void Tick() { if (open.Count == 0) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
+        public static void Redraw() { foreach (var w in open) w.Redraw(); }
+        /// <summary>L'écran a changé : chacun reprend sa place, ou la plus proche qui se voit.</summary>
+        public static void Place() { foreach (var w in open) w.Put(); }
+
+        public static bool Has(string kind, bool big) => Spots.Any(s => s.Kind == kind && s.Big == big);
+        public static void Toggle(string kind, bool big)
+        {
+            if (open.FirstOrDefault(w => w.Spot.Kind == kind && w.Spot.Big == big) is Widget old) { Remove(old); return; }
+            var s = new Spot { Kind = kind, Big = big }; Free(s); Spots.Add(s); Settings.Save(); Open(s, true);
+        }
+        public static void Remove(Widget w) { open.Remove(w); Spots.Remove(w.Spot); Settings.Save(); w.Leave(); }
+        public static void Resize(Widget w)
+        {
+            if (Has(w.Spot.Kind, !w.Spot.Big)) return; int right = w.Area.Right; bool Hit() => open.Any(o => o != w && o.Area.IntersectsWith(w.Area));
+            w.Spot.Big = !w.Spot.Big; w.Redraw(); w.Put();
+            // Agrandi sur un voisin : il s'étend de l'autre côté, sinon il va à la première place libre.
+            if (Hit()) { w.Spot.X = right - w.Area.Width; w.Put(); } if (Hit()) { Free(w.Spot, w); w.Put(); }
+            w.Spot.X = w.Area.X; w.Spot.Y = w.Area.Y; Settings.Save();
+        }
+
+        /// <summary>La première place libre, colonne par colonne en partant du dock : les icônes du bureau sont de l'autre côté.</summary>
+        static void Free(Spot s, Widget me = null)
+        {
+            var (a, right, k) = dock.Desk; int step = (int)((Small + Gap) * k), w = (int)((s.Big ? Large : Small) * k), h = (int)(Small * k), m = (int)(16 * k);
+            for (int x = right - m - w; x >= a.Left + m; x -= step)
+                for (int y = a.Top + m; y + h <= a.Bottom - m; y += step)
+                {
+                    var r = new System.Drawing.Rectangle(x, y, w, h); if (open.Any(o => o != me && o.Area.IntersectsWith(r))) continue;
+                    s.X = x; s.Y = y; return;
+                }
+            s.X = a.Left + (a.Width - w) / 2; s.Y = a.Top + (a.Height - h) / 2;
+        }
+
+        /// <summary>Colle le widget au bord de l'écran ou à un voisin, quand il en passe tout près.</summary>
+        public static void Snap(Widget w, ref int x, ref int y)
+        {
+            var me = w.Area; double k = w.K; int near = (int)(10 * k), gap = (int)(Gap * k), m = (int)(16 * k); var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x + me.Width / 2, y + me.Height / 2)).WorkingArea;
+            var (main, right, _) = dock.Desk; int end = a == main ? right : a.Right;
+            var xs = new List<int> { a.Left + m, end - m - me.Width }; var ys = new List<int> { a.Top + m, a.Bottom - m - me.Height };
+            foreach (var o in open.Where(o => o != w).Select(o => o.Area)) { xs.AddRange(new[] { o.Left, o.Right - me.Width, o.Right + gap, o.Left - gap - me.Width }); ys.AddRange(new[] { o.Top, o.Bottom - me.Height, o.Bottom + gap, o.Top - gap - me.Height }); }
+            int Best(int v, List<int> l) { var b = l.OrderBy(t => Math.Abs(t - v)).First(); return Math.Abs(b - v) <= near ? b : v; }
+            x = Best(x, xs); y = Best(y, ys);
+        }
+
+        // ------------------------------------------------------------------ Juste au-dessus du bureau
+
+        /// <summary>La fenêtre qui porte les icônes du bureau.</summary>
+        static IntPtr Desktop()
+        {
+            var p = Native.FindWindow("Progman", null); if (Native.FindWindowEx(p, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return p;
+            for (var w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero;) if (Native.FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return w;
+            return p;
+        }
+        static bool raised;
+        /// <summary>« Afficher le bureau » le fait passer devant toutes les fenêtres : les widgets montent avec lui, puis redescendent.</summary>
+        public static void Settle()
+        {
+            if (open.Count == 0) return; var desk = Desktop(); if (desk == IntPtr.Zero) return;
+            const uint Still = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
+            if (raised) { var c = Native.Class(Native.GetForegroundWindow()); if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "") { raised = false; foreach (var w in open) w.Low = false; } }
+            foreach (var w in open)
+            {
+                if (!w.Low) { Native.SetWindowPos(w.Hwnd, new IntPtr(1) /*HWND_BOTTOM*/, 0, 0, 0, 0, Still); w.Low = true; w.Follow(); }
+                var h = w.Hwnd; while (h != IntPtr.Zero && h != desk) h = Native.GetWindow(h, 2 /*en dessous*/); if (h == desk) continue;
+                var above = Native.GetWindow(desk, 3 /*au-dessus*/); raised = true;
+                if (above != IntPtr.Zero && (Native.GetWindowLong(above, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) == 0) Native.SetWindowPos(w.Hwnd, above, 0, 0, 0, 0, Still);
+                else { Native.SetWindowPos(w.Hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Still); Native.SetWindowPos(w.Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Still); }
+                w.Follow();
+            }
+        }
+
+        // ------------------------------------------------------------------ Le choix
+
+        /// <summary>Tous les widgets en petit ; un clic pose celui qu'on veut, ou le retire.</summary>
+        public static UIElement Gallery(PanelWindow w)
+        {
+            const double Scale = .44; var root = new StackPanel { Width = 350 }; root.Children.Add(Ui.Title("Widgets")); var rows = new StackPanel { Margin = new Thickness(0, 0, 6, 0) }; var beats = new List<Action>();
+            foreach (var (id, name, small, big) in kinds)
+            {
+                var line = new DockPanel { Margin = new Thickness(8, 0, 0, 4), LastChildFill = true }; var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; DockPanel.SetDock(pair, Dock.Right); line.Children.Add(pair);
+                if (small) pair.Children.Add(Sample(id, false, name + (big ? ", petit" : ""))); if (big) pair.Children.Add(Sample(id, true, name + (small ? ", grand" : "")));
+                line.Children.Add(Ui.Text(name, 13, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; })); rows.Children.Add(line);
+            }
+            root.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 220) });
+            root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE7F4", "Voir le bureau", () => { w.Dismiss(); ShowDesktop(); }));
+            w.Refresh += () => beats.ForEach(b => b()); return root;
+
+            Button Sample(string id, bool big, string label)
+            {
+                var (face, tick) = Faces.Make(id, big); tick(); beats.Add(tick);
+                var card = new Border { Width = big ? Large : Small, Height = Small, CornerRadius = new CornerRadius(22), Padding = new Thickness(14), Child = face, BorderThickness = new Thickness(5), IsHitTestVisible = false, LayoutTransform = new ScaleTransform(Scale, Scale) }; card.SetResourceReference(Border.BackgroundProperty, "Fill");
+                var check = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Glyph("\uE73E", 10).With(g => g.Foreground = Brushes.White) }; check.SetResourceReference(Border.BackgroundProperty, "Accent");
+                var both = new Grid(); both.Children.Add(card); both.Children.Add(check); var b = new Button { Content = both, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(4) };
+                AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, "widget-" + id + (big ? "-big" : "")); Mark(); b.Click += (s, e) => { Toggle(id, big); Mark(); }; return b;
+                void Mark() { bool on = Has(id, big); check.Visibility = on ? Visibility.Visible : Visibility.Hidden; if (on) card.SetResourceReference(Border.BorderBrushProperty, "Accent"); else card.BorderBrush = Brushes.Transparent; AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); }
+            }
+        }
+        static void ShowDesktop()
+        {
+            try { dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); shell.MinimizeAll(); } catch (Exception e) { Log.Write("Voir le bureau", e); }
+        }
+    }
+
+    /// <summary>Une plaque de verre sur le bureau. On la déplace en la glissant ; clic droit pour la taille ou la retirer.</summary>
+    class Widget : Window
+    {
+        public readonly Spot Spot; readonly DockWindow dock; readonly Border card; Backdrop backdrop; Action tick; bool gone;
+        public IntPtr Hwnd { get; private set; }
+        public double K { get; private set; } = 1;
+        /// <summary>Déjà mis tout en bas de la pile des fenêtres.</summary>
+        public bool Low;
+        public System.Drawing.Rectangle Area { get; private set; }
+
+        public Widget(Spot spot, DockWindow dock)
+        {
+            Spot = spot; this.dock = dock; Title = "Widget"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
+            card = new Border { CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1), Padding = new Thickness(12), Height = Widgets.Small - 2 }; card.SetResourceReference(Border.BackgroundProperty, "PanelTint"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var outer = new Border { CornerRadius = new CornerRadius(23), BorderThickness = new Thickness(1), Child = card }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            MouseLeftButtonDown += (s, e) => { Native.GetCursorPos(out var p); grip = p; from = new POINT { X = Area.X, Y = Area.Y }; moved = false; CaptureMouse(); };
+            MouseMove += (s, e) => Drag(); MouseLeftButtonUp += (s, e) => { bool click = grip != null && !moved; Let(); if (click) Click(); }; LostMouseCapture += (s, e) => Let();
+            MouseRightButtonUp += (s, e) => { e.Handled = true; Beside(Menu); };
+            Redraw();
+        }
+
+        public void Redraw()
+        {
+            var (face, t) = Faces.Make(Spot.Kind, Spot.Big); tick = t; card.Width = (Spot.Big ? Widgets.Large : Widgets.Small) - 2; card.Child = face; tick();
+            AutomationProperties.SetAutomationId(this, "desk-" + Spot.Kind); AutomationProperties.SetName(this, Widgets.Name(Spot.Kind)); backdrop?.Show(true);
+        }
+        public void Tick() => tick();
+
+        public void Appear(bool fade)
+        {
+            Hwnd = new WindowInteropHelper(this).EnsureHandle(); int on = 1; Native.DwmSetWindowAttribute(Hwnd, 12 /*reste visible quand on survole « Afficher le bureau »*/, ref on, 4);
+            Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
+            // Placé d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
+            Native.SetWindowPos(Hwnd, new IntPtr(1), Spot.X, Spot.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            fade &= Theme.Motion; Opacity = fade ? 0 : 1; backdrop = new Backdrop(Hwnd); Show(); Put(); backdrop.Show(true); if (fade) { backdrop.FadeIn(200); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))); }
+        }
+        public void Leave()
+        {
+            gone = true; IsHitTestVisible = false; void End() { backdrop.Show(false); Close(); backdrop.Dispose(); } if (!Theme.Motion) { End(); return; }
+            var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.CurrentTimeInvalidated += (s, e) => backdrop.SetOpacity(Opacity); a.Completed += (s, e) => End(); BeginAnimation(OpacityProperty, a);
+        }
+
+        /// <summary>À sa place, ou au plus près si l'écran a rétréci ou n'est plus là.</summary>
+        public void Put() => Put(Spot.X, Spot.Y);
+        void Put(int x, int y)
+        {
+            if (gone || Hwnd == IntPtr.Zero) return; UpdateLayout(); K = Native.GetDpiForWindow(Hwnd) / 96.0; int w = (int)Math.Ceiling(ActualWidth * K), h = (int)Math.Ceiling(ActualHeight * K);
+            var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x + w / 2, y + h / 2)).WorkingArea; x = Math.Max(a.Left, Math.Min(a.Right - w, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - h, y));
+            Area = new System.Drawing.Rectangle(x, y, w, h); Native.SetWindowPos(Hwnd, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); Follow();
+        }
+        /// <summary>Le flou juste dessous.</summary>
+        public void Follow()
+        {
+            if (gone) return; backdrop.Place(new RECT { Left = Area.Left, Top = Area.Top, Right = Area.Right, Bottom = Area.Bottom }); backdrop.SetShape(K, K, Area.Width - 2 * K, Area.Height - 2 * K, 22 * K);
+        }
+
+        POINT? grip; POINT from; bool moved;
+        void Drag()
+        {
+            if (grip == null) return; Native.GetCursorPos(out var p); int dx = p.X - grip.Value.X, dy = p.Y - grip.Value.Y; if (!moved && Math.Sqrt(dx * dx + dy * dy) < 6 * K) return;
+            moved = true; int x = from.X + dx, y = from.Y + dy; Widgets.Snap(this, ref x, ref y); Put(x, y);
+        }
+        void Let() { if (grip == null) return; grip = null; ReleaseMouseCapture(); if (!moved) return; Spot.X = Area.X; Spot.Y = Area.Y; Settings.Save(); }
+
+        void Click()
+        {
+            if (Spot.Kind == "perf") Shell.Open("taskmgr.exe");
+            else if (Spot.Kind == "weather" && Settings.Current.City == null) Beside(w => ControlCenter.Page(w, "Heure et météo", () => w.Navigate(Day.Panel), Day.Cities));
+            else if (Spot.Kind == "battery") { MouseBattery.Refresh(); Beside(Panels.Mouse); }
+            else if (Spot.Kind != "music") Beside(Day.Panel);
+        }
+        void Beside(Func<PanelWindow, UIElement> page) => dock.OpenBeside(page, Area, K);
+        UIElement Menu(PanelWindow w)
+        {
+            var l = new List<(string, Action)>(); if (Widgets.Both(Spot.Kind) && !Widgets.Has(Spot.Kind, !Spot.Big)) l.Add((Spot.Big ? "Petit" : "Grand", () => Widgets.Resize(this)));
+            l.Add(("Retirer", () => Widgets.Remove(this))); l.Add((null, null)); l.Add(("Tous les widgets…", () => Beside(Widgets.Gallery))); return Ui.Menu(w, l.ToArray());
+        }
+    }
+
+    /// <summary>Le contenu des widgets. Chacun rend son dessin et de quoi le tenir à jour, appelé chaque seconde.</summary>
+    static class Faces
+    {
+        public static (UIElement face, Action tick) Make(string kind, bool big)
+        {
+            switch (kind)
+            {
+                case "clock": return big ? Digits() : Dial();
+                case "weather": return Sky(big);
+                case "calendar": return Month(big);
+                case "perf": return big ? Curves() : Bars();
+                case "battery": return Battery();
+                default: return Player();
+            }
+        }
+        static TextBlock Num(string t, double size) => Ui.Text(t, size, true).With(x => x.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"));
+        /// <summary>Refait le contenu seulement quand « key » change.</summary>
+        static (UIElement, Action) Live(Func<object> key, Func<UIElement> draw) { var host = new Border(); object was = new object(); return (host, () => { var k = key(); if (Equals(k, was)) return; was = k; host.Child = draw(); }); }
+
+        static (UIElement, Action) Dial()
+        {
+            const double R = 63; var g = new Canvas { Width = 2 * R, Height = 2 * R, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var plate = new Ellipse { Width = 2 * R, Height = 2 * R }; plate.SetResourceReference(Shape.FillProperty, "Fill"); g.Children.Add(plate);
+            Line Hand(double from, double to, double thick, double angle, string color) { var l = new Line { X1 = R, X2 = R, Y1 = R - from, Y2 = R - to, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransform = new RotateTransform(angle, R, R) }; l.SetResourceReference(Shape.StrokeProperty, color); g.Children.Add(l); return l; }
+            for (int i = 0; i < 60; i++) if (i % 5 != 0) Hand(R - 5, R - 7, 1, i * 6, "Fg2"); else Hand(R - 5, R - 10, 2, i * 6, "Fg");
+            foreach (var (n, x, y) in new[] { ("12", 0, -1), ("3", 1, 0), ("6", 0, 1), ("9", -1, 0) }) { var t = Num(n, 15); t.Width = 24; t.TextAlignment = TextAlignment.Center; Canvas.SetLeft(t, R - 12 + x * 41); Canvas.SetTop(t, R - 10 + y * 40); g.Children.Add(t); }
+            var hour = Hand(-6, 30, 5, 0, "Fg"); var minute = Hand(-6, 47, 3.5, 0, "Fg"); var pin = new Ellipse { Width = 8, Height = 8 }; pin.SetResourceReference(Shape.FillProperty, "Accent"); Canvas.SetLeft(pin, R - 4); Canvas.SetTop(pin, R - 4); g.Children.Add(pin);
+            return (g, () => { var n = DateTime.Now; ((RotateTransform)hour.RenderTransform).Angle = n.Hour % 12 * 30 + n.Minute * .5; ((RotateTransform)minute.RenderTransform).Angle = n.Minute * 6; });
+        }
+        static (UIElement, Action) Digits()
+        {
+            var time = Num("", 68); var date = Ui.Text("", 15, false, "Fg2"); foreach (var t in new[] { time, date }) t.HorizontalAlignment = HorizontalAlignment.Center; time.Margin = new Thickness(0, -14, 0, 0);
+            return (Ui.Stack(time, date).With(s => s.VerticalAlignment = VerticalAlignment.Center), () => { var n = DateTime.Now; time.Text = n.ToString("HH:mm"); date.Text = Day.Cap(n.ToString("dddd d MMMM", Day.French)); });
+        }
+
+        static (UIElement, Action) Sky(bool big)
+        {
+            var (face, tick) = Live(() => (Settings.Current.City?.Name, Weather.Now, Weather.Failed, Theme.Dark, DateTime.Today), Draw); return (face, () => { _ = Weather.Refresh(); tick(); });
+            UIElement Draw()
+            {
+                var city = Settings.Current.City; var now = Weather.Now; var days = Weather.Days;
+                if (city == null || now == null)
+                {
+                    var say = Ui.Text(city == null ? "Choisir ma ville" : Weather.Failed ? "Météo indisponible" : "Chargement…", 13, false, "Fg2"); say.HorizontalAlignment = HorizontalAlignment.Center; say.Margin = new Thickness(0, 8, 0, 0);
+                    return Ui.Stack(new Border { Child = Weather.Icon(2, false, 54), HorizontalAlignment = HorizontalAlignment.Center }, say).With(s => s.VerticalAlignment = VerticalAlignment.Center);
+                }
+                string range = days.Max.Length > 0 && days.Min.Length > 0 ? $"Max {Weather.Degrees(days.Max[0])}  Min {Weather.Degrees(days.Min[0])}" : ""; var temp = Num(Weather.Degrees(now.Temp), big ? 38 : 42); temp.Margin = new Thickness(0, -5, 0, 0); AutomationProperties.SetAutomationId(temp, "desk-temp");
+                var place = Ui.Text(city.Name, 14, true); var icon = new Border { Child = Weather.Icon(now.Code, now.IsDay == 0, big ? 30 : 26), HorizontalAlignment = big ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+                if (!big) return Ui.Stack(place, temp, icon, Ui.Text(Weather.Words(now.Code), 12, true).With(t => t.Margin = new Thickness(0, 3, 0, 0)), Ui.Text(range, 12, false, "Fg2")).With(s => s.Margin = new Thickness(3, 0, 0, 0));
+                var right = Ui.Stack(icon, Ui.Text(Weather.Words(now.Code), 12, true), Ui.Text(range, 12, false, "Fg2")); foreach (FrameworkElement x in right.Children) x.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(right, Dock.Right);
+                var top = new DockPanel { Margin = new Thickness(3, -2, 3, 0) }; top.Children.Add(right); top.Children.Add(Ui.Stack(place, temp)); var row = Day.Next(days, 22, 11); row.Margin = new Thickness(0, 4, 0, 0); return Ui.Stack(top, row);
+            }
+        }
+
+        static (UIElement, Action) Month(bool big) => Live(() => (DateTime.Today, Theme.Dark), () =>
+        {
+            var n = DateTime.Today; var first = new DateTime(n.Year, n.Month, 1); UIElement grid = Day.Month(n, first, 18, 15.5, 10.5);
+            if (!big) return Ui.Stack(Ui.Text(Day.Cap(first.ToString("MMMM", Day.French)), 12, true, "Red").With(t => t.Margin = new Thickness(4, -3, 0, 1)), grid);
+            var left = Ui.Stack(Ui.Text(Day.Cap(n.ToString("dddd", Day.French)), 15, true, "Red"), Num(n.Day.ToString(), 60).With(t => t.Margin = new Thickness(-2, -10, 0, -4)), Ui.Text(Day.Cap(n.ToString("MMMM yyyy", Day.French)), 13, false, "Fg2")); left.VerticalAlignment = VerticalAlignment.Center; left.Margin = new Thickness(6, 0, 0, 0);
+            var d = new DockPanel(); var side = new Border { Child = grid, VerticalAlignment = VerticalAlignment.Center, Width = 150 }; DockPanel.SetDock(side, Dock.Right); d.Children.Add(side); d.Children.Add(left); return d;
+        });
+
+        static string Part(float[] a) => a.Length == 0 ? "–" : Math.Round(a[a.Length - 1] * 100) + " %";
+        static (UIElement, Action) Bars()
+        {
+            var root = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) }; var ticks = new List<Action>();
+            foreach (var (name, read) in new (string, Func<float[]>)[] { ("Processeur", () => Perf.Cpu), ("Graphique", () => Perf.Gpu), ("Mémoire", () => Perf.Ram) })
+            {
+                var v = Ui.Text("–", 13, true); DockPanel.SetDock(v, Dock.Right); var line = new DockPanel { Margin = new Thickness(0, root.Children.Count > 0 ? 11 : 0, 0, 5) }; line.Children.Add(v); line.Children.Add(Ui.Text(name, 12, false, "Fg2")); root.Children.Add(line);
+                var fill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Child = fill }; track.SetResourceReference(Border.BackgroundProperty, "Fill"); root.Children.Add(track);
+                ticks.Add(() => { var a = read(); v.Text = Part(a); if (a.Length == 0) return; float p = a[a.Length - 1]; fill.Width = 122 * p; fill.SetResourceReference(Border.BackgroundProperty, p > .85 ? "Red" : p > .7 ? "Orange" : "Green"); });
+            }
+            return (root, () => ticks.ForEach(t => t()));
+        }
+        static (UIElement, Action) Curves()
+        {
+            var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(4, 2, 4, 2) }; var ticks = new List<Action>();
+            foreach (var (name, read) in new (string, Func<float[]>)[] { ("Processeur", () => Perf.Cpu), ("Graphique", () => Perf.Gpu), ("Mémoire", () => Perf.Ram) })
+            {
+                var v = Num("–", 21); var c = new ControlCenter.Graph { Height = 66, Margin = new Thickness(0, 10, 0, 0) }; g.Children.Add(Ui.Stack(v, Ui.Text(name, 12, false, "Fg2"), c).With(s => { s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(g.Children.Count > 0 ? 6 : 0, 0, g.Children.Count < 2 ? 6 : 0, 0); }));
+                ticks.Add(() => { var a = read(); v.Text = Part(a); c.Values = a; });
+            }
+            int seen = -1; return (g, () => { if (seen == Perf.Version) return; seen = Perf.Version; ticks.ForEach(t => t()); });
+        }
+
+        static (UIElement, Action) Battery()
+        {
+            var ring = new BatteryRing(98); var name = Ui.Text("", 12, false, "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 5, 0, -3);
+            return (Ui.Stack(ring, name).With(s => s.VerticalAlignment = VerticalAlignment.Center), () => { ring.Update(); name.Text = MouseBattery.Percent < 0 ? "Souris" : MouseBattery.Name; });
+        }
+
+        static (UIElement, Action) Player()
+        {
+            var host = new Border(); Track shown = null; bool first = true;
+            return (host, async () =>
+            {
+                var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; var d = new DockPanel(); d.Children.Add(Music.Picture(t, 128, 14)); var side = new DockPanel { Margin = new Thickness(14, 2, 0, 2), LastChildFill = false }; d.Children.Add(side); host.Child = d;
+                void Add(FrameworkElement x, Dock where) { DockPanel.SetDock(x, where); side.Children.Add(x); }
+                if (t == null) { d.Children.Remove(side); d.Children.Add(Ui.Text("Rien en lecture", 14, false, "Fg2").With(x => x.Margin = new Thickness(16, 0, 0, 0))); return; }
+                Add(Ui.Text(t.Title, 15, true).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 42; x.Margin = new Thickness(0, 4, 0, 0); }), Dock.Top); Add(Ui.Text(t.Artist, 13, false, "Fg2").With(x => x.Margin = new Thickness(0, 3, 0, 0)), Dock.Top); Add(Music.Buttons(t, 40), Dock.Bottom);
+            });
+        }
+    }
+}

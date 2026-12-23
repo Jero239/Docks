@@ -125,7 +125,7 @@ namespace Docks
     static class Day
     {
         public static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
-        static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], French) + s.Substring(1);
+        public static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], French) + s.Substring(1);
         public static string Label() => Cap(DateTime.Now.ToString("dddd d MMMM", French)) + (Weather.Now == null ? "" : $"  ·  {Settings.Current.City?.Name}, {Weather.Degrees(Weather.Now.Temp)}");
         static Border Card(UIElement c) { var b = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0), Child = c }; b.SetResourceReference(Border.BackgroundProperty, "Card"); return b; }
 
@@ -153,16 +153,23 @@ namespace Docks
             var top = new DockPanel { LastChildFill = false }; var temp = Ui.Text(Weather.Degrees(now.Temp), 34, true); temp.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); AutomationProperties.SetAutomationId(temp, "weather-temp"); temp.Margin = new Thickness(0, -3, 0, 0);
             var pic = Weather.Icon(now.Code, now.IsDay == 0, 44); DockPanel.SetDock(pic, Dock.Right); top.Children.Add(pic);
             var say = Ui.Stack(Ui.Text(Weather.Words(now.Code), 13, true), days.Max.Length > 0 && days.Min.Length > 0 ? Ui.Text($"Max {Weather.Degrees(days.Max[0])}  Min {Weather.Degrees(days.Min[0])}", 12, false, "Fg2") : null); say.VerticalAlignment = VerticalAlignment.Center; say.Margin = new Thickness(12, 0, 0, 0); top.Children.Add(temp); top.Children.Add(say);
-            var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(-6, 10, -6, 0) };
-            for (int i = 1; i < new[] { days.Dates.Length, days.Codes.Length, days.Max.Length, days.Min.Length, 6 }.Min(); i++)
-            {
-                if (!DateTime.TryParse(days.Dates[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
-                var c = Ui.Stack(Ui.Text(Cap(d.ToString("ddd", French).TrimEnd('.')), 12, false, "Fg2"), Weather.Icon(days.Codes[i], false, 26), Ui.Text(Weather.Degrees(days.Max[i]), 13, true), Ui.Text(Weather.Degrees(days.Min[i]), 12, false, "Fg2")); foreach (FrameworkElement x in c.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 1, 0, 1); }
-                row.Children.Add(c);
-            }
+            var row = Next(days, 26, 12); row.Margin = new Thickness(-6, 10, -6, 0);
             // Leur licence demande de les citer.
             var from = Ui.Text("Open-Meteo", 10, false, "Fg2"); from.HorizontalAlignment = HorizontalAlignment.Right; from.Margin = new Thickness(0, 6, 0, -4);
             return Ui.Stack(name, top, row, from);
+        }
+
+        /// <summary>Les cinq prochains jours, côte à côte.</summary>
+        public static FrameworkElement Next(Weather.Daily days, double size, double font)
+        {
+            var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            for (int i = 1; i < new[] { days.Dates.Length, days.Codes.Length, days.Max.Length, days.Min.Length, 6 }.Min(); i++)
+            {
+                if (!DateTime.TryParse(days.Dates[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
+                var c = Ui.Stack(Ui.Text(Cap(d.ToString("ddd", French).TrimEnd('.')), font, false, "Fg2"), Weather.Icon(days.Codes[i], false, size), Ui.Text(Weather.Degrees(days.Max[i]), font + 1, true), Ui.Text(Weather.Degrees(days.Min[i]), font, false, "Fg2")); foreach (FrameworkElement x in c.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 1, 0, 1); }
+                row.Children.Add(c);
+            }
+            return row;
         }
 
         static UIElement Calendar(DateTime today, int off, Action<int> go)
@@ -171,18 +178,24 @@ namespace Docks
             Button Turn(string glyph, string name, string id, int by) { var b = Ui.Icon(glyph, name, () => go(by), 12); b.Width = 30; b.MinHeight = 28; AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, Dock.Right); head.Children.Add(b); return b; }
             Turn("\uE76C", "Mois suivant", "cal-next", 1); if (off != 0) Turn("\uE81C", "Revenir à aujourd'hui", "cal-today", 0); Turn("\uE76B", "Mois précédent", "cal-prev", -1);
             var title = Ui.Text(Cap(first.ToString("MMMM yyyy", French)), 14, true); AutomationProperties.SetAutomationId(title, "cal-title"); head.Children.Add(title);
-            var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7, Rows = 7, Margin = new Thickness(-4, 0, -4, -4) };
-            foreach (var d in "LMMJVSD") g.Children.Add(Ui.Text(d.ToString(), 11, true, "Fg2").With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 2, 0, 4); }));
+            return Ui.Stack(head, Month(today, first, 30, 28, 13).With(g => g.Margin = new Thickness(-4, 0, -4, -4)));
+        }
+
+        /// <summary>Un mois, le jour d'aujourd'hui entouré.</summary>
+        public static FrameworkElement Month(DateTime today, DateTime first, double w, double h, double font)
+        {
+            var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7, Rows = 7 };
+            foreach (var d in "LMMJVSD") g.Children.Add(Ui.Text(d.ToString(), font - 2, true, "Fg2").With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, w / 15, 0, w / 7.5); }));
             var from = first.AddDays(-(((int)first.DayOfWeek + 6) % 7)); // la semaine commence le lundi
             for (int i = 0; i < 42; i++)
             {
-                var d = from.AddDays(i); bool cur = d == today; var t = Ui.Text(d.Day.ToString(), 13, cur, d.Month == first.Month ? "Fg" : "Fg2"); t.HorizontalAlignment = HorizontalAlignment.Center; if (d.Month != first.Month) t.Opacity = .5; if (cur) t.Foreground = Brushes.White;
-                var b = new Border { Width = 30, Height = 28, CornerRadius = new CornerRadius(14), Child = t }; if (cur) b.SetResourceReference(Border.BackgroundProperty, "Accent"); g.Children.Add(b);
+                var d = from.AddDays(i); bool cur = d == today; var t = Ui.Text(d.Day.ToString(), font, cur, d.Month == first.Month ? "Fg" : "Fg2"); t.HorizontalAlignment = HorizontalAlignment.Center; if (d.Month != first.Month) t.Opacity = .5; if (cur) t.Foreground = Brushes.White;
+                var b = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(h / 2), Child = t }; if (cur) b.SetResourceReference(Border.BackgroundProperty, "Accent"); g.Children.Add(b);
             }
-            return Ui.Stack(head, g);
+            return g;
         }
 
-        static UIElement Cities(PanelWindow w)
+        public static UIElement Cities(PanelWindow w)
         {
             var root = new StackPanel { Width = 310 }; var list = new StackPanel(); var box = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(0, 0, 0, 8) }; AutomationProperties.SetName(box, "Chercher une ville"); AutomationProperties.SetAutomationId(box, "city-search");
             var hint = Ui.Text("Nom de la ville", 13, false, "Fg2").With(t => { t.IsHitTestVisible = false; t.Margin = new Thickness(12, 0, 0, 8); }); var top = new Grid(); top.Children.Add(box); top.Children.Add(hint);

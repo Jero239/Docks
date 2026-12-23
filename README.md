@@ -20,7 +20,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
-| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : capture d'écran, capture qui défile, vidéo, texte à lire sur l'écran, pipette, presse-papiers, étagère, mémoire, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
+| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : pipette, presse-papiers, étagère, mémoire, widgets du bureau, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde les fichiers et les images que tu y poses (sur la case du dock ou dans sa fenêtre, y compris une image prise dans un navigateur), à ressortir un par un ou tous ensemble ; ils restent dans leur dossier en attendant. Toutes deux peuvent aussi avoir leur propre case : *Réglages › Éléments affichés*.
@@ -47,6 +47,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 **Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Recherche*, et il est rendu aux jeux pendant une partie.
 
 **Capture qui défile** : `Win + Maj + S`, puis *Défiler*, puis la zone ou la fenêtre. La page descend toute seule et tout est réuni dans une seule grande image ; une conversation déjà en bas est prise en remontant. *Terminer*, ou bouger la souris, arrête en gardant ce qui est fait ; `Échap` annule.
+
+**Widgets du bureau** : *Outils › Widgets* montre l'heure, la météo, le calendrier, les performances, la batterie de la souris et la musique, en petit ou en grand ; un clic pose le widget sur le bureau, un deuxième le retire. On les déplace en les glissant (ils s'alignent entre eux et sur les bords), clic droit pour la taille ou les retirer. Ils restent derrière les fenêtres et visibles avec `Win + D`, avec la même opacité et le même flou que le dock.
 
 **Météo** : clic sur l'heure › *Choisir ma ville*. Elle vient d'Open-Meteo, gratuit et sans compte ; seule la position de la ville choisie lui est envoyée, et rien tant qu'aucune ville n'est choisie.
 

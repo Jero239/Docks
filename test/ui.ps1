@@ -442,9 +442,8 @@ Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 
 $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
 # La fenêtre Outils : chaque bouton ouvre le bon outil
-Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'shot', 'scroll', 'video', 'text', 'pick', 'clips', 'tray', 'memory', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; Outside
+Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'pick', 'clips', 'tray', 'memory', 'widgets', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; foreach ($id in 'shot', 'scroll', 'video', 'text') { Check "outil $id retiré" (-not (Dock-Id "tool-$id")) }; Outside
 foreach ($id in 'scroll', 'video', 'text') { Outil $id; Start-Sleep 1; Check "l'outil $id ouvre le choix de zone, sans la barre" (@(Win 'snip').Count -ge 1 -and -not (Dock-Id 'snip-image')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule' (@(Win 'snip').Count -eq 0) }
-Outil 'shot'; Start-Sleep 1; Check 'l''outil Capture ouvre la barre' (Dock-Id 'snip-image'); Keys 0x1B; Start-Sleep 1
 Outil 'find'; Start-Sleep 1; Check 'l''outil Rechercher ouvre la recherche' (Dock-Id 'find'); Keys 0x1B; Start-Sleep 1
 Outil 'clips'; Start-Sleep 1; Shot '6C-outils-copies'; Check 'l''outil Presse-papiers montre les copies' (@(Clip-Rows).Count -gt 0); Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux outils' (Dock-Id 'tool-pick'); Outside
 # La pipette, depuis Outils
@@ -641,6 +640,35 @@ Attendre 'la météo s''affiche' { (Texte 'weather-temp') -eq '12°' }; [U]::Set
 Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -like '*Lyon, 12°'); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside; Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J4-meteo-theme'; Outside; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside
 # Une vraie réponse, pour information : le site peut être en panne sans que ce soit la faute du dock.
 try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
+
+# Widgets du bureau : posés depuis Outils, derrière les fenêtres, devant le bureau, déplacés, gardés, retirés
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Bu {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+  [DllImport("user32")] static extern IntPtr WindowFromPoint(P p); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static int Qui(int x, int y) { uint p; GetWindowThreadProcessId(WindowFromPoint(new P { X = x, Y = y }), out p); return (int)p; }
+}
+'@
+function Reglages { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
+function Visible($id) { $w = @(Win $id)[0]; if (-not $w) { return $false }; $c = Center $w; [Bu]::Qui([int]$c[0], [int]$c[1]) -eq $p.Id }
+$ids = 'clock', 'weather', 'calendar', 'perf', 'battery', 'music'
+Keys 0x5B 0x44; Start-Sleep 1; Outil 'widgets'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'S1-choix'
+foreach ($n in 'clock', 'calendar', 'battery', 'perf') { Click-Tile "widget-$n"; Start-Sleep -Milliseconds 400 }; Check 'coché une fois posé' ((State 'widget-clock') -eq 'activé'); foreach ($n in 'weather', 'music') { Click-Tile "widget-$n-big"; Start-Sleep -Milliseconds 400 }
+Shot 'S2-poses'; Outside; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S3-bureau'
+foreach ($n in $ids) { "$n : $((@(Win "desk-$n")[0]).Current.BoundingRectangle)"; Check "widget $n visible sur le bureau" (Visible "desk-$n") }
+$r = @($ids | % { (@(Win "desk-$_")[0]).Current.BoundingRectangle }); $touche = $false; for ($i = 0; $i -lt 6; $i++) { for ($j = $i + 1; $j -lt 6; $j++) { $x = [Windows.Rect]::Intersect($r[$i], $r[$j]); if (-not $x.IsEmpty -and $x.Width * $x.Height -gt 0) { $touche = $true } } }; Check 'ils ne se chevauchent pas' (-not $touche)
+$np = Start-Process notepad -PassThru -WindowStyle Maximized; Start-Sleep 3; Shot 'S4-derriere'; foreach ($n in $ids) { Check "$n reste derrière une fenêtre" (-not (Visible "desk-$n")) }
+Keys 0x5B 0x44; Start-Sleep 2; Shot 'S5-afficher-bureau'; foreach ($n in $ids) { Check "$n visible avec Afficher le bureau" (Visible "desk-$n") }
+Keys 0x5B 0x44; Start-Sleep 2; foreach ($n in $ids) { Check "$n repasse derrière" (-not (Visible "desk-$n")) }; Get-Process notepad | Stop-Process; Start-Sleep 2
+$c = Center (@(Win 'desk-clock')[0]); Glide ([int]$c[0]) ([int]$c[1]) 500 400; Start-Sleep 1; $c = Center (@(Win 'desk-clock')[0]); "Heure déplacée : $c"; Check 'on le déplace en le glissant' ([math]::Abs($c[0] - 500) -lt 15 -and [math]::Abs($c[1] - 400) -lt 15)
+$c = Center (@(Win 'desk-battery')[0]); Glide ([int]$c[0]) ([int]$c[1]) 676 407; Start-Sleep 1; $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; $m = (@(Win 'desk-battery')[0]).Current.BoundingRectangle; "Côte à côte : $h et $m"; Check 'il s''aligne sur son voisin' ($m.Y -eq $h.Y -and $m.X - $h.Right -eq 12)
+Click-At 500 400 $true; Start-Sleep 1; Shot 'S6-menu'; Click-Row 'Grand'; Start-Sleep 1; $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; Check 'agrandi, sans couvrir son voisin' ($h.Width -gt 300 -and $h.Right -le $m.X)
+$c = Center (@(Win 'desk-weather')[0]); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic sur la météo montre le détail' ((Texte 'weather-temp') -eq '12°'); Shot 'S7-detail'; Outside
+$c = Center (@(Win 'desk-perf')[0]); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Grand'; $c = Center (@(Win 'desk-calendar')[0]); Glide ([int]$c[0]) ([int]$c[1]) 500 700; Start-Sleep 1; Click-At 500 700 $true; Start-Sleep 1; Click-Row 'Grand'; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S8-grands'
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside; Start-Sleep 1; Shot 'S9-autre-theme'; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside
+$h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; . Relancer; Check 'gardés à leur place après un redémarrage' ((@(Win 'desk-clock')[0]).Current.BoundingRectangle -eq $h -and @((Reglages).Widgets).Count -eq 6); foreach ($n in $ids) { Check "$n revenu" (Visible "desk-$n") }
+foreach ($n in $ids) { $c = Center (@(Win "desk-$n")[0]); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Retirer'; Start-Sleep 1; Check "$n retiré" (@(Win "desk-$n").Count -eq 0) }; Check 'plus aucun dans les réglages' (@((Reglages).Widgets | ? { $_ }).Count -eq 0)
 
 # Deux couleurs, puis on recopie la première
 $codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Outil 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])

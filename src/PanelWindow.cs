@@ -84,12 +84,17 @@ namespace Docks
         /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
         public void Navigate(Func<PanelWindow, UIElement> build) { Refresh = null; card.Child = build(this); }
 
+        /// <summary>Où commencer à droite si le panneau ne tient pas à gauche.</summary>
+        public void Turn(int left) { other = left; Place(); }
+        int? other;
+
         void Place()
         {
             if (hwnd == IntPtr.Zero || ActualWidth < 1) return;
             int w = (int)Math.Ceiling(ActualWidth * scale), h = (int)Math.Ceiling(ActualHeight * scale), m = (int)(8 * scale);
             var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
             if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
+            if (other is int o && r.Left < area.Left + m) r.Left = Math.Min(o, area.Right - m - w);
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             backdrop.Place(r);
