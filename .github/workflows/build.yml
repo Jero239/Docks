@@ -29,7 +29,7 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           foreach ($f in Get-ChildItem captures/*.png) {
             $i = [Drawing.Image]::FromFile($f.FullName); $b = New-Object Drawing.Bitmap 560, 1080; $g = [Drawing.Graphics]::FromImage($b)
-            if ($f.BaseName -match '^(4[5-8]|5[68])') { $b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $g.DrawImage($i, 0, 0, 1920, 1080) } else { $g.DrawImage($i, -1360, 0, 1920, 1080) }
+            if ($f.BaseName -match '^(4[5-8]|5[68]|6[67])') { $b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $g.DrawImage($i, 0, 0, 1920, 1080) } else { $g.DrawImage($i, -1360, 0, 1920, 1080) }
             $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
             "IMG $($f.BaseName) " + [Convert]::ToBase64String($m.ToArray())
           }

@@ -17,6 +17,8 @@ namespace Docks
         static readonly List<Shelf> open = new List<Shelf>(); static bool shown = true;
         /// <summary>Le coin où elles se posent : bord droit et bas, en pixels.</summary>
         public static Func<(int right, int bottom)> Corner;
+        /// <summary>Copie le texte d'une image.</summary>
+        public static Action<System.Windows.Media.Imaging.BitmapSource> Read;
 
         public static void Add(string path)
         {
@@ -46,9 +48,9 @@ namespace Docks
             var clip = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Width = 204, Height = 130, Child = thumb, Cursor = Cursors.Hand };
             clip.SetResourceReference(Border.BackgroundProperty, "Fill");
             var edit = Ui.Pill("Ouvrir", Edit); edit.MinHeight = 28;
-            Button Small(string g, string n, Action a) => Ui.Icon(g, n, a, 13).With(b => { b.Width = 30; b.MinHeight = 28; });
+            Button Small(string g, string n, Action a) => Ui.Icon(g, n, a, 13).With(b => { b.Width = 28; b.MinHeight = 28; });
             var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false }; foot.Children.Add(edit);
-            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", "Copier l'image", () => { if (Alive()) Shots.Copy(Shots.Load(path)); }) })
+            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", "Copier l'image", () => { if (Alive()) Shots.Copy(Shots.Load(path)); }), Small("\uE8D2", "Copier le texte", () => { if (Alive()) Read(Shots.Load(path)); }) })
             { DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
             Body = Ui.Stack(clip, foot);
 

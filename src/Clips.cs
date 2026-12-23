@@ -21,6 +21,7 @@ namespace Docks
         public string File, Hash, Text, Path; // Path : le premier fichier copié, pour son aperçu
         public char Kind; // t : texte, i : image, f : fichiers
         public byte[] Thumb;
+        public bool Pinned => File.EndsWith(".pin", StringComparison.Ordinal); // l'extension du fichier le dit
     }
 
     /// <summary>
@@ -74,7 +75,9 @@ namespace Docks
         /// <summary>Remet cette copie dans le presse-papiers. Faux si elle n'existe plus ou si un autre programme le bloque.</summary>
         public static Task<bool> Put(Clip c) => fil.InvokeAsync(() => Set(c)).Task;
         public static Task Remove(Clip c) => fil.InvokeAsync(() => { items.Remove(c); Delete(c); if (c.Hash == current) Empty(); Publish(); }).Task;
-        public static Task Clear() => fil.InvokeAsync(() => { foreach (var c in items) Delete(c); items.Clear(); Empty(); Publish(); }).Task;
+        public static Task Clear() => fil.InvokeAsync(() => { foreach (var c in items.Where(x => !x.Pinned)) Delete(c); items.RemoveAll(x => !x.Pinned); Empty(); Publish(); }).Task;
+        /// <summary>Une copie épinglée ne s'efface pas quand d'autres arrivent, ni avec « Tout effacer ».</summary>
+        public static Task Pin(Clip c, bool pin) => fil.InvokeAsync(() => { try { var to = Path.ChangeExtension(c.File, pin ? ".pin" : ".clip"); System.IO.File.Move(c.File, to); c.File = to; Publish(); } catch (Exception e) { Log.Write("Épingle", e); } }).Task;
 
         // ---- Lecture
 
@@ -97,7 +100,7 @@ namespace Docks
                     var parts = new List<(string, byte[])> { (DataFormats.UnicodeText, Encoding.Unicode.GetBytes(text)) };
                     // La mise en forme (gras, liens, tableaux) suit le texte.
                     foreach (var f in new[] { DataFormats.Html, DataFormats.Rtf }) if (d.GetDataPresent(f, false) && d.GetData(f, false) is string rich && rich.Length <= MaxText) parts.Add((f, Encoding.UTF8.GetBytes(rich)));
-                    var s = text.Trim(); Add(new Clip { Kind = 't', Text = s.Length > 400 ? s.Substring(0, 400) : s }, Pack(parts.ToArray()), parts[0].Item2);
+                    var s = text.Trim(); Add(new Clip { Kind = 't', Text = s.Length > 4000 ? s.Substring(0, 4000) : s }, Pack(parts.ToArray()), parts[0].Item2);
                 }
                 else
                 {
@@ -124,10 +127,10 @@ namespace Docks
             var head = new MemoryStream();
             using (var w = new BinaryWriter(head)) { w.Write(c.Kind); w.Write(c.Hash); w.Write(c.Text); w.Write(c.Path ?? ""); w.Write(c.Thumb?.Length ?? 0); if (c.Thumb != null) w.Write(c.Thumb); }
             var h = Lock(head.ToArray()); var b = Lock(body);
-            Directory.CreateDirectory(Dir); c.File = Next(); var tmp = c.File + ".tmp";
+            Directory.CreateDirectory(Dir); c.File = Next(old?.Pinned == true); var tmp = c.File + ".tmp";
             using (var w = new BinaryWriter(System.IO.File.Create(tmp))) { w.Write(h.Length); w.Write(h); w.Write(b); }
             System.IO.File.Move(tmp, c.File); items.Insert(0, c);
-            long total = 0; int n = 0; foreach (var x in items.ToList()) { total += Size(x); if (n++ > 0 && (n > Keep || total > Room)) { items.Remove(x); Delete(x); } }
+            long total = 0; int n = 0; foreach (var x in items.Where(x => !x.Pinned).ToList()) { total += Size(x); if (n++ > 0 && (n > Keep || total > Room)) { items.Remove(x); Delete(x); } }
             Publish();
         }
 
@@ -135,7 +138,7 @@ namespace Docks
         {
             if (!Directory.Exists(Dir)) return;
             foreach (var t in Directory.GetFiles(Dir, "*.tmp")) try { System.IO.File.Delete(t); } catch { }
-            foreach (var f in Directory.GetFiles(Dir, "*.clip").OrderByDescending(x => x, StringComparer.Ordinal))
+            foreach (var f in Directory.GetFiles(Dir).Where(x => x.EndsWith(".clip") || x.EndsWith(".pin")).OrderByDescending(Path.GetFileNameWithoutExtension, StringComparer.Ordinal))
                 try
                 {
                     if (long.TryParse(Path.GetFileNameWithoutExtension(f), out var at)) last = Math.Max(last, at);
@@ -171,7 +174,7 @@ namespace Docks
                         else d.SetData(f, (f == DataFormats.UnicodeText ? Encoding.Unicode : Encoding.UTF8).GetString(b));
                     }
                 Clipboard.SetDataObject(d, true); mine = GetClipboardSequenceNumber(); current = c.Hash;
-                if (items.Remove(c)) { items.Insert(0, c); var to = Next(); System.IO.File.Move(c.File, to); c.File = to; Publish(); }
+                if (items.Remove(c)) { items.Insert(0, c); var to = Next(c.Pinned); System.IO.File.Move(c.File, to); c.File = to; Publish(); }
                 return true;
             }
             catch (Exception e) { Log.Write("Écriture du presse-papiers", e); return false; }
@@ -181,7 +184,7 @@ namespace Docks
         static void Publish() => All = items.ToArray();
         static void Delete(Clip c) { try { System.IO.File.Delete(c.File); } catch (Exception e) { Log.Write("Copie non effacée", e); } }
         static long Size(Clip c) { try { return new FileInfo(c.File).Length; } catch { return 0; } }
-        static string Next() => Path.Combine(Dir, (last = Math.Max(DateTime.UtcNow.Ticks, last + 1)).ToString("D19") + ".clip");
+        static string Next(bool pin) => Path.Combine(Dir, (last = Math.Max(DateTime.UtcNow.Ticks, last + 1)).ToString("D19") + (pin ? ".pin" : ".clip"));
         static byte[] Lock(byte[] b) => ProtectedData.Protect(b, null, DataProtectionScope.CurrentUser);
         static byte[] Unlock(byte[] b) => ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser);
         static byte[] Pack(params (string format, byte[] data)[] parts)

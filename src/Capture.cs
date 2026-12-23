@@ -85,17 +85,21 @@ namespace Docks
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
     }
 
-    /// <summary>Écran figé et assombri : on glisse pour choisir une zone, on clique pour prendre une fenêtre.</summary>
+    enum SnipMode { Image, Text, Color }
+    /// <summary>Ce qui a été choisi : une image (à garder ou à lire), ou la couleur d'un point.</summary>
+    class Taken { public SnipMode Mode; public BitmapSource Image; public Color Color; }
+
+    /// <summary>Écran figé et assombri : on glisse pour choisir une zone, on clique pour prendre une fenêtre. En haut, ce qu'on veut en faire.</summary>
     class Snip : Window
     {
-        static readonly List<Snip> open = new List<Snip>(); static Action<BitmapSource> done;
+        static readonly List<Snip> open = new List<Snip>(); static Action<Taken> done; static SnipMode mode;
         public static bool Open => open.Count > 0;
         public static Action Ended;
 
-        public static void Begin(Action<BitmapSource> then)
+        public static void Begin(Action<Taken> then)
         {
             if (open.Count > 0) return;
-            done = then;
+            done = then; mode = SnipMode.Image;
             try
             {
                 var windows = Running.Windows().Where(a => !Native.IsIconic(a.Hwnd)).Select(a => Native.DwmGetWindowRect(a.Hwnd, 9 /*bords visibles*/, out var r, 16) == 0 ? r : default).Where(r => r.Width > 0).ToList();
@@ -107,10 +111,13 @@ namespace Docks
             catch (Exception e) { Log.Write("Capture d'écran", e); End(null); }
         }
         public static void Cancel() => End(null);
-        /// <summary>Entrée : l'écran où se trouve la souris, en entier.</summary>
-        public static void Whole() { Native.GetCursorPos(out var p); var s = open.FirstOrDefault(o => o.screen.Bounds.Contains(p.X, p.Y)) ?? open.FirstOrDefault(); if (s != null) End(s.image); }
+        /// <summary>Entrée : l'écran où se trouve la souris, en entier (ou la couleur sous la souris).</summary>
+        public static void Whole() { Native.GetCursorPos(out var p); var s = open.FirstOrDefault(o => o.screen.Bounds.Contains(p.X, p.Y)) ?? open.FirstOrDefault(); if (s == null) return; if (mode == SnipMode.Color) s.Pick(new Point((p.X - s.screen.Bounds.Left) / s.k, (p.Y - s.screen.Bounds.Top) / s.k)); else Take(s.image); }
+        static void Take(BitmapSource img) => End(new Taken { Mode = mode, Image = img });
+        void Pick(Point p) => End(new Taken { Mode = mode, Color = At(p) });
+        static void Switch(SnipMode m) { mode = m; foreach (var s in open) s.Mode(); }
 
-        static void End(BitmapSource result)
+        static void End(Taken result)
         {
             Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke(); Shots.Free();
             if (result != null) done?.Invoke(result);
@@ -130,7 +137,17 @@ namespace Docks
         readonly WinForms.Screen screen; readonly BitmapSource image; readonly List<RECT> windows; double k = 1;
         readonly System.Windows.Shapes.Path dim = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)) };
         readonly System.Windows.Shapes.Rectangle frame = new System.Windows.Shapes.Rectangle { Stroke = Brushes.White, StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        readonly Border size, hint; Point? from; bool dragging;
+        readonly Border size, bar; Point? from; bool dragging;
+        static readonly (SnipMode mode, string glyph, string name, string hint)[] Modes =
+        {
+            (SnipMode.Image, "\uE722", "Image", "Glisse pour choisir une zone  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler"),
+            (SnipMode.Text, "\uE8D2", "Texte", "Glisse sur le texte à copier  ·  Clique sur une fenêtre  ·  Échap : annuler"),
+            (SnipMode.Color, "\uEF3C", "Couleur", "Clique sur une couleur pour copier son code  ·  Échap : annuler"),
+        };
+        readonly List<Button> tabs = new List<Button>(); readonly TextBlock hint = new TextBlock { FontSize = 13, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12, 7, 12, 4) };
+        // Loupe de la pipette : 15 × 15 points agrandis, et le code de celui du milieu.
+        const int Near = 15; readonly Image zoom = new Image { Width = 120, Height = 120, Stretch = Stretch.Fill }; readonly TextBlock code = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 1) };
+        readonly Border loupe;
 
         Snip(WinForms.Screen s, BitmapSource img, List<RECT> wins)
         {
@@ -139,19 +156,51 @@ namespace Docks
             SetResourceReference(FontFamilyProperty, "Font"); AutomationProperties.SetAutomationId(this, "snip");
             Border Bubble(string t, double fs) { var x = Ui.Text(t, fs); x.Foreground = Brushes.White; return new Border { Background = new SolidColorBrush(Color.FromArgb(225, 28, 28, 30)), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 7, 14, 7), Child = x, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; }
             size = Bubble("", 12); size.Padding = new Thickness(8, 3, 8, 3); size.CornerRadius = new CornerRadius(8); size.Visibility = Visibility.Hidden;
-            hint = Bubble("Glisse pour choisir une zone  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler", 13); hint.HorizontalAlignment = HorizontalAlignment.Center; hint.Margin = new Thickness(0, 28, 0, 0);
-            var g = new Grid(); g.Children.Add(new Image { Source = img, Stretch = Stretch.Fill }); g.Children.Add(dim); g.Children.Add(frame); g.Children.Add(size); g.Children.Add(hint); Content = g;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            foreach (var m in Modes)
+            {
+                var c = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in new[] { Ui.Glyph(m.glyph, 15), Ui.Text(m.name) }) { x.Foreground = Brushes.White; c.Children.Add(x); }
+                ((TextBlock)c.Children[1]).Margin = new Thickness(8, 0, 0, 0); var b = new Button { Content = c, Style = (Style)Application.Current.Resources["Row"], Focusable = false, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(2), Cursor = Cursors.Arrow };
+                AutomationProperties.SetName(b, m.name); AutomationProperties.SetAutomationId(b, "snip-" + m.mode.ToString().ToLowerInvariant()); b.Click += (o, e) => Switch(m.mode); tabs.Add(b); row.Children.Add(b);
+            }
+            bar = new Border { Background = new SolidColorBrush(Color.FromArgb(225, 28, 28, 30)), CornerRadius = new CornerRadius(14), Padding = new Thickness(5), Child = Ui.Stack(row, hint), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 28, 0, 0), Cursor = Cursors.Arrow };
+            bar.MouseLeftButtonDown += (o, e) => e.Handled = true; // un clic à côté d'un bouton ne prend pas la fenêtre dessous
+            RenderOptions.SetBitmapScalingMode(zoom, BitmapScalingMode.NearestNeighbor);
+            var lens = new Grid(); lens.Children.Add(zoom); lens.Children.Add(new System.Windows.Shapes.Rectangle { Width = 10, Height = 10, Stroke = Brushes.White, StrokeThickness = 1 }); lens.Children.Add(new System.Windows.Shapes.Rectangle { Width = 12, Height = 12, Stroke = Brushes.Black, StrokeThickness = 1 });
+            loupe = new Border { Background = new SolidColorBrush(Color.FromArgb(235, 28, 28, 30)), CornerRadius = new CornerRadius(12), Padding = new Thickness(7), Child = Ui.Stack(lens, code), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Hidden };
+            var g = new Grid(); g.Children.Add(new Image { Source = img, Stretch = Stretch.Fill }); g.Children.Add(dim); g.Children.Add(frame); g.Children.Add(size); g.Children.Add(bar); g.Children.Add(loupe); Content = g; Mode();
             MouseLeftButtonDown += (a, e) => { from = e.GetPosition(this); dragging = false; CaptureMouse(); };
             MouseMove += (a, e) => { var p = e.GetPosition(this); if (from != null && (p - from.Value).Length > 4) dragging = true; Draw(p); };
             MouseLeftButtonUp += (a, e) =>
             {
                 if (from == null) return;
-                var r = Target(e.GetPosition(this)); ReleaseMouseCapture(); from = null;
+                var p = e.GetPosition(this); var r = Target(p); ReleaseMouseCapture(); from = null; if (mode == SnipMode.Color) { Pick(p); return; }
                 if (r.Width < 2 || r.Height < 2) return;
-                var c = new CroppedBitmap(image, new Int32Rect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)); c.Freeze(); End(c);
+                var c = new CroppedBitmap(image, new Int32Rect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)); c.Freeze(); Take(c);
             };
             MouseRightButtonUp += (a, e) => Cancel();
             MouseLeave += (a, e) => { if (from == null) Draw(null); };
+        }
+
+        void Mode()
+        {
+            for (int i = 0; i < tabs.Count; i++) tabs[i].Background = Modes[i].mode == mode ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Brushes.Transparent;
+            hint.Text = Modes.First(m => m.mode == mode).hint; dim.Visibility = mode == SnipMode.Color ? Visibility.Hidden : Visibility.Visible; Draw(null);
+        }
+        Color At(Point p)
+        {
+            var c = new byte[4]; image.CopyPixels(new Int32Rect(Clamp(p.X * k, image.PixelWidth), Clamp(p.Y * k, image.PixelHeight), 1, 1), c, 4, 0); return Color.FromRgb(c[2], c[1], c[0]);
+        }
+        static int Clamp(double v, int n) => Math.Max(0, Math.Min(n - 1, (int)v));
+        public static string Code(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        void Lens(Point p)
+        {
+            // Les bords de l'écran sont complétés en noir.
+            int x = Clamp(p.X * k, image.PixelWidth), y = Clamp(p.Y * k, image.PixelHeight), half = Near / 2; var px = new byte[Near * Near * 3];
+            int l = Math.Max(0, x - half), t = Math.Max(0, y - half), r = Math.Min(image.PixelWidth, x + half + 1), b = Math.Min(image.PixelHeight, y + half + 1);
+            image.CopyPixels(new Int32Rect(l, t, r - l, b - t), px, Near * 3, ((t - (y - half)) * Near + (l - (x - half))) * 3);
+            zoom.Source = BitmapSource.Create(Near, Near, 96, 96, PixelFormats.Bgr24, null, px, Near * 3); code.Text = Code(At(p)); loupe.Visibility = Visibility.Visible;
+            double w = ActualWidth, h = ActualHeight; loupe.Margin = new Thickness(p.X + 170 > w ? p.X - 154 : p.X + 20, p.Y + 190 > h ? p.Y - 175 : p.Y + 20, 0, 0);
         }
 
         void Appear()
@@ -178,11 +227,12 @@ namespace Docks
         }
         void Draw(Point? at)
         {
+            bar.Visibility = dragging && from != null && mode != SnipMode.Color ? Visibility.Hidden : Visibility.Visible;
+            loupe.Visibility = Visibility.Hidden; if (mode == SnipMode.Color) { frame.Visibility = size.Visibility = Visibility.Hidden; if (at != null && !bar.IsMouseOver) Lens(at.Value); return; }
             var full = new RectangleGeometry(new Rect(0, 0, image.PixelWidth / k, image.PixelHeight / k));
             var t = at == null ? new Rect() : Target(at.Value); var r = new Rect(t.X / k, t.Y / k, t.Width / k, t.Height / k); bool on = t.Width > 0 && t.Height > 0;
             dim.Data = on ? new CombinedGeometry(GeometryCombineMode.Exclude, full, new RectangleGeometry(r)) : (Geometry)full;
             frame.Visibility = on ? Visibility.Visible : Visibility.Hidden; frame.Margin = new Thickness(r.X, r.Y, 0, 0); frame.Width = r.Width; frame.Height = r.Height;
-            hint.Visibility = dragging && from != null ? Visibility.Hidden : Visibility.Visible;
             size.Visibility = on && dragging ? Visibility.Visible : Visibility.Hidden; ((TextBlock)size.Child).Text = $"{t.Width} × {t.Height}"; size.Margin = new Thickness(r.X, r.Y > 32 ? r.Y - 28 : r.Y + 6, 0, 0);
         }
     }
@@ -224,6 +274,10 @@ namespace Docks
                 var d = new DataObject(); d.SetData("PNG", m, false); d.SetImage(img); Clipboard.SetDataObject(d, true); return true;
             }
             catch (Exception x) { Log.Write("Copie de la capture", x); return false; } // presse-papiers occupé par un autre programme
+        }
+        public static bool Copy(string text)
+        {
+            try { Clipboard.SetDataObject(text, true); return true; } catch (Exception x) { Log.Write("Copie du texte", x); return false; }
         }
         /// <summary>L'image du fichier, sans le garder ouvert.</summary>
         public static BitmapSource Load(string path, int width = 0)

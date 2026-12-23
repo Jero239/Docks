@@ -435,14 +435,31 @@ namespace Docks
         public void Captures()
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = Snip.Cancel; Shortcuts.Whole = Snip.Whole;
-            Shortcuts.Snip = async () =>
+            Shelf.Read = ReadText; Shortcuts.Snip = async () =>
             {
                 if (Snip.Open) return;
                 panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
-                Snip.Begin(async img => { Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); } });
+                Snip.Begin(async got =>
+                {
+                    if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
+                    if (got.Mode == SnipMode.Color)
+                    {
+                        var code = Snip.Code(got.Color); bool ok = Shots.Copy(code);
+                        Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(got.Color), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers."); return;
+                    }
+                    var img = got.Image; Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
+                });
             };
             Snip.Ended = () => Shelf.Shown(!hiddenForGame);
             Listen(); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
+        }
+        /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
+        public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
+        async void ReadText(System.Windows.Media.Imaging.BitmapSource img)
+        {
+            string text; try { text = await Reader.Read(img); } catch (Exception e) { Log.Write("Lecture du texte", e); text = ""; }
+            if (string.IsNullOrEmpty(text)) { Notify(() => Toast.Badge("\uE8D2", "Orange"), text == null ? "Lecture du texte indisponible" : "Aucun texte trouvé", text == null ? "Ajoute « Reconnaissance optique de caractères » à ta langue, dans les paramètres de langue de Windows." : "Essaie avec une zone plus grande ou un texte plus net."); return; }
+            bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.");
         }
         void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips) && !hiddenForGame); }
 

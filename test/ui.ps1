@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -389,7 +389,33 @@ Keys 0x5B 0x56; Start-Sleep 1; Keys 0x2E; Check 'Suppr retire la copie' ((Stored
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
 Keys 0x5B 0x56; Check 'coupé : Win + V n''ouvre plus la liste' ((Clip-Rows).Count -eq 0); Keys 0x1B; Outside
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
-Click-Row 'Tout effacer'; Shot '62-tout-effacer'; Click-Row 'Effacer'; Start-Sleep 1; Check 'tout est effacé' ((Stored) -eq 0); Keys 0x5B 0x56; Start-Sleep 1; Shot '63-vide'; Check 'liste vide' ((Clip-Rows).Count -eq 0 -and (Panels-Open) -gt 0); Keys 0x1B
+Keys 0x1B
+
+# Épingler, chercher, tout effacer
+function Side($row, $name) { $y = (Center $row)[1]; $b = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name))) { if ([Math]::Abs((Center $e)[1] - $y) -lt 12) { $e } } }; $c = Center @($b)[0]; Click-At $c[0] $c[1] }
+function Row-Of($like) { Clip-Rows | ? { $_.Current.Name -like $like } | Select-Object -First 1 }
+Copy-Text 'Mon adresse : 12 rue des Lilas'; Copy-Text 'Encore une copie'; Copy-Text 'La plus récente'
+Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; Side (Row-Of 'Mon adresse*') 'Épingler'; Start-Sleep 1; "Liste : $((Clip-Names) -join ' | ')"; Shot '64-epingle'
+Check 'la copie épinglée passe en haut' ((Clip-Names)[0] -like 'Mon adresse*'); Check 'gardée comme épinglée' (@(Get-ChildItem $dir -Filter *.pin).Count -eq 1)
+$tot = (Clip-Rows).Count; [Windows.Forms.SendKeys]::SendWait('encore'); Start-Sleep 1; Shot '65-recherche'; Check 'écrire cherche dans la liste' ((Clip-Rows).Count -eq 1 -and (Clip-Names)[0] -eq 'Encore une copie')
+Keys 0x0D; Start-Sleep 1; Check 'Entrée colle ce qui est trouvé' ((Note) -like '*Encore une copie*')
+Restart-Dock; Check 'c''est bien la dernière copie qui revient, pas l''épinglée' ($CB::GetText() -eq 'Encore une copie'); Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; Check 'l''épingle survit au redémarrage' ((Clip-Names)[0] -like 'Mon adresse*' -and (Clip-Rows).Count -eq $tot)
+Click-Row 'Tout effacer'; Shot '62-tout-effacer'; Click-Row 'Effacer'; Start-Sleep 1; Keys 0x5B 0x56; Start-Sleep 1; Check 'tout effacer garde l''épinglée' ((Stored) -eq 0 -and (Clip-Rows).Count -eq 1)
+Side (Row-Of 'Mon adresse*') 'Ne plus épingler'; Start-Sleep 1; Check 'plus épinglée' ((Stored) -eq 1); Click-Row 'Tout effacer'; Click-Row 'Effacer'; Start-Sleep 1; Keys 0x5B 0x56; Start-Sleep 1; Shot '63-vide'; Check 'liste vide' ((Clip-Rows).Count -eq 0 -and (Panels-Open) -gt 0); Keys 0x1B
+
+# 10. Barre du sélecteur : couleur et texte
+function Dock-Id($id) { [bool](Tile $id) }
+$px = New-Object Drawing.Bitmap 1, 1; [Drawing.Graphics]::FromImage($px).CopyFromScreen(1500, 960, 0, 0, (New-Object Drawing.Size 1, 1)); $q = $px.GetPixel(0, 0); $code = '#{0:X2}{1:X2}{2:X2}' -f $q.R, $q.G, $q.B
+Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 'snip-image') -and (Dock-Id 'snip-text') -and (Dock-Id 'snip-color')); Shot '66-barre'
+$c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
+"Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
+$langues = powershell -NoProfile -Command "[void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]; ([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag) -join ','"; "Langues de lecture : $langues"
+$bmp = New-Object Drawing.Bitmap 700, 220; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.TextRenderingHint = 'AntiAlias'; $f = New-Object Drawing.Font 'Segoe UI', 16; $g.DrawString("Bonjour tout le monde`nErreur 1234 dans le jeu", $f, [Drawing.Brushes]::Black, 40, 50)
+$cap = "$env:USERPROFILE\Pictures\Screenshots"; New-Item -ItemType Directory -Force $cap | Out-Null; $bmp.Save("$cap\texte.png"); Start-Sleep 3; Shot '69-carte'; Click-Row 'Copier le texte'; Start-Sleep 3; "Lu : $($CB::GetText())"; Shot '70-texte'
+if ($langues) {
+  Check 'le texte de l''image est copié' ($CB::GetText() -match 'Bonjour tout le monde\r?\n.*1234'); Check 'et le dit aussi' ((Toast-Text) -like '*Texte copié*' -or (Toast-Text) -like "*$code*")
+  Copy-Text 'avant'; Keys 0x5B 0x10 0x53; $c = Center (Tile 'snip-text'); Click-At $c[0] $c[1]; Click-At 700 500; Start-Sleep 3; "Lu dans le Bloc-notes : $($CB::GetText())"; Check 'le sélecteur lit le texte d''une fenêtre' ($CB::GetText() -match 'texte')
+} else { Check 'sans langue installée, il l''explique' ([bool](foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { if ($w.Current.Name -like '*Lecture du texte indisponible*') { $true } })) }
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

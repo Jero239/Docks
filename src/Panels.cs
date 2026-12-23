@@ -412,25 +412,40 @@ namespace Docks
 
         // ------------------------------------------------------------------ Presse-papiers
 
-        /// <summary>Ce qui a été copié, du plus récent au plus ancien. Un clic, ou Entrée, le colle ; Suppr le retire.</summary>
+        /// <summary>Ce qui a été copié : les copies épinglées, puis de la plus récente à la plus ancienne. Un clic, ou Entrée, colle ; Suppr retire ; écrire cherche.</summary>
         public static UIElement Clipboard(PanelWindow w, DockWindow dock)
         {
-            var root = new StackPanel { Width = 320 }; var list = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
-            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(480, SystemParameters.WorkArea.Height - 160) };
-            root.Children.Add(Ui.Title("Presse-papiers")); root.Children.Add(scroll);
-            var end = Ui.Stack(Ui.Line(), Ui.Row("\uE74D", "Tout effacer", () => w.Navigate(x => Ui.Confirm(x, "Tout effacer ?", "Tout ce que tu as copié sera supprimé de cette liste. Tes fichiers ne sont pas touchés.", "Effacer", () => _ = Clips.Clear())))); root.Children.Add(end);
-            foreach (var c in Clips.All) list.Children.Add(Line(c));
-            Empty(); w.Dispatcher.BeginInvoke(new Action(() => Focus(0)), System.Windows.Threading.DispatcherPriority.Loaded); return root;
+            var root = new StackPanel { Width = 340 }; var list = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(480, SystemParameters.WorkArea.Height - 210) };
+            var box = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(0, 0, 0, 8) }; AutomationProperties.SetName(box, "Rechercher une copie"); AutomationProperties.SetAutomationId(box, "clip-search");
+            var hint = Ui.Text("Rechercher", 13, false, "Fg2").With(t => { t.IsHitTestVisible = false; t.Margin = new Thickness(12, 0, 0, 8); }); var top = new Grid(); top.Children.Add(box); top.Children.Add(hint);
+            var end = Ui.Stack(Ui.Line(), Ui.Row("\uE74D", "Tout effacer", () => w.Navigate(x => Ui.Confirm(x, "Tout effacer ?", "Les copies épinglées restent. Tes fichiers ne sont pas touchés.", "Effacer", () => _ = Clips.Clear()))));
+            foreach (var x in new UIElement[] { Ui.Title("Presse-papiers"), top, scroll, end }) root.Children.Add(x);
+            box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; Fill(); };
+            box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Down) { e.Handled = true; Focus(0); } else if (e.Key == Key.Enter && Rows().FirstOrDefault()?.Tag is Clip c) { e.Handled = true; dock.Paste(c); } };
+            root.PreviewTextInput += (s, e) => { if (box.IsKeyboardFocused || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return; e.Handled = true; box.Focus(); box.AppendText(e.Text); box.CaretIndex = box.Text.Length; };
+            Fill(); w.Dispatcher.BeginInvoke(new Action(() => Focus(0)), System.Windows.Threading.DispatcherPriority.Loaded); return root;
 
-            void Empty() { if (list.Children.Count > 0) return; end.Visibility = Visibility.Collapsed; list.Children.Add(Ui.Wrap("Rien pour l'instant. Ce que tu copies s'affichera ici, même après un redémarrage.")); }
-            void Focus(int i) { if (list.Children.Count > 0 && list.Children[Math.Min(i, list.Children.Count - 1)] is Grid g) g.Children[0].Focus(); }
+            List<Button> Rows() => list.Children.OfType<Grid>().Select(g => (Button)g.Children[0]).ToList();
+            void Focus(int i) { var r = Rows(); if (r.Count > 0) r[Math.Max(0, Math.Min(i, r.Count - 1))].Focus(); }
+            void Fill()
+            {
+                var all = Clips.All; var cmp = System.Globalization.CultureInfo.CurrentCulture.CompareInfo; var find = box.Text.Trim();
+                var found = all.Where(c => find == "" || cmp.IndexOf(c.Text, find, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0).ToList();
+                // Les épinglées gardent toujours le même ordre : on les retrouve sans chercher.
+                var kept = found.Where(c => c.Pinned).OrderBy(c => c.Text, StringComparer.CurrentCultureIgnoreCase).ToList(); var rest = found.Where(c => !c.Pinned).ToList();
+                list.Children.Clear(); foreach (var c in kept) list.Children.Add(Line(c)); if (kept.Count > 0 && rest.Count > 0) list.Children.Add(Ui.Line()); foreach (var c in rest) list.Children.Add(Line(c));
+                if (found.Count == 0) list.Children.Add(Ui.Wrap(all.Length > 0 ? "Aucune copie ne correspond." : "Rien pour l'instant. Ce que tu copies s'affichera ici, même après un redémarrage."));
+                top.Visibility = all.Length > 0 ? Visibility.Visible : Visibility.Collapsed; end.Visibility = all.Any(c => !c.Pinned) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            async void Change(Button b, Task work) { int i = Rows().IndexOf(b); await work; Fill(); Focus(i); }
             UIElement Line(Clip c)
             {
                 UIElement look; var g = new Grid();
-                if (c.Kind == 'i') look = new Image { Source = Clips.Decode(c.Thumb), MaxWidth = 240, MaxHeight = 100, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left }.With(i => RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality));
+                if (c.Kind == 'i') look = new Image { Source = Clips.Decode(c.Thumb), MaxWidth = 230, MaxHeight = 100, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left }.With(i => RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality));
                 else
                 {
-                    var t = Ui.Text(c.Text == "" ? "Espaces" : c.Text).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 54; });
+                    var t = Ui.Text(c.Text == "" ? "Espaces" : c.Text.Length > 400 ? c.Text.Substring(0, 400) : c.Text).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 54; });
                     if (c.Kind == 't') look = t;
                     else
                     {
@@ -438,14 +453,13 @@ namespace Docks
                         var d = new DockPanel(); d.Children.Add(icon); d.Children.Add(t); look = d;
                     }
                 }
-                var b = new Button { Content = look, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 7, 8, 7) }; AutomationProperties.SetName(b, c.Text); AutomationProperties.SetAutomationId(b, "clip");
+                var b = new Button { Content = look, Tag = c, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 7, 8, 7) }; AutomationProperties.SetName(b, c.Text); AutomationProperties.SetAutomationId(b, "clip");
                 b.GotKeyboardFocus += (s, e) => b.SetResourceReference(Control.BackgroundProperty, "Fill"); b.LostKeyboardFocus += (s, e) => b.Background = Brushes.Transparent;
-                b.Click += (s, e) => dock.Paste(c);
-                var x_ = Ui.Icon("\uE711", "Retirer", Remove, 10).With(x => { x.Width = 28; x.Focusable = false; }); Grid.SetColumn(x_, 1);
-                g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.Children.Add(b); g.Children.Add(x_);
-                b.KeyDown += (s, e) => { if (e.Key == Key.Delete) { e.Handled = true; Remove(); } };
-                return g;
-                void Remove() { int i = list.Children.IndexOf(g); if (i < 0) return; list.Children.RemoveAt(i); _ = Clips.Remove(c); Empty(); Focus(i); }
+                b.Click += (s, e) => dock.Paste(c); b.KeyDown += (s, e) => { if (e.Key == Key.Delete) { e.Handled = true; Change(b, Clips.Remove(c)); } };
+                foreach (var width in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = width }); g.Children.Add(b);
+                Button Side(int col, string glyph, string name, double size, Func<Task> act) { var x = Ui.Icon(glyph, name, () => Change(b, act()), size); x.Width = 28; x.Focusable = false; Grid.SetColumn(x, col); g.Children.Add(x); return x; }
+                var pin = Side(1, c.Pinned ? "\uE840" : "\uE718", c.Pinned ? "Ne plus épingler" : "Épingler", 12, () => Clips.Pin(c, !c.Pinned)); if (c.Pinned) ((TextBlock)pin.Content).SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+                Side(2, "\uE711", "Retirer", 10, () => Clips.Remove(c)); return g;
             }
             async void Show(Image i, string path) => i.Source = await Task.Run(() => Icons.Preview(path, 64));
         }
@@ -454,6 +468,7 @@ namespace Docks
 
         public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
             Ui.Row(Settings_, "Réglages du dock…", () => w.Replace(DockSettings(w, dock))),
+            Ui.Row("\uE722", "Capture d'écran…", () => { w.Dismiss(); dock.TakeShot(); }),
             Settings.Current.Clips ? Ui.Row("\uE77F", "Presse-papiers…", () => w.Navigate(x => Clipboard(x, dock))) : null,
             Ui.Row("\uE9F9", "Gestionnaire des tâches", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }),
             Ui.Line(),
