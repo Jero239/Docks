@@ -32,7 +32,9 @@ namespace Docks
     static class Dnd
     {
         const string Off = "Microsoft.QuietHoursProfile.Unrestricted", On = "Microsoft.QuietHoursProfile.PriorityOnly";
-        static bool last, failing;
+        static volatile bool last; static bool failing;
+        /// <summary>Dernier état connu, tout de suite : une relecture peut mettre du temps et livrer une valeur déjà ancienne.</summary>
+        public static bool Now => last;
 
         /// <summary>État actuel ; en cas d'échec passager du service, la dernière valeur connue.</summary>
         public static bool Get()

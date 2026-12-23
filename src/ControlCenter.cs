@@ -23,7 +23,7 @@ namespace Docks
         };
 
         // Derniers états connus : le panneau s'ouvre rempli, puis se met à jour.
-        static bool? wifi, bt; static bool dnd, mixerOpen; static List<Screen_> screens;
+        static bool? wifi, bt; static bool mixerOpen; static List<Screen_> screens;
 
         public static UIElement Build(PanelWindow w, DockWindow dock)
         {
@@ -132,8 +132,8 @@ namespace Docks
             }
             async void Dnd_()
             {
-                bool want = !dnd;
-                if (await Task.Run(() => Dnd.Set(want))) { dnd = want; Show(); }
+                bool want = !Dnd.Now;
+                if (await Task.Run(() => Dnd.Set(want))) Show();
                 else { w.Dismiss(); Shell.Open("ms-settings:notifications"); }
             }
 
@@ -165,15 +165,15 @@ namespace Docks
                     rNet.Active(air || cable ? "Accent" : null);
                 }
                 if (rBt != null) { if (rBt.IsEnabled) sBt.Text = bt == null ? "Absent" : bt == true ? "Activé" : "Désactivé"; rBt.Active(bt == true ? "Accent" : null); }
-                if (rDnd != null) { sDnd.Text = dnd ? "Activé" : "Désactivé"; rDnd.Active(dnd ? "Indigo" : null); }
+                if (rDnd != null) { sDnd.Text = Dnd.Now ? "Activé" : "Désactivé"; rDnd.Active(Dnd.Now ? "Indigo" : null); }
                 rAwake?.Active(Awake.Active ? "Orange" : null);
                 rMic.IsEnabled = Audio.HasMic; bool mic = rMic.IsEnabled && !Audio.MicMuted; rMic.Glyph = mic || !rMic.IsEnabled ? "\uE720" : "\uF781"; rMic.Active(mic ? "Accent" : null);
                 rDark.Active(Theme.Dark ? "Accent" : null);
             }
             async Task Read()
             {
-                var s = await Task.Run(async () => { Net.Refresh(); return (dnd: Dnd.Get(), wifi: await Radio.Get(RadioKind.WiFi), bt: await Radio.Get(RadioKind.Bluetooth)); });
-                dnd = s.dnd; wifi = s.wifi; bt = s.bt; Show();
+                var s = await Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (wifi: await Radio.Get(RadioKind.WiFi), bt: await Radio.Get(RadioKind.Bluetooth)); });
+                wifi = s.wifi; bt = s.bt; Show();
             }
             Show(); _ = Read(); int n = 0; w.Refresh += () => { if (++n % 4 == 0) _ = Read(); else Show(); };
 

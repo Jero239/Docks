@@ -431,7 +431,7 @@ namespace Docks
 
         /// <summary>Vrai pour ce qui est sur l'écran du jeu, donc caché derrière lui.</summary>
         public bool Covers(System.Drawing.Rectangle r) => hiddenForGame && WinForms.Screen.FromRectangle(r).DeviceName == Screen.DeviceName;
-        bool half; int ticks, btRead; bool? btOn; bool dndOn;
+        bool half; int ticks, btRead; bool? btOn; static bool dndOn => Dnd.Now;
         void Tick()
         {
             if (placed)
@@ -483,8 +483,8 @@ namespace Docks
         async void Slow()
         {
             CheckFiles();
-            var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); return (dnd: Dnd.Get(), bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
-            dndOn = d.dnd; UpdateState();
+            var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
+            UpdateState();
             if (btOn != d.bt) { btOn = d.bt; if (btOn == true) await Docks.Bluetooth.Refresh(); }
             else if (btOn == true && ticks - btRead > 300) { btRead = ticks; await Docks.Bluetooth.Refresh(); }
             if (trashCount != d.trash)

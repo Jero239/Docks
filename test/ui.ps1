@@ -497,7 +497,19 @@ Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; St
 Check 'au départ, rien n''est activé' ((State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
 Click-Tile 'cc-mode-0'; Start-Sleep 3; Shot '81-mode-jeu'; Check 'mode Jeu activé' ((State 'cc-mode-0') -eq 'activé'); Check 'il coupe les notifications' ((State 'cc-dnd') -eq 'activé'); Check 'et garde l''écran allumé' ((State 'cc-awake') -eq 'activé' -and [bool]((powercfg /requests | Out-String) -match 'Docks.exe'))
 Click-Tile 'cc-mode-1'; Start-Sleep 3; Check 'passer au mode Travail quitte le mode Jeu' ((State 'cc-mode-0') -eq 'désactivé' -and (State 'cc-mode-1') -eq 'activé' -and (State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
-Click-Tile 'cc-mode-0'; Start-Sleep 2; Click-Tile 'cc-mode-0'; Start-Sleep 3; Check 'un deuxième clic remet comme avant' ((State 'cc-mode-0') -eq 'désactivé' -and (State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
+# L'état affiché, et celui que donne Windows, plusieurs fois de suite
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Dnd {
+  [ComImport, Guid("F53321FA-34F8-4B7F-B9A3-361877CB94CF")] class S { }
+  [ComImport, Guid("6BFF4732-81EC-4FFB-AE67-B6C1BC29631F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface I { void Get([MarshalAs(UnmanagedType.LPWStr)] out string id); }
+  public static string Lire() { for (int i = 0; ; i++) try { string p; ((I)new S()).Get(out p); return p == null || p.EndsWith("Unrestricted") ? "désactivé" : "activé"; } catch (COMException) { if (i > 5) throw; System.Threading.Thread.Sleep(150); } } }
+'@
+foreach ($i in 1..5) {
+  Click-Tile 'cc-mode-0'; Start-Sleep 2; $a = "$(State 'cc-dnd') / $([Dnd]::Lire())"; Click-Tile 'cc-mode-0'; Start-Sleep 3; $b = "$(State 'cc-dnd') / $([Dnd]::Lire())"
+  "Mode Jeu, passage $i, affiché / Windows : $a, puis $b"; Check 'le mode Jeu coupe les notifications, affiché et en vrai' ($a -eq 'activé / activé')
+  Check 'un deuxième clic remet comme avant' ((State 'cc-mode-0') -eq 'désactivé' -and $b -eq 'désactivé / désactivé' -and (State 'cc-awake') -eq 'désactivé')
+}
 $c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '82-mode-nuit'; Click-Row 'Écran toujours allumé : Oui'; Start-Sleep 1; Check 'le mode Nuit se règle' ((Conf).Modes[2].Awake -eq $true); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
 Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Modes*'; Start-Sleep 1; Shot '83-liste-modes'; Click-Row 'Travail*'; Start-Sleep 1; Shot '84-mode-travail'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux réglages' ([bool](Named 'Masquer automatiquement')); Outside
