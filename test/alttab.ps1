@@ -20,12 +20,10 @@ Add-Type -AssemblyName System.Drawing; Add-Type -AssemblyName System.Windows.For
 function Photo { $b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $r = New-Object Drawing.Bitmap $b, 640, 360; $m = New-Object IO.MemoryStream; $r.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "IMG $([Convert]::ToBase64String($m.ToArray()))" }
 function Ordre { foreach ($x in $h[2], $h[1], $h[0]) { [X]::K(0x12, $false); [void][F]::SetForegroundWindow($x); [X]::K(0x12, $true); Start-Sleep -Milliseconds 400 }; "ordre : devant $([X]::Front())" }
 function Essai($titre, $avant, $pendant, $touche = 0x12) { Ordre; [X]::K($touche, $false); Start-Sleep -Milliseconds 60; if ($avant) { & $avant }; [X]::K(9, $false); [X]::K(9, $true); Start-Sleep -Milliseconds 600; if ($pendant) { & $pendant; Start-Sleep -Milliseconds 500 }; Photo; [X]::K($touche, $true); Start-Sleep -Milliseconds 600; "$titre → $([X]::Front())"; if ($touche -ne 0x12) { [X]::K(0x1B, $false); [X]::K(0x1B, $true); Start-Sleep 1 } }
-Essai '1. normal (attendu deux)'
-[X]::Del($h[1]); Start-Sleep 1; Essai '2. deux retiré'
-Essai '3. deux remis juste avant' { [X]::Add($h[1]) }
-[X]::Del($h[1]); Start-Sleep 1; Essai '4. deux remis pendant' $null { [X]::Add($h[1]) }
-Essai '5. deux retiré pendant' $null { [X]::Del($h[1]) }
-$h | % { [X]::Del($_) }; Start-Sleep 1; Essai '6. tous retirés'
-Essai '7. tous remis juste avant' { $h | % { [X]::Add($_) } }
-$h | % { [X]::Del($_) }; Start-Sleep 1; Essai '8. Win + Tab, tous retirés' $null $null 0x5B
-Essai '9. Win + Tab, tous remis avant' { $h | % { [X]::Add($_) } } $null 0x5B
+
+foreach ($ms in 0, 30, 60, 100, 160, 250) { $r = foreach ($n in 1..4) {
+  $h | % { [X]::Del($_) }; Start-Sleep -Milliseconds 300; [void](Ordre)
+  [X]::K(0x12, $false); $t = [Diagnostics.Stopwatch]::StartNew(); $h | % { [X]::Add($_) }; $a = $t.ElapsedMilliseconds; if ($ms) { Start-Sleep -Milliseconds $ms }; [X]::K(9, $false); [X]::K(9, $true); Start-Sleep -Milliseconds 400; $d = [X]::Front(); [X]::K(0x12, $true); Start-Sleep -Milliseconds 400; "$([X]::Front() -replace '.txt.*') ($a ms)" }
+  "RES délai $ms : $($r -join ', ')" }
+"RES pendant Alt+Tab, devant : $d"
+[X]::K(0x5B, $false); [X]::K(9, $false); [X]::K(9, $true); [X]::K(0x5B, $true); Start-Sleep 2; "RES Win+Tab, devant : $([X]::Front())"; Photo; $h | % { [X]::Del($_) }; Start-Sleep 1; Photo; [X]::K(0x1B, $false); [X]::K(0x1B, $true)
