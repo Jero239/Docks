@@ -18,7 +18,7 @@ namespace Docks
         /// <summary>Éléments qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("net", "Internet"), ("bt", "Bluetooth"), ("dnd", "Ne pas déranger"), ("awake", "Garder l'écran allumé"), ("screen", "Écran"),
+            ("modes", "Modes"), ("net", "Internet"), ("bt", "Bluetooth"), ("dnd", "Ne pas déranger"), ("awake", "Garder l'écran allumé"), ("screen", "Écran"),
             ("sound", "Son"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
         };
 
@@ -32,6 +32,7 @@ namespace Docks
             var root = new StackPanel { Width = Width };
 
             root.Children.Add(Top(w, Has, Go));
+            if (Has("modes")) root.Children.Add(Card(Modes.Row(w, Go), 8));
             if (Has("screen")) root.Children.Add(Screens(w, Go));
             if (Has("sound")) root.Children.Add(Sound(w, Go));
             if (Docks.Music.Paneled) root.Children.Add(Music(w));

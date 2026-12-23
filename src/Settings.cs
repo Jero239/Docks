@@ -53,6 +53,10 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>Modes en un clic (Jeu, Travail, Nuit au départ).</summary>
+        [DataMember] public List<Mode> Modes;
+        /// <summary>Fichiers posés sur l'étagère.</summary>
+        [DataMember] public List<string> Tray = new List<string>();
         /// <summary>Applis retirées du dock : elles n'y reviennent pas quand elles sont ouvertes.</summary>
         [DataMember] public List<Favorite> HiddenApps;
 
@@ -83,7 +87,8 @@ namespace Docks
             Current.Muted = Current.Muted ?? new List<string>(); Current.LowDisks = Current.LowDisks ?? new List<string>();
             if (Current.Notify == false) Current.Muted.Add("mouse");
             Current.Notify = null;
-            Current.Hidden = Current.Hidden ?? new List<string>();
+            Current.Hidden = Current.Hidden ?? new List<string>(); Current.Tray = Current.Tray ?? new List<string>();
+            if (Current.Modes == null || Current.Modes.Count == 0) Current.Modes = Docks.Modes.Defaults();
             if (Current.Hidden.Remove("music")) Current.Music = 3; // versions d'avant : un interrupteur dans « Éléments affichés »
             if (Current.Music < 0 || Current.Music > 3) Current.Music = 0;
         }

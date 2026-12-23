@@ -173,6 +173,7 @@ namespace Docks
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
         public void SettingsChanged() { BuildTiles(); Place(); }
+        public void TrayChanged() { Settings.Save(); if (faces.TryGetValue("tray", out var f)) f.Active(S.Tray.Count > 0 ? "Accent" : null); }
 
         // ------------------------------------------------------------------ Contenu
 
@@ -183,7 +184,7 @@ namespace Docks
         public static readonly (string id, string name)[] Optional =
         {
             ("apps", "Applications"), ("mouse", "Batterie de la souris"),
-            ("downloads", "Téléchargements"), ("trash", "Corbeille"),
+            ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
         CoverFace Cover => tiles.FirstOrDefault(t => t.Id == "music" && !t.Leaving)?.Child as CoverFace;
@@ -211,6 +212,7 @@ namespace Docks
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
+            if (Has("tray")) { Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)); faces["tray"].Active(S.Tray.Count > 0 ? "Accent" : null); }
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, Icons.Get(Downloads))).With(t =>
             {
                 t.LabelText = () => "Téléchargements"; t.Click = () => ShowPanel(t, w => Panels.Downloads(w, Downloads));
@@ -257,7 +259,7 @@ namespace Docks
         {
             if (clock.Elapsed.TotalSeconds < soundUntil) return Audio.Volume < 0 ? "Son : aucune sortie" : Audio.Muted ? "Son coupé" : $"Son : {Math.Round(Audio.Volume * 100)} %";
             var on = new List<string>();
-            if (dndOn) on.Add("ne pas déranger"); if (Awake.Active) on.Add("écran gardé allumé" + (Awake.Until != null ? $" jusqu'à {Awake.Until:HH:mm}" : ""));
+            if (Modes.Active != null) on.Add("mode " + Modes.Active.Name); if (dndOn) on.Add("ne pas déranger"); if (Awake.Active) on.Add("écran gardé allumé" + (Awake.Until != null ? $" jusqu'à {Awake.Until:HH:mm}" : ""));
             return "Paramètres" + (on.Count > 0 ? " : " + string.Join(", ", on) : "");
         }
 
@@ -750,9 +752,9 @@ namespace Docks
             e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = 0;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
             var t = Under(p);
-            bool trash = t?.Id == "trash";
+            bool trash = t?.Id == "trash", tray = t?.Id == "tray";
             e.Effects = trash && e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
-            bubbleText.Text = trash ? "Mettre à la corbeille" : "Ajouter au dock"; PlaceBubble(p.Y, ActualWidth - ColumnWidth - Edge - 10); FadeBubble(1);
+            bubbleText.Text = trash ? "Mettre à la corbeille" : tray ? "Poser sur l'étagère" : "Ajouter au dock"; PlaceBubble(p.Y, ActualWidth - ColumnWidth - Edge - 10); FadeBubble(1);
             Wake();
         }
         void OnDrop(object s, DragEventArgs e)
@@ -763,6 +765,7 @@ namespace Docks
             // L'effet « None » empêche l'Explorateur de supprimer l'original lui-même.
             e.Effects = DragDropEffects.None;
             if (t?.Id == "trash") Trash.Put(files);
+            else if (t?.Id == "tray") { S.Tray.RemoveAll(x => files.Contains(x, StringComparer.OrdinalIgnoreCase)); S.Tray.AddRange(files); TrayChanged(); }
             else
             {
                 int at = t?.Fav != null ? S.Favorites.IndexOf(t.Fav) : -1;

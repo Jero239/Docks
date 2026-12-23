@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 8 : modes et étagère ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -137,8 +137,13 @@ function Opacity($v) {
   (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
   Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
 }
-$all = 'apps', 'mouse', 'downloads', 'trash'
-$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
+function Glide($x0, $y0, $x1, $y1) {
+  [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
+  1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
+  if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
+}
+$all = 'apps', 'mouse', 'tray', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
 if ($Partie -in 0, 1) {
 # 1. Panneau Paramètres, et le détail de chaque partie
@@ -273,11 +278,6 @@ if ($Partie -in 0, 5) {
 # 8. Captures d'écran
 $cap = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'
 function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
-function Glide($x0, $y0, $x1, $y1) {
-  [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
-  1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
-  if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
-}
 function Open-Last { $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $c = Center ($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Ouvrir'))); Click-At $c[0] $c[1] }
 function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
 function Size($f) { $i = [Drawing.Image]::FromFile($f.FullName); "$($i.Width)x$($i.Height)"; $i.Dispose() }
@@ -440,6 +440,28 @@ Hover-Np; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { fore
 # Quitter remet tout dans la barre de Windows
 $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Start-Sleep 3; Check 'le dock est fermé' ($p.HasExited); $r = Bar-Has '*Notepad*'; "Barre de Windows, dock fermé : $($noms -join ' | ')"; Check 'dock fermé : le Bloc-notes revient dans la barre' $r
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+}
+if ($Partie -in 0, 8) {
+# 12. Modes en un clic
+function Conf { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
+Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '80-modes'; Check 'trois modes dans Paramètres' ((Tile 'cc-mode-0') -and (Tile 'cc-mode-1') -and (Tile 'cc-mode-2'))
+Check 'au départ, rien n''est activé' ((State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
+Click-Tile 'cc-mode-0'; Start-Sleep 3; Shot '81-mode-jeu'; Check 'mode Jeu activé' ((State 'cc-mode-0') -eq 'activé'); Check 'il coupe les notifications' ((State 'cc-dnd') -eq 'activé'); Check 'et garde l''écran allumé' ((State 'cc-awake') -eq 'activé' -and [bool]((powercfg /requests | Out-String) -match 'Docks.exe'))
+Click-Tile 'cc-mode-1'; Start-Sleep 3; Check 'passer au mode Travail quitte le mode Jeu' ((State 'cc-mode-0') -eq 'désactivé' -and (State 'cc-mode-1') -eq 'activé' -and (State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
+Click-Tile 'cc-mode-0'; Start-Sleep 2; Click-Tile 'cc-mode-0'; Start-Sleep 3; Check 'un deuxième clic remet comme avant' ((State 'cc-mode-0') -eq 'désactivé' -and (State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé')
+$c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '82-mode-nuit'; Click-Row 'Écran toujours allumé : Oui'; Start-Sleep 1; Check 'le mode Nuit se règle' ((Conf).Modes[2].Awake -eq $true); Click-Tile 'cc-back'; Start-Sleep 1
+Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
+Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Modes*'; Start-Sleep 1; Shot '83-liste-modes'; Click-Row 'Travail*'; Start-Sleep 1; Shot '84-mode-travail'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux réglages' ([bool](Named 'Masquer automatiquement')); Outside
+
+# 13. Étagère
+$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; $bur = [Environment]::GetFolderPath('Desktop'); 'Un', 'Deux', 'Trois' | % { Set-Content "$dl\$_.txt" $_ }
+function File-In($name) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name)); if ($e) { return $e } } }
+Click-Tile 'tray'; Start-Sleep 1; Shot '85-etagere-vide'; Outside
+foreach ($n in 'Un.txt', 'Deux.txt', 'Trois.txt') { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $z = Center (Tile 'tray'); Click-Tile 'downloads'; Start-Sleep 2; $c = Center (File-In $n); Glide ([int]$c[0]) ([int]$c[1]) ([int]$z[0]) ([int]$z[1]); Start-Sleep 1; Outside }
+Check 'trois fichiers posés sur l''étagère' (@((Conf).Tray).Count -eq 3); Check 'ils n''ont pas bougé' ((Test-Path "$dl\Un.txt") -and (Test-Path "$dl\Deux.txt") -and (Test-Path "$dl\Trois.txt"))
+Click-Tile 'tray'; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '86-etagere'; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer de l'étagère"))) { $e } }
+$c = Center @($x)[0]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'la croix en retire un' (@((Conf).Tray).Count -eq 2 -and (Test-Path "$dl\Un.txt"))
+$c = Center (Tile 'tray-all'); Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '87-glisser-ensemble'; Start-Sleep 3; Check 'les deux arrivent ensemble sur le bureau' ((Test-Path "$bur\Deux.txt") -and (Test-Path "$bur\Trois.txt")); Check 'et l''étagère se vide' (@((Conf).Tray | ? { $_ }).Count -eq 0); Shot '88-etagere-videe'; Outside
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

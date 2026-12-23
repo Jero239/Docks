@@ -376,38 +376,68 @@ namespace Docks
         /// <summary>Les douze téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
         {
-            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; var shown = new List<(Image img, string path)>();
+            const int Side = 104; var root = new StackPanel { Width = 4 * Side };
             root.Children.Add(Ui.Title("Téléchargements"));
             try
             {
                 var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(12).ToList();
-                var grid = new WrapPanel { ItemWidth = Side }; root.Children.Add(grid); foreach (var f in files) grid.Children.Add(Card(f));
+                var grid = new WrapPanel { ItemWidth = Side }; root.Children.Add(grid); foreach (var f in files) { Button b = null; b = FileCard(w, f.FullName, _ => { if (!File.Exists(f.FullName) && !Directory.Exists(f.FullName)) b.Visibility = Visibility.Collapsed; }); grid.Children.Add(b); }
                 if (files.Count == 0) root.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
             }
             catch (Exception e) { Log.Write("Téléchargements", e); root.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
             root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); }));
-            Load(); return root;
+            return root;
+        }
 
-            Button Card(FileSystemInfo f)
+        /// <summary>Un fichier en grande vignette : un clic l'ouvre, et on le glisse où on veut.</summary>
+        static Button FileCard(PanelWindow w, string path, Action<DragDropEffects> dropped)
+        {
+            var img = new Image { Width = 80, Height = 72, Margin = new Thickness(0, 4, 0, 6), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            var title = Path.GetFileName(path.TrimEnd('\\')); if (title == "") title = path;
+            var name = Ui.Text(title, 12).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxHeight = 34; });
+            var b = new Button { Content = Ui.Stack(img, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 4, 6, 6), VerticalAlignment = VerticalAlignment.Top, ToolTip = title }; AutomationProperties.SetName(b, title);
+            b.Click += (s, e) => { w.Dismiss(); Shell.Open(path); };
+            Draggable(w, b, () => new[] { path }, () => img.Source, dropped); Show(); return b;
+            async void Show() => img.Source = await Task.Run(() => Icons.Preview(path, 160));
+        }
+        static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
+        {
+            Point? press = null;
+            b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);
+            b.PreviewMouseLeftButtonUp += (s, e) => press = null;
+            b.PreviewMouseMove += (s, e) =>
             {
-                var img = new Image { Width = 80, Height = 72, Margin = new Thickness(0, 4, 0, 6), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); shown.Add((img, f.FullName));
-                var name = Ui.Text(f.Name, 12).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxHeight = 34; });
-                var b = new Button { Content = Ui.Stack(img, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 4, 6, 6), VerticalAlignment = VerticalAlignment.Top, ToolTip = f.Name }; AutomationProperties.SetName(b, f.Name);
-                Point? press = null;
-                b.Click += (s, e) => { w.Dismiss(); Shell.Open(f.FullName); };
-                b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);
-                b.PreviewMouseLeftButtonUp += (s, e) => press = null;
-                b.PreviewMouseMove += (s, e) =>
+                if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - press.Value).Length < 6) return;
+                press = null; b.ReleaseMouseCapture(); e.Handled = true; var done = DragDropEffects.None;
+                // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
+                w.Hold = true; try { done = Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move); dropped(done); } finally { w.Hold = false; }
+            };
+        }
+
+        /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>
+        public static UIElement Tray(PanelWindow w, DockWindow dock)
+        {
+            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; Fill(); return root;
+            bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
+            void Fill()
+            {
+                root.Children.Clear(); root.Children.Add(Ui.Title("Étagère")); var l = Settings.Current.Tray; if (l.RemoveAll(p => !Exists(p)) > 0) dock.TrayChanged();
+                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers sur cette case du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
+                var grid = new WrapPanel { ItemWidth = Side };
+                foreach (var p in l)
                 {
-                    if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - press.Value).Length < 6) return;
-                    press = null; b.ReleaseMouseCapture(); e.Handled = true;
-                    // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
-                    w.Hold = true; try { Dragging.File(b, f.FullName, img.Source, DragDropEffects.Copy | DragDropEffects.Move); } finally { w.Hold = false; }
-                    if (!File.Exists(f.FullName) && !Directory.Exists(f.FullName)) b.Visibility = Visibility.Collapsed;
-                };
-                return b;
+                    var g = new Grid(); g.Children.Add(FileCard(w, p, done => { if (done != DragDropEffects.None || !Exists(p)) Out(new[] { p }); }));
+                    var x = Ui.Icon("\uE711", "Retirer de l'étagère", () => Out(new[] { p }), 9); x.Width = 22; x.MinHeight = 22; x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; g.Children.Add(x); grid.Children.Add(g);
+                }
+                root.Children.Add(new ScrollViewer { Content = grid, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); root.Children.Add(Ui.Line());
+                if (l.Count > 1)
+                {
+                    var all = Ui.Row("\uE7C2", $"Glisser les {l.Count} ensemble", () => { }); AutomationProperties.SetAutomationId(all, "tray-all"); all.Cursor = Cursors.SizeAll; root.Children.Add(all);
+                    Draggable(w, all, () => l.Where(Exists).ToArray(), () => null, done => { if (done != DragDropEffects.None) Out(l.ToArray()); else Out(l.Where(p => !Exists(p)).ToArray()); });
+                }
+                root.Children.Add(Ui.Row("\uE74D", "Vider l'étagère", () => Out(l.ToArray())));
             }
-            async void Load() { foreach (var (img, path) in shown) { if (!w.IsVisible && w.IsLoaded) return; img.Source = await Task.Run(() => Icons.Preview(path, 160)); } }
+            void Out(string[] gone) { if (gone.Length == 0) return; Settings.Current.Tray.RemoveAll(gone.Contains); dock.TrayChanged(); Fill(); }
         }
 
         // ------------------------------------------------------------------ Presse-papiers
@@ -627,9 +657,11 @@ namespace Docks
             root.Children.Add(Shortcut(dock));
             root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
             root.Children.Add(Ui.Row("\uE8D6", "Musique : " + MusicPlaces.First(m => m.where == S.Music).name.ToLowerInvariant().Replace("paramètres", "Paramètres") + "…", () => Sub(x => MusicPlace(x, dock))));
+            root.Children.Add(Ui.Row("\uE7FC", "Modes…", () => ModesPage(w)));
             root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
             root.Children.Add(Ui.Row("\uE945", "Alléger Windows…", () => Sub(Lighter)));
             root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));
+            void ModesPage(PanelWindow x) => x.Navigate(y => ControlCenter.Page(y, "Réglages", () => y.Navigate(z => ControlCenter.Settings(z, dock)), z => Modes.List(z, page => z.Navigate(q => ControlCenter.Page(q, "Modes", () => ModesPage(q), page)))));
             void Sub(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Réglages", () => x.Navigate(y => ControlCenter.Settings(y, dock)), page));
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)

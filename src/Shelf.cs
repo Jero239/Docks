@@ -77,7 +77,8 @@ namespace Docks
     /// <summary>Glisser un fichier hors du dock, avec sa miniature qui suit la souris.</summary>
     static class Dragging
     {
-        public static DragDropEffects File(UIElement from, string path, ImageSource image, DragDropEffects allowed)
+        public static DragDropEffects File(UIElement from, string path, ImageSource image, DragDropEffects allowed) => Files(from, new[] { path }, image, allowed);
+        public static DragDropEffects Files(UIElement from, string[] paths, ImageSource image, DragDropEffects allowed)
         {
             // Les clics traversent la miniature, pour déposer sur ce qui est dessous.
             var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = new Image { Source = image, MaxWidth = 150, MaxHeight = 100 } };
@@ -85,7 +86,7 @@ namespace Docks
             void Follow() { Native.GetCursorPos(out var p); Native.SetWindowPos(h, Native.HWND_TOPMOST, p.X + 14, p.Y + 14, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); }
             GiveFeedbackEventHandler move = (s, e) => { Follow(); e.UseDefaultCursors = true; e.Handled = true; };
             Follow(); ghost.Show(); from.GiveFeedback += move;
-            try { return DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, new[] { path }), allowed); }
+            try { return DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, paths), allowed); }
             catch (Exception e) { Log.Write("Glisser un fichier", e); return DragDropEffects.None; }
             finally { from.GiveFeedback -= move; ghost.Close(); }
         }

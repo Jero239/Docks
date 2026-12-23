@@ -16,6 +16,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
+| Étagère | Les fichiers que tu y as posés, à ressortir un par un ou tous ensemble. Ils restent dans leur dossier en attendant | Glisser des fichiers dessus : les poser |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
@@ -24,6 +25,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | --- | --- |
 | Wi-Fi ou Ethernet, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils). Par câble, le rond ouvre aussi le détail |
 | Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
+| Modes | Jeu, Travail, Nuit : règle d'un clic la sortie du son, le volume, la luminosité, Ne pas déranger et l'écran allumé. Un deuxième clic remet comme avant. Clic droit : choisir ce que fait le mode |
 | Écrans | La luminosité de chaque écran ; éclairage nocturne |
 | Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |
 | Musique en cours | Titre, pochette, pause, précédent, suivant. N'apparaît que si quelque chose joue |

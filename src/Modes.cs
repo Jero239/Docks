@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Docks
+{
+    /// <summary>Un ensemble de réglages à appliquer d'un clic. Ce qui est absent (null) n'est pas touché.</summary>
+    [DataContract]
+    class Mode
+    {
+        [DataMember] public string Name, Glyph;
+        /// <summary>Sortie du son, et son nom pour l'afficher même débranchée.</summary>
+        [DataMember] public string Output, OutputName;
+        /// <summary>En pourcentage.</summary>
+        [DataMember] public int? Volume, Light;
+        [DataMember] public bool? Dnd, Awake;
+    }
+
+    static class Modes
+    {
+        public static List<Mode> Defaults() => new List<Mode>
+        {
+            new Mode { Name = "Jeu", Glyph = "\uE7FC", Dnd = true, Awake = true },
+            new Mode { Name = "Travail", Glyph = "\uE821", Dnd = false, Volume = 30 },
+            new Mode { Name = "Nuit", Glyph = "\uEC46", Dnd = true, Volume = 20, Light = 20 },
+        };
+
+        public static Mode Active { get; private set; }
+        // Pour revenir comme avant ; ce que l'utilisateur a changé entre-temps n'est pas défait.
+        static readonly List<Func<Task>> undo = new List<Func<Task>>(); static bool busy;
+
+        /// <summary>Passe à ce mode, ou le quitte (null). À appeler depuis le fil de l'interface.</summary>
+        public static async Task Use(Mode m)
+        {
+            if (busy) return; busy = true;
+            try
+            {
+                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); Active = m; if (m == null) return;
+                if (m.Output != null)
+                {
+                    string Now() => Audio.Outputs().FirstOrDefault(o => o.Default)?.Id;
+                    var was = Now(); if (was != m.Output && Audio.Outputs().Any(o => o.Id == m.Output)) { Audio.SetOutput(m.Output); await Task.Delay(150); undo.Add(async () => { if (Now() != m.Output) return; Audio.SetOutput(was); await Task.Delay(150); }); }
+                }
+                if (m.Volume != null && Audio.Volume >= 0)
+                {
+                    float was = Audio.Volume, want = m.Volume.Value / 100f; bool muted = Audio.Muted; Audio.Volume = want; Audio.Muted = false;
+                    undo.Add(() => { if (Math.Abs(Audio.Volume - want) < .015) { Audio.Volume = was; Audio.Muted = muted; } return Task.CompletedTask; });
+                }
+                if (m.Dnd is bool dnd && await Task.Run(() => Docks.Dnd.Get()) != dnd && await Task.Run(() => Docks.Dnd.Set(dnd))) undo.Add(() => Task.Run(() => { if (Docks.Dnd.Get() == dnd) Docks.Dnd.Set(!dnd); }));
+                if (m.Awake is bool on && Docks.Awake.Active != on) { Docks.Awake.Set(on); undo.Add(() => { if (Docks.Awake.Active == on) Docks.Awake.Set(!on); return Task.CompletedTask; }); }
+                if (m.Light is int light)
+                    foreach (var s in await Brightness.Read())
+                    {
+                        int was = s.Value, want = s.Min + (int)Math.Round((s.Max - s.Min) * light / 100.0); if (was == want) continue;
+                        s.Value = want; Brightness.Set(s, want); undo.Add(() => { Brightness.Set(s, was); return Task.CompletedTask; });
+                    }
+            }
+            catch (Exception e) { Log.Write("Mode " + m?.Name, e); }
+            finally { busy = false; }
+        }
+
+        /// <summary>La rangée de boutons du panneau Paramètres.</summary>
+        public static UIElement Row(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
+        {
+            var list = Settings.Current.Modes; var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 }; var all = new List<(Mode m, Button b)>();
+            foreach (var m in list)
+            {
+                var c = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }; c.Children.Add(Ui.Glyph(m.Glyph, 14)); c.Children.Add(Ui.Text(m.Name, 12).With(t => t.Margin = new Thickness(7, 0, 0, 0)));
+                var b = Ui.Pill("", async () => { await Use(Active == m ? null : m); Show(); }); b.Content = c; b.Padding = new Thickness(6, 4, 6, 4); b.Margin = new Thickness(row.Children.Count == 0 ? 0 : 3, 0, row.Children.Count == list.Count - 1 ? 0 : 3, 0);
+                AutomationProperties.SetName(b, "Mode " + m.Name); AutomationProperties.SetAutomationId(b, "cc-mode-" + row.Children.Count); b.MouseRightButtonUp += (s, e) => { e.Handled = true; go(x => Edit(x, m)); };
+                all.Add((m, b)); row.Children.Add(b);
+            }
+            void Show()
+            {
+                foreach (var (m, b) in all)
+                {
+                    bool on = Active == m; b.SetResourceReference(Control.BackgroundProperty, on ? "Accent" : "Fill"); AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé");
+                    foreach (TextBlock t in ((StackPanel)b.Content).Children) if (on) t.Foreground = Brushes.White; else t.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
+                }
+            }
+            Show(); return row;
+        }
+
+        /// <summary>Réglages › Modes : la liste.</summary>
+        public static UIElement List(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
+        {
+            var root = new StackPanel { Width = Ui.Wide }; root.Children.Add(Ui.Title("Modes"));
+            foreach (var m in Settings.Current.Modes) root.Children.Add(Ui.Row(m.Glyph, m.Name + "…", () => go(x => Edit(x, m))));
+            root.Children.Add(Ui.Wrap("Un clic sur un mode, dans Paramètres, applique tout ce qu'il contient. Un deuxième clic remet comme avant.")); return root;
+        }
+
+        static UIElement Edit(PanelWindow w, Mode m)
+        {
+            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
+            var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Margin = new Thickness(0, 0, 0, 4) }; AutomationProperties.SetName(name, "Nom du mode");
+            name.TextChanged += (s, e) => { if (name.Text.Trim() != "") { m.Name = name.Text.Trim(); Settings.Save(); } }; root.Children.Add(name);
+            Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v);
+            Amount("Volume", () => m.Volume, v => m.Volume = v); Amount("Luminosité", () => m.Light, v => m.Light = v);
+            root.Children.Add(Ui.Head("Sortie du son")); var outs = new StackPanel(); root.Children.Add(outs); Outs();
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+            void Choice(string text, Func<bool?> get, Action<bool?> set)
+            {
+                var row = new StackPanel(); root.Children.Add(Ui.Head(text)); root.Children.Add(row); Fill();
+                void Fill()
+                {
+                    var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(8, 0, 8, 4) }; row.Children.Clear(); row.Children.Add(g);
+                    foreach (var (v, label) in new (bool?, string)[] { (null, "Ne pas changer"), (true, "Oui"), (false, "Non") })
+                        g.Children.Add(Ui.Pill(label, () => { set(v); Settings.Save(); Fill(); }, get() == v ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 4, 0); b.Padding = new Thickness(4); b.FontSize = 12; AutomationProperties.SetName(b, text + " : " + label); }));
+                }
+            }
+            void Amount(string text, Func<int?> get, Action<int?> set)
+            {
+                Slider s = null; CheckBox c = null; string Label() => text + (get() is int v ? $" : {v} %" : "");
+                c = Ui.Switch(Label(), get() != null, on => { set(on ? (int)Math.Round(s.Value) : (int?)null); Settings.Save(); Show(); }); s = Ui.Slider(text, 0, 100, get() ?? 50, v => { if (get() == null) return; set((int)Math.Round(v)); Settings.Save(); Show(); });
+                root.Children.Add(c); root.Children.Add(s); Show();
+                void Show() { ((TextBlock)c.Content).Text = Label(); s.Visibility = get() == null ? Visibility.Collapsed : Visibility.Visible; }
+            }
+            void Outs()
+            {
+                outs.Children.Clear(); var l = Audio.Outputs().Select(o => (id: o.Id, name: o.Name)).ToList(); if (m.Output != null && l.All(o => o.id != m.Output)) l.Add((m.Output, m.OutputName + " (débranché)"));
+                l.Insert(0, (null, "Ne pas changer"));
+                foreach (var (id, text) in l) outs.Children.Add(Ui.Row(id == m.Output ? "\uE73E" : id == null ? "\uE711" : "\uE767", text, () => { m.Output = id; m.OutputName = text; Settings.Save(); Outs(); }, null, id == m.Output ? "Accent" : "Fg"));
+            }
+        }
+    }
+}
