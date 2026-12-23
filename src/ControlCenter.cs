@@ -219,7 +219,7 @@ namespace Docks
 
         static UIElement Sound(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
         {
-            var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false; Slider vol = null; Button mute = null;
+            var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false, open = false; // la liste des sorties s'ouvre repliée Slider vol = null; Button mute = null;
             vol = Ui.Level("Volume", "\uE995", 0, 1, Math.Max(0, Audio.Volume), v => { if (self) return; Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); });
             mute = new Button { Style = (Style)Application.Current.Resources["Row"], Width = 26, MinHeight = 24, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Couper ou remettre le son" };
             AutomationProperties.SetName(mute, "Couper le son"); AutomationProperties.SetAutomationId(mute, "cc-mute"); mute.Click += (s, e) => { Audio.Muted = !Audio.Muted; Update(); };
@@ -231,8 +231,18 @@ namespace Docks
                 pct.Text = v < 0 ? "Aucune sortie" : cut ? "Coupé" : Math.Round(v * 100) + " %";
                 var l = Audio.Outputs(); var k = string.Join("|", l.Select(o => o.Id + o.Name + o.Default)); if (k == key) return;
                 key = k; outs.Children.Clear();
-                foreach (var o in l) outs.Children.Add(Ui.Row(o.Glyph, o.Name, () => { Audio.SetOutput(o.Id); Update(); }, o.Default ? Ui.Glyph("\uE73E", 13, "Link") : null));
-                outs.Visibility = l.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                outs.Visibility = l.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (l.Count == 0) return;
+                // Repliée, la liste ne montre que la sortie utilisée ; en choisir une la replie.
+                var list = new StackPanel(); var arrow = Ui.Glyph("", 10, "Fg2"); var cur = l.Find(o => o.Default) ?? l[0];
+                var head = Ui.Row(cur.Glyph, cur.Name, () => { open = !open; Fold(); }, arrow);
+                AutomationProperties.SetName(head, "Sortie du son : " + cur.Name); AutomationProperties.SetAutomationId(head, "cc-outs");
+                foreach (var o in l) list.Children.Add(Ui.Row(o.Glyph, o.Name, () => { open = false; Fold(); if (!o.Default) { Audio.SetOutput(o.Id); Update(); } }, o.Default ? Ui.Glyph("\uE73E", 13, "Link") : null));
+                outs.Children.Add(head); outs.Children.Add(list); Fold();
+                void Fold()
+                {
+                    list.Visibility = open ? Visibility.Visible : Visibility.Collapsed; arrow.Text = open ? "\uE70E" : "\uE70D";
+                    ((TextBlock)((Grid)head.Content).Children[1]).Text = open ? "Choisir la sortie" : cur.Name;
+                }
             }
             Update(); w.Refresh += Update;
             return Card(Ui.Stack(Header("Son", "cc-sound", () => go(Panels.Sound), pct), new Grid().With(g => { g.Children.Add(vol); g.Children.Add(mute); }), outs));
