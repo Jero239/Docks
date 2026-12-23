@@ -1,0 +1,115 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Manager = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
+using Session = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+using Status = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+
+namespace Docks
+{
+    /// <summary>Le titre en cours, quel que soit le lecteur (Spotify, navigateur…). Une nouvelle instance à chaque changement.</summary>
+    class Track
+    {
+        public string Title, Artist, App; public bool Playing; public ImageSource Art; public Session Session;
+        public string Label => string.IsNullOrEmpty(Artist) ? Title : Title + " – " + Artist;
+        public async void Toggle() { try { await Session.TryTogglePlayPauseAsync(); } catch (Exception e) { Log.Write("Lecture ou pause", e); } }
+        public async void Next() { try { await Session.TrySkipNextAsync(); } catch (Exception e) { Log.Write("Titre suivant", e); } }
+        public async void Previous() { try { await Session.TrySkipPreviousAsync(); } catch (Exception e) { Log.Write("Titre précédent", e); } }
+    }
+
+    static class Music
+    {
+        /// <summary>Où la musique apparaît (Settings.Music).</summary>
+        public const int InSettings = 0, InDock = 1, Both = 2, Nowhere = 3;
+        public static bool Docked => Settings.Current.Music == InDock || Settings.Current.Music == Both;
+        public static bool Paneled => Settings.Current.Music == InSettings || Settings.Current.Music == Both;
+
+        static Manager manager; static Track now; static Task<Track> reading; static int again; static ulong artSize; static bool failed;
+
+        /// <summary>Le même objet tant que rien ne change ; null si rien n'est ouvert. À appeler depuis le fil d'affichage.</summary>
+        public static Task<Track> Read() => reading != null && !reading.IsCompleted ? reading : reading = Get();
+
+        static async Task<Track> Get()
+        {
+            try
+            {
+                manager = manager ?? await Manager.RequestAsync();
+                var s = manager.GetCurrentSession(); if (s == null) return now = null;
+                var p = await s.TryGetMediaPropertiesAsync(); if (string.IsNullOrEmpty(p?.Title)) return now != null && now.App == s.SourceAppUserModelId ? now : now = null; // vide un instant entre deux titres
+                bool playing = s.GetPlaybackInfo()?.PlaybackStatus == Status.Playing, same = now != null && now.App == s.SourceAppUserModelId && now.Title == p.Title && now.Artist == p.Artist;
+                // Les lecteurs envoient souvent la pochette après le titre : on la relit un peu ensuite.
+                if (!same) again = 4; var art = same ? now.Art : null; bool changed = !same || now.Playing != playing;
+                if (again > 0)
+                {
+                    again--; var size = artSize; var read = p.Thumbnail == null ? null : await Cover(p.Thumbnail, same ? artSize : 0);
+                    if (read != null) { art = read; changed = true; } else if (!same || p.Thumbnail == null) artSize = 0;
+                }
+                failed = false; return changed ? now = new Track { Title = p.Title, Artist = p.Artist ?? "", App = s.SourceAppUserModelId, Playing = playing, Art = art, Session = s } : now;
+            }
+            catch (Exception e) { if (!failed) Log.Write("Lecture en cours", e); failed = true; return now; }
+        }
+
+        /// <summary>null si l'image est illisible, ou la même que celle déjà affichée.</summary>
+        static async Task<ImageSource> Cover(global::Windows.Storage.Streams.IRandomAccessStreamReference r, ulong known)
+        {
+            try
+            {
+                using (var st = await r.OpenReadAsync()) using (var ms = new MemoryStream())
+                {
+                    if (st.Size == 0 || st.Size == known) return null;
+                    await st.AsStreamForRead().CopyToAsync(ms); ms.Position = 0;
+                    var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 440; b.StreamSource = ms; b.EndInit(); b.Freeze(); artSize = st.Size; return b;
+                }
+            }
+            catch { return null; } // pochette pas encore prête : relue au prochain passage
+        }
+
+        public static Border Picture(Track t, double side, double radius)
+        {
+            var pic = new Border { Width = side, Height = side, CornerRadius = new CornerRadius(radius) }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+            if (t?.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else { pic.SetResourceReference(Border.BackgroundProperty, "Fill"); pic.Child = Ui.Glyph("\uE8D6", side * .4); }
+            return pic;
+        }
+
+        public static StackPanel Buttons(Track t, double size = 0)
+        {
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            bar.Children.Add(Ui.Icon("\uE892", "Précédent", t.Previous)); bar.Children.Add(Ui.Icon(t.Playing ? "\uE769" : "\uE768", t.Playing ? "Pause" : "Lecture", t.Toggle, 19)); bar.Children.Add(Ui.Icon("\uE893", "Suivant", t.Next));
+            if (size > 0) foreach (Button b in bar.Children) { b.Width = b.Height = size; b.Margin = new Thickness(6, 0, 6, 0); }
+            return bar;
+        }
+
+        /// <summary>Petit lecteur ouvert depuis la pochette du dock.</summary>
+        public static UIElement Player(PanelWindow w)
+        {
+            const double Side = 220; var root = new StackPanel { Width = Side }; Track shown = null; bool first = true;
+            async void Update()
+            {
+                var t = await Read(); if (!first && t == shown) return; first = false; shown = t; root.Children.Clear();
+                if (t == null) { root.Children.Add(Ui.Wrap("Rien en lecture.")); return; }
+                root.Children.Add(Picture(t, Side, 14));
+                foreach (var x in new[] { Ui.Text(t.Title, 14, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
+                root.Children.Add(Buttons(t, 40).With(b => b.Margin = new Thickness(0, 8, 0, 0)));
+            }
+            Update(); w.Refresh += Update; return root;
+        }
+    }
+
+    /// <summary>Case du dock : la pochette, assombrie avec un symbole de lecture quand c'est en pause.</summary>
+    class CoverFace : Grid
+    {
+        public Track Track { get; private set; }
+        public CoverFace() { Margin = new Thickness(5); }
+        public void Set(Track t)
+        {
+            if (t == Track) return; Track = t; Children.Clear(); if (t == null) return;
+            Children.Add(Music.Picture(t, 54, 13)); if (t.Playing) return;
+            var play = Ui.Glyph("\uE768", 22); play.Foreground = Brushes.White; Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Child = play });
+        }
+    }
+}

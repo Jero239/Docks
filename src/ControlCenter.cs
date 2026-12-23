@@ -19,7 +19,7 @@ namespace Docks
         public static readonly (string id, string name)[] Optional =
         {
             ("net", "Internet"), ("bt", "Bluetooth"), ("dnd", "Ne pas déranger"), ("awake", "Garder l'écran allumé"), ("screen", "Écran"),
-            ("sound", "Son"), ("music", "Musique en cours"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
+            ("sound", "Son"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
         };
 
         // Derniers états connus : le panneau s'ouvre rempli, puis se met à jour.
@@ -34,7 +34,7 @@ namespace Docks
             root.Children.Add(Top(w, Has, Go));
             if (Has("screen")) root.Children.Add(Screens(w, Go));
             if (Has("sound")) root.Children.Add(Sound(w, Go));
-            if (Has("music")) root.Children.Add(Music(w));
+            if (Docks.Music.Paneled) root.Children.Add(Music(w));
             if (Has("mixer")) root.Children.Add(Mixer(w));
             if (Has("perf")) root.Children.Add(Performance(w));
 

@@ -35,6 +35,8 @@ namespace Docks
         [DataMember] public int WindowsToasts = 2;
         /// <summary>Carré arrondi derrière chaque icône d'application, comme sur Mac.</summary>
         [DataMember] public bool Plates = true;
+        /// <summary>Où montrer la musique en cours : 0 dans Paramètres, 1 dans le dock, 2 les deux, 3 nulle part.</summary>
+        [DataMember] public int Music;
         /// <summary>Win + Maj + S passe par le dock, qui range les captures en bas à droite.</summary>
         [DataMember] public bool Captures = true;
         /// <summary>Disques presque pleins déjà signalés.</summary>
@@ -76,6 +78,8 @@ namespace Docks
             if (Current.Notify == false) Current.Muted.Add("mouse");
             Current.Notify = null;
             Current.Hidden = Current.Hidden ?? new List<string>();
+            if (Current.Hidden.Remove("music")) Current.Music = 3; // versions d'avant : un interrupteur dans « Éléments affichés »
+            if (Current.Music < 0 || Current.Music > 3) Current.Music = 0;
         }
 
         public static void Save()

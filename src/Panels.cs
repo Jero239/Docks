@@ -12,7 +12,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using global::Windows.Devices.WiFi;
-using global::Windows.Media.Control;
 using global::Windows.Networking.Connectivity;
 using RadioKind = global::Windows.Devices.Radios.RadioKind;
 
@@ -66,55 +65,21 @@ namespace Docks
         }
 
         /// <param name="card">Carte du panneau principal : présentation sur une ligne, cachée quand rien ne joue.</param>
-        public static async void NowPlaying(PanelWindow w, StackPanel host, FrameworkElement card = null)
+        public static void NowPlaying(PanelWindow w, StackPanel host, FrameworkElement card = null)
         {
-            try
+            Track shown = null;
+            async void Update()
             {
-                var mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-                string shown = null; bool busy = false;
-                async void Update()
-                {
-                    if (busy) return; busy = true;
-                    try
-                    {
-                        var s = mgr.GetCurrentSession();
-                        if (s == null) { host.Children.Clear(); shown = null; if (card != null) card.Visibility = Visibility.Collapsed; return; }
-                        var p = await s.TryGetMediaPropertiesAsync();
-                        bool playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                        var key = p.Title + "|" + p.Artist + "|" + playing + "|" + s.SourceAppUserModelId + (p.Thumbnail != null);
-                        if (key == shown || string.IsNullOrEmpty(p.Title)) return;
-                        shown = key;
-                        ImageSource art = null;
-                        if (p.Thumbnail != null)
-                            using (var st = await p.Thumbnail.OpenReadAsync())
-                            using (var ms = new MemoryStream())
-                            {
-                                await st.AsStreamForRead().CopyToAsync(ms); ms.Position = 0;
-                                var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 112; b.StreamSource = ms; b.EndInit(); b.Freeze(); art = b;
-                            }
-                        var pic = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 10, 0) };
-                        if (art != null) pic.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill };
-                        else { pic.SetResourceReference(Border.BackgroundProperty, "Fill"); pic.Child = Ui.Glyph("\uE8D6", 20); }
-                        var texts = Ui.Stack(Ui.Text(p.Title, 13, true), Ui.Text(p.Artist ?? "", 12, false, "Fg2")); texts.VerticalAlignment = VerticalAlignment.Center;
-                        var top = new DockPanel { Margin = new Thickness(8, 8, 8, 4) }; top.Children.Add(pic); top.Children.Add(texts);
-                        var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                        bar.Children.Add(Ui.Icon("\uE892", "Précédent", async () => await s.TrySkipPreviousAsync()));
-                        bar.Children.Add(Ui.Icon(playing ? "\uE769" : "\uE768", playing ? "Pause" : "Lecture", async () => { await s.TryTogglePlayPauseAsync(); }, 19));
-                        bar.Children.Add(Ui.Icon("\uE893", "Suivant", async () => await s.TrySkipNextAsync()));
-                        if (card != null)
-                        {
-                            pic.Width = pic.Height = 40; top.Margin = new Thickness(0); top.Children.Clear();
-                            DockPanel.SetDock(bar, Dock.Right); top.Children.Add(bar); top.Children.Add(pic); top.Children.Add(texts);
-                            host.Children.Clear(); host.Children.Add(top); card.Visibility = Visibility.Visible; return;
-                        }
-                        host.Children.Clear(); host.Children.Add(Ui.Head("À l'écoute")); host.Children.Add(top); host.Children.Add(bar);
-                    }
-                    catch (Exception e) { Log.Write("Lecture en cours", e); }
-                    finally { busy = false; }
-                }
-                Update(); w.Refresh += Update;
+                var t = await Docks.Music.Read(); if (t == shown) return; shown = t; host.Children.Clear();
+                if (card != null) card.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible;
+                if (t == null) return;
+                var pic = Docks.Music.Picture(t, card != null ? 40 : 48, 8); pic.Margin = new Thickness(0, 0, 10, 0); var bar = Docks.Music.Buttons(t);
+                var texts = Ui.Stack(Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2")); texts.VerticalAlignment = VerticalAlignment.Center;
+                var top = new DockPanel(); if (card != null) { DockPanel.SetDock(bar, Dock.Right); top.Children.Add(bar); } else top.Margin = new Thickness(8, 8, 8, 4);
+                top.Children.Add(pic); top.Children.Add(texts);
+                if (card == null) host.Children.Add(Ui.Head("À l'écoute")); host.Children.Add(top); if (card == null) host.Children.Add(bar);
             }
-            catch (Exception e) { Log.Write("Contrôle multimédia", e); }
+            Update(); w.Refresh += Update;
         }
 
         // ------------------------------------------------------------------ Internet
@@ -510,6 +475,22 @@ namespace Docks
             return root;
         }
 
+        static readonly (int where, string glyph, string name)[] MusicPlaces =
+        {
+            (Docks.Music.InDock, "\uE90D", "Dans le dock"), (Docks.Music.InSettings, "\uE9E9", "Dans Paramètres"), (Docks.Music.Both, "\uE8D6", "Les deux"), (Docks.Music.Nowhere, "\uE711", "Nulle part"),
+        };
+        static UIElement MusicPlace(PanelWindow w, DockWindow dock)
+        {
+            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
+            void Fill()
+            {
+                root.Children.Clear(); root.Children.Add(Ui.Title("Musique en cours"));
+                foreach (var (where, glyph, name) in MusicPlaces) { bool cur = S.Music == where; root.Children.Add(Ui.Row(cur ? Check : glyph, name, () => { S.Music = where; Settings.Save(); dock.MusicChanged(); Fill(); }, null, cur ? "Accent" : "Fg")); }
+                root.Children.Add(Ui.Wrap("Elle n'apparaît que si quelque chose joue. Dans le dock : clic pour le lecteur, clic molette pour la pause."));
+            }
+            Fill(); return root;
+        }
+
         /// <summary>Ligne qui montre le raccourci clavier ; un clic, puis les touches voulues, le remplace.</summary>
         static UIElement Shortcut(DockWindow dock)
         {
@@ -587,6 +568,7 @@ namespace Docks
             if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
             root.Children.Add(Shortcut(dock));
             root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
+            root.Children.Add(Ui.Row("\uE8D6", "Musique : " + MusicPlaces.First(m => m.where == S.Music).name.ToLowerInvariant().Replace("paramètres", "Paramètres") + "…", () => Sub(x => MusicPlace(x, dock))));
             root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
             root.Children.Add(Ui.Row("\uE945", "Alléger Windows…", () => Sub(Lighter)));
             root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));

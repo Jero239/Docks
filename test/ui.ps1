@@ -336,12 +336,30 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; C
 Keys 0x11 0x12 0x44; Check 'l''ancien raccourci ne fait plus rien' (-not (Tile 'cc-net')); Keys 0x11 0x12 0x4B; Check 'le nouveau raccourci marche' ([bool](Tile 'cc-net')); Outside
 
 # 5 ter. Musique : un faux lecteur annonce un titre à Windows
-$lect = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "[void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]; `$m = New-Object Windows.Media.Playback.MediaPlayer; `$m.CommandManager.IsEnabled = `$false; `$s = `$m.SystemMediaTransportControls; `$s.IsEnabled = `$true; `$s.IsPlayEnabled = `$true; `$s.IsPauseEnabled = `$true; `$s.IsNextEnabled = `$true; `$s.PlaybackStatus = 'Playing'; `$u = `$s.DisplayUpdater; `$u.Type = 'Music'; `$u.MusicProperties.Title = 'Un titre de chanson assez long'; `$u.MusicProperties.Artist = 'Une artiste'; `$u.Update(); Start-Sleep 60"
+$faux = "$env:TEMP\lecteur.ps1"; Set-Content $faux -Encoding UTF8 @'
+param($image)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]; [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]; [void][Windows.Storage.Streams.RandomAccessStreamReference, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$m = New-Object Windows.Media.Playback.MediaPlayer; $m.CommandManager.IsEnabled = $false; $s = $m.SystemMediaTransportControls
+$s.IsEnabled = $true; $s.IsPlayEnabled = $true; $s.IsPauseEnabled = $true; $s.IsNextEnabled = $true; $s.PlaybackStatus = 'Playing'
+$u = $s.DisplayUpdater; $u.Type = 'Music'; $u.MusicProperties.Title = 'Un titre de chanson assez long'; $u.MusicProperties.Artist = 'Une artiste'; $u.Update()
+$as = [WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$t = $as.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($image))); [void]$t.Wait(5000)
+$u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($t.Result); $u.Update()
+foreach ($i in 1..1200) { if ((Test-Path "$env:TEMP\pause") -and $s.PlaybackStatus -ne 'Paused') { $s.PlaybackStatus = 'Paused' }; Start-Sleep -Milliseconds 100 }
+'@
+Add-Type -AssemblyName System.Drawing; $img = New-Object Drawing.Bitmap 600, 600; $g = [Drawing.Graphics]::FromImage($img); $g.Clear([Drawing.Color]::MidnightBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 120, 120, 360, 360); $img.Save("$env:TEMP\pochette.png")
+Remove-Item "$env:TEMP\pause" -ErrorAction SilentlyContinue; $lect = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux, "$env:TEMP\pochette.png"
 Start-Sleep 6; Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '23-musique'
 $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'
 Check 'le titre en cours est dans le panneau' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
+Outside; Check 'pas dans le dock au départ' (-not (Tile 'music'))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Musique : *'; Start-Sleep 1; Click-Row 'Dans le dock'; Start-Sleep 1; Shot '53-musique-choix'; Outside; Start-Sleep 2
+Check 'la musique est dans le dock' ([bool](Tile 'music')); Click-Tile 'settings'; Start-Sleep 2; Check 'et plus dans Paramètres' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Outside
+Click-Tile 'music'; Start-Sleep 2; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '54-musique-dock'; Check 'le lecteur s''ouvre' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
+Set-Content "$env:TEMP\pause" 1; Start-Sleep 3; Shot '55-musique-pause'; Outside
 Outside; Stop-Process $lect; Start-Sleep 2; Click-Tile 'settings'; Start-Sleep 2
-Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Outside
+Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Check 'et la pochette quitte le dock' (-not (Tile 'music')); Outside
 
 # 5 quater. Téléchargements
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null

@@ -185,6 +185,7 @@ namespace Docks
             ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
+        CoverFace Cover => tiles.FirstOrDefault(t => t.Id == "music" && !t.Leaving)?.Child as CoverFace;
         BatteryRing Ring => tiles.FirstOrDefault(t => t.Id == "mouse" && !t.Leaving)?.Child as BatteryRing;
         readonly Dictionary<string, ControlFace> faces = new Dictionary<string, ControlFace>();
         long trashCount = -1;
@@ -201,6 +202,11 @@ namespace Docks
             // Applis ouvertes mais non épinglées
             foreach (var g in loose) Reuse("run:" + g.Key, () => LooseTile(g.Key, g.Value));
             Sep("s1");
+            if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
+            {
+                t.Click = () => ShowPanel(t, Music.Player); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; };
+                t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
+            }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
@@ -220,7 +226,7 @@ namespace Docks
             Reconcile(order);
 
             shapeKey = Key();
-            UpdateState(); Ring?.Update();
+            UpdateState(); Ring?.Update(); Cover?.Set(track);
             Wake();
 
             Tile Control(string id, string glyph, Func<string> label, Func<PanelWindow, UIElement> open) => Reuse(id, () =>
@@ -342,7 +348,7 @@ namespace Docks
             t.BounceStart = clock.Elapsed.TotalSeconds; Wake();
             System.Threading.Tasks.Task.Run(() => Shell.Open(path));
         }
-        void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
+        void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "music") track?.Toggle(); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
 
         // ------------------------------------------------------------------ Actualisation
 
@@ -362,12 +368,22 @@ namespace Docks
             if (hiddenForGame) return;
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
-            ScanWindows();
+            ScanWindows(); ReadMusic();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
             UpdateState();
             if (ticks % 2 == 0 && !S.Hidden.Contains("perf")) Perf.Sample();
             if (ticks++ % 4 == 0) Slow();
         }
+
+        // ---- Musique : lue seulement si elle a sa place dans le dock.
+        Track track;
+        async void ReadMusic()
+        {
+            if (!Music.Docked) { track = null; return; }
+            var t = await Music.Read(); if (t == track) return;
+            track = t; if (Key() != ExpectedKey()) { BuildTiles(); Place(); } else Cover?.Set(t);
+        }
+        public void MusicChanged() { ReadMusic(); if (Key() != ExpectedKey()) { BuildTiles(); Place(); } }
 
         // ---- Raccourci clavier ; rendu aux autres programmes en jeu et pendant qu'on en choisit un nouveau.
         public bool HotkeyTaken { get; private set; }
@@ -562,7 +578,7 @@ namespace Docks
         {
             var run = loose.Keys.Select(k => "run:" + k).ToList();
             var cur = tiles.Where(t => !t.Leaving && t.Id.StartsWith("run:")).Select(t => t.Id).ToList();
-            return run.SequenceEqual(cur) ? shapeKey : null;
+            return run.SequenceEqual(cur) && Cover != null == (track != null && Music.Docked) ? shapeKey : null;
         }
 
         // ------------------------------------------------------------------ Panneaux
