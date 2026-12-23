@@ -139,6 +139,24 @@ function Drag($x1, $y1, $x2, $y2, $shot) {
 $f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
 $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
 
+# Une appli retirée ne revient pas, même ouverte
+function Runs { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*') { $e.Current.AutomationId } } } }
+function Drag-Out($id) { $c = Center (Tile $id); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]) }
+Start-Process explorer.exe $env:WINDIR; Start-Sleep 5; "Applis ouvertes affichées : $((Runs) -join ', ')"
+Check 'Explorateur retiré et ouvert : pas affiché' (-not ((Runs) -match 'explorer'))
+$np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
+Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
+Click-Tile 'settings'; Click-Tile 'dock'; Start-Sleep 1; Shot '14-reglages-retirees'
+$t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
+function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
+Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Outside
+
+# Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
+Stop-Process $p; Start-Sleep 1
+$sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps')
+[IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
+Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
+
 # 5. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)

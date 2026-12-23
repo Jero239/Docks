@@ -82,7 +82,6 @@ namespace Docks
             SourceInitialized += OnSource;
             Loaded += (s, e) => { Place(); main.Drop.Show(true); Wake(); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
-            outside.Tick += (s, e) => CloseSideOnOutsideClick();
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
             MouseRightButtonUp += (s, e) => { var t = Under(e.GetPosition(canvas)); ShowPanel(t, t?.Menu ?? (w => Panels.DockMenu(w, this))); };
@@ -269,7 +268,7 @@ namespace Docks
         }
 
         // ---- Barre secondaire des paramètres
-        readonly DispatcherTimer outside = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        System.Threading.Timer outside;
 
         string SettingsLabel()
         {
@@ -282,17 +281,19 @@ namespace Docks
         {
             if (open == (side.OpenGoal > 0)) return;
             side.OpenGoal = open ? 1 : 0; side.ZoomGoal = 0; HideBubble(); panel?.Dismiss();
-            if (open) { side.Drop.Show(true); Native.GetAsyncKeyState(1); Native.GetAsyncKeyState(2); outside.Start(); Slow(); }
-            else { outside.Stop(); if (!IsMouseOver) Leave(); }
+            if (open) { side.Drop.Show(true); outside?.Dispose(); outside = new System.Threading.Timer(_ => CloseSideOnOutsideClick(), null, 15, 15); Slow(); }
+            else { outside?.Dispose(); outside = null; if (!IsMouseOver) Leave(); }
             UpdateState(); Wake();
         }
 
         // Le dock ne prend jamais le focus : c'est donc à lui de remarquer un clic donné ailleurs.
+        // Sur un fil à part : un clic bref ne doit pas passer inaperçu pendant que l'affichage travaille.
+        static readonly uint Pid = (uint)Process.GetCurrentProcess().Id;
         void CloseSideOnOutsideClick()
         {
-            if (((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8001) == 0) return;
+            if (((Native.GetAsyncKeyState(1) | Native.GetAsyncKeyState(2)) & 0x8000) == 0) return;
             Native.GetCursorPos(out var p); Native.GetWindowThreadProcessId(Native.WindowFromPoint(p), out var pid);
-            if (pid != (uint)Process.GetCurrentProcess().Id) ToggleSide(false);
+            if (pid != Pid) Dispatcher.BeginInvoke(new Action(() => ToggleSide(false)));
         }
 
         string shapeKey;
@@ -342,11 +343,27 @@ namespace Docks
         {
             if (S.Favorites.Any(x => string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase))) return;
             S.Favorites.Insert(at < 0 ? S.Favorites.Count : Math.Min(at, S.Favorites.Count), f);
+            S.HiddenApps.RemoveAll(x => Same(x, f));
             Settings.Save(); ScanWindows(); BuildTiles(); Place();
         }
+        static bool Same(Favorite a, Favorite b)
+        {
+            bool Eq(string x, string y) => x != null && string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+            return Eq(a.Path, b.Path) || Eq(a.Aumid, b.Aumid) || Eq(a.Exe, b.Exe) && !a.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+        }
+        /// <summary>Retire une case pour de bon : l'appli ne revient pas dans le dock quand elle est ouverte.</summary>
+        public void Remove(Tile t)
+        {
+            var w0 = t.Windows.FirstOrDefault();
+            var f = t.Fav ?? new Favorite { Name = t.Label, Path = w0?.Aumid ?? w0?.Exe, Exe = w0?.Exe, Aumid = w0?.Aumid };
+            if (f.Path == null) return;
+            Hide(f); RemoveFavorite(f.Path);
+        }
+        void Hide(Favorite f) { if ((f.Exe ?? f.Aumid) != null && !S.HiddenApps.Any(x => Same(x, f))) S.HiddenApps.Add(f); }
+        public void Unhide(Favorite f) { S.HiddenApps.Remove(f); Settings.Save(); ScanWindows(); BuildTiles(); Place(); }
         public void RemoveFavorite(string path)
         {
-            S.Favorites.RemoveAll(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase));
+            foreach (var f in S.Favorites.Where(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)).ToList()) { Hide(f); S.Favorites.Remove(f); }
             Settings.Save(); ScanWindows(); BuildTiles(); Place();
         }
 
@@ -434,6 +451,7 @@ namespace Docks
             {
                 var f = S.Favorites.FirstOrDefault(x => Running.SameId(x, w)) ?? S.Favorites.FirstOrDefault(x => Running.SameExe(x, w));
                 if (f != null) { map[f].Add(w); continue; }
+                if (S.HiddenApps.Any(x => Running.SameId(x, w) || Running.SameExe(x, w))) continue;
                 var key = w.Aumid ?? w.Exe; if (key == null) continue;
                 if (!others.TryGetValue(key, out var l)) others[key] = l = new List<AppWindow>();
                 l.Add(w);
@@ -486,7 +504,7 @@ namespace Docks
         {
             var p = e.GetPosition(canvas);
             var bar = BarAt(p); bar.MouseY = p.Y; slideGoal = 0;
-            if (pressed != null && !dragging && pressed.Fav != null && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
+            if (pressed != null && !dragging && pressed.Kind == TileKind.App && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
             // Barre secondaire ouverte : le dock ne grossit plus, sinon ses icônes la recouvriraient.
             side.ZoomGoal = bar == side ? 1 : 0; main.ZoomGoal = bar == main && side.OpenGoal == 0 ? 1 : 0;
@@ -515,7 +533,7 @@ namespace Docks
             var over = Under(e.GetPosition(canvas));
             CancelDrag(); ReleaseMouseCapture();
             if (t == null) return;
-            if (wasDrag) { if (tear) RemoveFavorite(t.Fav.Path); else Settings.Save(); }
+            if (wasDrag) { if (tear) Remove(t); else Settings.Save(); }
             else if (over == t) { if (panel != null && panelTile != t) panel.Dismiss(); t.Click?.Invoke(); }
             if (!IsMouseOver) Leave();
         }
@@ -536,7 +554,7 @@ namespace Docks
             else
             {
                 HideBubble();
-                var over = tiles.FirstOrDefault(t => t.Fav != null && t != pressed && !t.Leaving && p.Y > t.Top && p.Y < t.Top + t.Size);
+                var over = pressed.Fav == null ? null : tiles.FirstOrDefault(t => t.Fav != null && t != pressed && !t.Leaving && p.Y > t.Top && p.Y < t.Top + t.Size);
                 if (over != null)
                 {
                     int a = S.Favorites.IndexOf(pressed.Fav), b = S.Favorites.IndexOf(over.Fav);

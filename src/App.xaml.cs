@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,7 +27,10 @@ namespace Docks
             if (!first) { Shutdown(); return; }
 
             Settings.Load();
-            if (Settings.Current.Favorites == null) { Settings.Current.Favorites = Apps.Defaults(); Settings.Save(); }
+            var S = Settings.Current;
+            if (S.Favorites == null) { S.Favorites = Apps.Defaults(); S.HiddenApps = new List<Favorite>(); Settings.Save(); }
+            // Venant d'une version sans cette liste : ce qui a été retiré des favoris de départ ne doit plus s'afficher.
+            if (S.HiddenApps == null) { S.HiddenApps = Apps.Defaults().Where(d => !S.Favorites.Any(f => string.Equals(f.Path, d.Path, StringComparison.OrdinalIgnoreCase))).ToList(); Settings.Save(); }
             Theme.Apply();
             if (Theme.Transparency) { await Backdrop.Probe(); Theme.Apply(); }
             dock = new DockWindow();

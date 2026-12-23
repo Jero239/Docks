@@ -31,7 +31,7 @@ La **barre secondaire** s'ouvre à côté du dock et se ferme en cliquant ailleu
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre | |
 | Réglages du dock | Taille, agrandissement, démarrage avec Windows, éléments affichés… | |
 
-**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer.
+**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
 Le dock se cache tout seul quand un jeu ou une vidéo est en plein écran.
 

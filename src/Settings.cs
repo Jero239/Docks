@@ -28,6 +28,8 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>Applis retirées du dock : elles n'y reviennent pas quand elles sont ouvertes.</summary>
+        [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
         [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Monitor = ""; Hidden = new List<string>(); }

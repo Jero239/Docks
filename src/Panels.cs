@@ -393,8 +393,8 @@ namespace Docks
             foreach (var win in t.Windows.Take(10)) { var h = win.Hwnd; items.Add((win.Title, () => Running.Activate(h))); }
             if (items.Count > 0) items.Add((null, null));
             items.Add((t.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", () => dock.Launch(t)));
-            if (t.Fav != null) items.Add(("Retirer du dock", () => dock.RemoveFavorite(t.Fav.Path)));
-            else items.Add(("Garder dans le dock", () => dock.Pin(t)));
+            if (t.Fav == null) items.Add(("Garder dans le dock", () => dock.Pin(t)));
+            items.Add(("Retirer du dock", () => dock.Remove(t)));
             var file = t.Fav?.Exe ?? (t.Fav == null ? t.Windows.FirstOrDefault()?.Exe : File.Exists(t.Fav.Path) || Directory.Exists(t.Fav.Path) ? t.Fav.Path : null);
             if (file != null) items.Add(("Afficher dans l'Explorateur", () => Shell.Open("explorer.exe", "/select,\"" + file + "\"")));
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
@@ -431,6 +431,21 @@ namespace Docks
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 
+        /// <summary>Les applis retirées du dock : un clic les laisse de nouveau s'y afficher quand elles sont ouvertes.</summary>
+        static UIElement HiddenApps(PanelWindow w, DockWindow dock)
+        {
+            var root = new StackPanel { Width = Ui.Wide };
+            void Fill()
+            {
+                root.Children.Clear(); root.Children.Add(Ui.Title("Applications retirées"));
+                var l = Settings.Current.HiddenApps;
+                root.Children.Add(Ui.Wrap(l.Count > 0 ? "Clique sur une application pour qu'elle s'affiche de nouveau quand elle est ouverte." : "Aucune application retirée."));
+                foreach (var f in l.ToList()) root.Children.Add(Ui.Row("\uE710", f.Name, () => { dock.Unhide(f); Fill(); }));
+            }
+            Fill();
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
         public static UIElement DockSettings(PanelWindow w, DockWindow dock)
         {
             var S = Settings.Current;
@@ -442,6 +457,7 @@ namespace Docks
             root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
+            if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => w.Replace(HiddenApps(w, dock))));
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)
             {
