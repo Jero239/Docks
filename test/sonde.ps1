@@ -44,30 +44,31 @@ $b = [N]::FindWindow('Shell_TrayWnd', [NullString]::Value); "Barre $b $([N]::Rec
 Liste $b 'barre'; Shot 'S01-depart'
 '-- registre'; Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | % { $v = Get-ItemProperty $_.PSPath; "   $($_.PSChildName) $($v.ExecutablePath) promu=$($v.IsPromoted) bulle=$($v.InitialTooltip) image=$($v.IconSnapshot.Length)" }
 
-"== A : masquée automatiquement, transparente"
-[N]::State(1) | Out-Null; Start-Sleep 2; "place $([N]::Work()) barre $([N]::Rect($b))"
-[N]::SetWindowLong($b, -20, [N]::GetWindowLong($b, -20) -bor 0x80000) | Out-Null; "transparence : $([N]::SetLayeredWindowAttributes($b, 0, 0, 2))"; Start-Sleep 1
-$c = Chevron $b; "flèche : $($c.Current.Name) $($c.Current.BoundingRectangle)"; Actionner $c; Start-Sleep -Milliseconds 1200; Shot 'S02-A-ouvert'; [N]::All(); "devant $([N]::Class([N]::GetForegroundWindow())) barre $([N]::Rect($b)) place $([N]::Work())"
-$o = [N]::FindWindow('TopLevelWindowForOverflowXamlIsland', [NullString]::Value); "débordement $o $([N]::Rect($o)) visible $([N]::IsWindowVisible($o))"; if ($o -ne 0) { Liste $o 'débordement' }
-"déplacer : $([N]::SetWindowPos($o, [IntPtr]::Zero, 700, 700, 0, 0, 0x15))"; Start-Sleep 1; "débordement $([N]::Rect($o))"; Shot 'S03-A-deplace'
-$i = $A::FromHandle($o).FindAll($T::Descendants, $true_) | ? { $_.Current.Name -match 'essai' } | Select-Object -First 1; $q = $i.Current.BoundingRectangle; "icône $q"; if ($q) { [N]::SetCursorPos([int]($q.X + $q.Width / 2), [int]($q.Y + $q.Height / 2)) | Out-Null; Start-Sleep 1; [N]::mouse_event(8, 0, 0, 0, 0); [N]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 2; Shot 'S04-A-clic-droit'; "devant $([N]::Class([N]::GetForegroundWindow())) débordement visible $([N]::IsWindowVisible($o))"; [N]::All() }
-[N]::SetForegroundWindow($note.MainWindowHandle) | Out-Null; [N]::SetCursorPos(600, 400) | Out-Null; [N]::mouse_event(2, 0, 0, 0, 0); [N]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2; "débordement visible $([N]::IsWindowVisible($o))"; Shot 'S05-A-ferme'
+$np = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 })[0].MainWindowHandle
+[N]::SetWindowLong($b, -20, [N]::GetWindowLong($b, -20) -bor 0x80000) | Out-Null
+[N]::State(1) | Out-Null; Start-Sleep 2; [N]::ShowWindow($b, 0) | Out-Null
+$fm = New-Object Windows.Forms.Form; $d = New-Object N+AB; $d.cb = [Runtime.InteropServices.Marshal]::SizeOf($d); $d.h = $fm.Handle; $d.msg = 0x8003; $d.edge = 3; [N]::SHAppBarMessage(0, [ref]$d) | Out-Null
+$r = New-Object N+R; $r.L = 0; $r.D = 1920; $r.T = 1010; $r.B = 1080; $d.rc = $r; [N]::SHAppBarMessage(3, [ref]$d) | Out-Null; Start-Sleep 2; "place $([N]::Work()) bloc-notes $([N]::Rect($np))"
+Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | % { if ((Get-ItemProperty $_.PSPath).IsPromoted) { Set-ItemProperty $_.PSPath IsPromoted 0 -Type DWord } }; Start-Sleep 1
+function Suivre($ms) { $t = Get-Date; $v = ''; while (((Get-Date) - $t).TotalMilliseconds -lt $ms) { $n = "barre $([N]::IsWindowVisible($b)) $([N]::Rect($b)) place $([N]::Work().B) bloc-notes $([N]::Rect($np).B) débordement $([N]::IsWindowVisible((Deb))) $([N]::Rect((Deb)))"; if ($n -ne $v) { "   $([int]((Get-Date) - $t).TotalMilliseconds) ms : $n"; $v = $n }; Start-Sleep -Milliseconds 15 } }
+function Deb { [N]::FindWindow('TopLevelWindowForOverflowXamlIsland', [NullString]::Value) }
+function Fermer { [N]::SetCursorPos(600, 400) | Out-Null; [N]::mouse_event(2, 0, 0, 0, 0); [N]::mouse_event(4, 0, 0, 0, 0); Suivre 800 }
 
-"== B : cachée"
-[N]::ShowWindow($b, 0) | Out-Null; Start-Sleep 1; Liste $b 'barre cachée'; $c = Chevron $b; if ($c) { Actionner $c; Start-Sleep -Milliseconds 1200; "débordement $([N]::Rect($o)) visible $([N]::IsWindowVisible($o)) barre visible $([N]::IsWindowVisible($b))"; Shot 'S06-B'; [N]::SetWindowPos($o, [IntPtr]::Zero, 700, 700, 0, 0, 0x15); Start-Sleep -Milliseconds 500; Shot 'S07-B-deplace'; [N]::mouse_event(2, 0, 0, 0, 0); [N]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; "visible $([N]::IsWindowVisible($o))" }
-else { 'pas de flèche une fois cachée' }
+"== E : permanente et transparente"
+"alpha $([N]::SetLayeredWindowAttributes($b, 0, 0, 2))"; [N]::State(0) | Out-Null; Suivre 300; [N]::ShowWindow($b, 4) | Out-Null; Suivre 600; Shot 'S01-E-transparente'
+$c = Chevron $b; "flèche $($c.Current.Name) $($c.Current.BoundingRectangle) $(Actionner $c)"; Suivre 1000; Shot 'S02-E-ouvert'; $o = Deb; Liste $o 'débordement'; "devant $([N]::Class([N]::GetForegroundWindow()))"
+"déplacer : $([N]::SetWindowPos($o, [IntPtr]::Zero, 700, 800, 0, 0, 0x15))"; Suivre 500; Shot 'S03-E-deplace'
+"barre cachée, il reste ?"; [N]::ShowWindow($b, 0) | Out-Null; [N]::State(1) | Out-Null; Suivre 1000; Shot 'S04-E-barre-cachee'
+$i = $A::FromHandle($o).FindAll($T::Descendants, $true_) | ? { $_.Current.Name -match 'essai' } | Select-Object -First 1; if ($i) { $q = $i.Current.BoundingRectangle; "icône $q"; [N]::SetCursorPos([int]($q.X + $q.Width / 2), [int]($q.Y + $q.Height / 2)) | Out-Null; Start-Sleep 1; [N]::mouse_event(8, 0, 0, 0, 0); [N]::mouse_event(16, 0, 0, 0, 0); Suivre 1500; Shot 'S05-E-clic-droit'; [N]::All() }
+Fermer; Fermer; "devant $([N]::Class([N]::GetForegroundWindow()))"
 
-"== C : promouvoir / rétrograder par le registre"
-[N]::ShowWindow($b, 4) | Out-Null; [N]::SetLayeredWindowAttributes($b, 0, 255, 2) | Out-Null; [N]::State(0) | Out-Null; Start-Sleep 2
-foreach ($v in 1, 0, 1) { Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | % { if ((Get-ItemProperty $_.PSPath).ExecutablePath -match 'powershell') { Set-ItemProperty $_.PSPath IsPromoted $v -Type DWord } }; Start-Sleep 3; Shot "S08-C-promu$v"; Liste $b "barre, promu=$v" | ? { $_ -match 'SystemTray|--' } }
+"== F : encore, barre déjà cachée, flèche gardée"
+$c2 = Chevron $b; "trouvée : $([bool]$c2)"; "gardée : $(Actionner $c)"; Suivre 1500; Shot 'S06-F'; Fermer
 
-"== D : place réservée"
-[N]::State(1) | Out-Null; Start-Sleep 2; [N]::ShowWindow($b, 0) | Out-Null; $np = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 })[0].MainWindowHandle; "place $([N]::Work()) bloc-notes $([N]::Rect($np))"
-foreach ($f in 0, 2) { foreach ($k in 960, 1010) { "SETWORKAREA $k drapeaux $f : $([N]::SetWork($k, $f))"; Start-Sleep 2; "place $([N]::Work()) bloc-notes $([N]::Rect($np))" } }
-"rétablie par Windows seul ?"; Start-Sleep 5; "place $([N]::Work())"
-$fm = New-Object Windows.Forms.Form; $h = $fm.Handle; $d = New-Object N+AB; $d.cb = [Runtime.InteropServices.Marshal]::SizeOf($d); $d.h = $h; $d.msg = 0x8003; $d.edge = 3
-function Reserver($quoi) { $r = New-Object N+R; $r.L = 0; $r.D = 1920; $r.T = 1010; $r.B = 1080; $script:d.rc = $r; [N]::SHAppBarMessage(2, [ref]$script:d) | Out-Null; $q = "$($script:d.rc)"; $r = $script:d.rc; $r.T = $r.B - 70; $script:d.rc = $r; [N]::SHAppBarMessage(3, [ref]$script:d) | Out-Null; Start-Sleep 2; "$quoi : proposé $q, posé $($script:d.rc), place $([N]::Work()) bloc-notes $([N]::Rect($np))" }
-[N]::SHAppBarMessage(0, [ref]$d) | Out-Null; Reserver 'barre masquée automatiquement'
-[N]::State(0) | Out-Null; Start-Sleep 2; Reserver 'barre permanente mais cachée'; [N]::State(1) | Out-Null; Start-Sleep 3; "puis masquée : place $([N]::Work())"; Reserver 'redemandé'
-[N]::SetWork(960, 2) | Out-Null; Start-Sleep 2; Reserver 'après une place abîmée, même demande'; [N]::SHAppBarMessage(1, [ref]$d) | Out-Null; Start-Sleep 1; "retiré : place $([N]::Work())"; [N]::SHAppBarMessage(0, [ref]$d) | Out-Null; Reserver 'retiré puis remis'
+"== G : masquée automatiquement, Windows + B"
+[N]::ShowWindow($b, 4) | Out-Null; Suivre 300
+Add-Type 'using System; using System.Runtime.InteropServices; public static class K { [DllImport("user32")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e); }'
+function Touches { foreach ($k in $args) { [K]::keybd_event($k, 0, 0, 0) }; foreach ($k in $args[($args.Count - 1)..0]) { [K]::keybd_event($k, 0, 2, 0) } }
+Touches 0x5B 0x42; Suivre 700; $f = $A::FocusedElement; "au clavier : $($f.Current.Name) [$($f.Current.ClassName)]"; $c = Chevron $b; "flèche $($c.Current.Name)"; if ($c) { Actionner $c } else { Touches 0x0D }; Suivre 1200; Shot 'S07-G'; $o = Deb; [N]::SetWindowPos($o, [IntPtr]::Zero, 700, 800, 0, 0, 0x15) | Out-Null; Suivre 400; Shot 'S08-G-deplace'; Fermer
+"place $([N]::Work())"; [N]::SHAppBarMessage(1, [ref]$d) | Out-Null
 Stop-Process $note, $ico -ErrorAction SilentlyContinue
