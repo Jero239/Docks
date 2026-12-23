@@ -315,6 +315,6 @@ Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refr
 Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
-# Tolérés : la machine de test n'a pas de carte graphique, et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|0x800706BA' } })
+# Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|0x800706BA|Bannière de Windows introuvable' } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

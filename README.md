@@ -30,13 +30,13 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, opacité du fond, flou, raccourci, notifications, démarrage avec Windows, éléments affichés… |
+| Réglages | Taille, agrandissement, opacité du fond, flou, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
 **Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourci*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
 
-**Notifications**, en haut à droite, une à la fois :
+**Notifications**, en haut à droite, quatre à la fois au plus :
 
 - batterie de la souris à 20 %, puis 10 %, et charge finie ;
 - batterie d'un appareil Bluetooth à 20 %, puis 10 % ;
@@ -44,6 +44,10 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 - disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque.
 
 Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
+
+**Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications…* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et restent dans le centre de notifications pendant un jeu. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
+
+**Alléger Windows** (*Réglages › Alléger Windows…*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
 
 **Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour…*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
