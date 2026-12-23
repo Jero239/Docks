@@ -116,7 +116,7 @@ namespace Docks
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
-                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else OpenSettings(); }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -182,7 +182,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Voicemeeter.Leave(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Recorder.Finish(); Notes.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Voicemeeter.Leave(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -416,7 +416,7 @@ namespace Docks
         // ------------------------------------------------------------------ Actualisation
 
         /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si la souris est dessus.</summary>
-        bool called; bool InPlay => hiddenForGame || called;
+        bool called; public bool InPlay => hiddenForGame || called;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
         Follow follow;
         /// <summary>Windows signale qu'une application passe en plein écran, ou en sort : les docks suivent aussitôt.</summary>
@@ -616,7 +616,12 @@ namespace Docks
             if (string.IsNullOrEmpty(text)) { Notify(() => Toast.Badge("\uE8D2", "Orange"), text == null ? "Lecture du texte indisponible" : "Aucun texte trouvé", text == null ? "Ajoute « Reconnaissance optique de caractères » à ta langue, dans les paramètres de langue de Windows." : "Essaie avec une zone plus grande ou un texte plus net."); return; }
             bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.", keep: false);
         }
-        public void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar) && !hiddenForGame); }
+        public void Listen()
+        {
+            bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
+            Shortcuts.StartOn = start && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || start) && !hiddenForGame);
+        }
+        bool startKey;
 
         // ---- Presse-papiers
         public void KeepClips()

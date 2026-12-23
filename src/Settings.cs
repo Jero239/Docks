@@ -70,7 +70,7 @@ namespace Docks
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
-        [DataMember] public bool TrayLoose, TrayShown, PrefsFull; [DataMember] public Spot TrayAt;
+        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, AppleStart; [DataMember] public Spot TrayAt;
         /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>
         [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water, VmOut = -1, VmMic = -1; [DataMember] public bool Voicemeeter = true; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>
@@ -83,7 +83,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { MainSize = 42; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { AppleStart = true; MainSize = 42; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;

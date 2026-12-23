@@ -20,7 +20,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
-| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : pipette, presse-papiers, étagère, mémoire, widgets du bureau, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
+| Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : pipette, presse-papiers, notes, étagère, mémoire, widgets du bureau, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde les fichiers et les images que tu y poses (sur la case du dock ou dans sa fenêtre, y compris une image prise dans un navigateur), à ressortir un par un ou tous ensemble ; ils restent dans leur dossier en attendant. Elle se **détache** du dock (bouton en haut de sa fenêtre, ou en la tirant par son titre) : elle reste alors ouverte au-dessus des autres fenêtres, là où tu la poses ; *Remettre dans le dock* la range. Toutes deux peuvent aussi avoir leur propre case : *Réglages › Éléments affichés*.
@@ -65,6 +65,10 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 **Filmer l'écran** : `Win + Maj + S`, puis *Vidéo*, puis la zone (ou une fenêtre, ou `Entrée` pour tout l'écran). Le son du PC est pris aussi, pas le micro. *Arrêter* (ou `Win + Maj + S`) range la vidéo en bas à droite, prête à glisser dans Discord ; elle est gardée dans *Vidéos › Enregistrements*.
 
 **Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
+
+**Notes** : *Outils › Notes* ouvre une fenêtre façon Notes du Mac : la liste et sa recherche à gauche, la note à droite. Tout s'enregistre au fur et à mesure, dans `%APPDATA%\Docks\notes.json`. `Ctrl + N` : nouvelle note.
+
+**Menu Démarrer** : la touche `Windows` ou la case Démarrer ouvrent toutes les applications en grille, avec la recherche, le compte et l'arrêt. Clic droit sur une application : l'ouvrir en administrateur, la garder dans un dock, la désinstaller. *Réglages › Docks principaux* permet de reprendre celui de Windows ; il reste aussi celui des jeux.
 
 **Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées (écran principal seulement), celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure, la date et la météo.
 - *Applications* : clic pour ouvrir, passer devant ou réduire ; clic droit pour garder, retirer ou fermer ; glisser pour ranger, ou loin vers le haut pour retirer. Un point orange : elle demande ton attention. Un programme ou un raccourci glissé dessus s'épingle ; un fichier tenu un instant sur une application la fait passer devant.

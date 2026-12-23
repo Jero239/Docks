@@ -469,7 +469,7 @@ Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 
 $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
 # La fenêtre Outils : chaque bouton ouvre le bon outil
-Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'pick', 'clips', 'tray', 'memory', 'widgets', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; foreach ($id in 'shot', 'scroll', 'video', 'text') { Check "outil $id retiré" (-not (Dock-Id "tool-$id")) }; Outside
+Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'pick', 'clips', 'notes', 'tray', 'memory', 'widgets', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; foreach ($id in 'shot', 'scroll', 'video', 'text') { Check "outil $id retiré" (-not (Dock-Id "tool-$id")) }; Outside
 Outil 'find'; Start-Sleep 1; Check 'l''outil Rechercher ouvre la recherche' (Dock-Id 'find'); Keys 0x1B; Start-Sleep 1
 Outil 'clips'; Start-Sleep 1; Shot '6C-outils-copies'; Check 'l''outil Presse-papiers montre les copies' (@(Clip-Rows).Count -gt 0); Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux outils' (Dock-Id 'tool-pick'); Outside
 # La pipette, depuis Outils
@@ -980,9 +980,27 @@ Check 'un seul dock pour un seul écran' (@(Win 'main').Count -eq 1); Check 'la 
 Check 'Démarrer, recherche, icônes, réseau et heure y sont' (-not ('main-start', 'main-find', 'main-more', 'main-state', 'main-time' | ? { (Cases) -notcontains $_ })); Check 'et des applications épinglées' ([bool](Case-De 'pin:*')); Check 'l''heure n''est pas répétée à droite' (-not (Tile 'clock'))
 Check 'le Bloc-notes, déjà dans le dock de droite, n''y est pas répété' (-not (Case-De 'win:*notepad*'))
 
-# Menu Démarrer : au clavier, puis avec la case
+# Le menu Démarrer du dock : au clavier, avec la case, puis la recherche dedans
+function Applis { @((Tile 'find') | ? { $_ } | % { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'start-app')) } }) }
+Keys 0x5B; Attendre 'la touche Windows ouvre le menu du dock' { (Applis).Count -gt 5 }; Start-Sleep 3; Shot 'D2-menu'; "Applications : $((Applis).Count) ; devant : $(Devant)"; Check 'pas celui de Windows' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Check 'sans la barre' (-not (Barre))
+Keys 0x28; Keys 0x27; Check 'les flèches choisissent' ((Applis)[1].Current.ItemStatus -eq 'choisi'); Keys 0x5B; Start-Sleep 1; Check 'la touche Windows le referme' (-not (Tile 'find'))
+Keys 0x5B 0x44; Start-Sleep 1; Check 'Win + D ne l''ouvre pas' (-not (Tile 'find')); Check 'ni celui de Windows' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Keys 0x5B 0x44; Start-Sleep 1
+Clic 'main-start'; Start-Sleep 2; Check 'la case l''ouvre aussi' ((Applis).Count -gt 5); [Windows.Forms.SendKeys]::SendWait('calc'); Start-Sleep 2; Shot 'D2-menu-recherche'; Check 'on y cherche' ([bool](Tile 'find-app')); [Windows.Forms.SendKeys]::SendWait('{BS 4}'); Start-Sleep 1; Check 'effacer ramène les applications' ((Applis).Count -gt 5 -and -not (Tile 'find-app'))
+$un = @((Applis) | ? { -not $_.Current.IsOffscreen })[2]; $nom = $un.Current.Name; $c = Center $un; Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D2-menu-choix'; $n0 = @((Cases) | ? { $_ -like 'pin:*' }).Count; Click-Row '*dans le dock du bas'; Start-Sleep 1; "Clic droit sur $nom"; Check 'garder dans le dock du bas' (@((Cases) | ? { $_ -like 'pin:*' }).Count -eq $n0 + 1); Check 'et retour au menu' ([bool](Tile 'find'))
+$un = (Applis) | ? { $_.Current.Name -eq $nom } | Select-Object -First 1; $c = Center $un; Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Retirer du dock du bas'; Start-Sleep 1; Check 'puis retirer' (@((Cases) | ? { $_ -like 'pin:*' }).Count -eq $n0)
+$c = Center (Tile 'start-power'); Click-At $c[0] $c[1]; Start-Sleep 1; Shot 'D2-menu-arret'; Check 'la veille et l''arrêt y sont' ([bool](Named 'Mettre en veille')); Keys 0x1B; Start-Sleep 1; Check 'Échap le ferme' (-not (Tile 'cc-back'))
+
+# Notes : écrire, retrouver après un redémarrage, supprimer et annuler
+$fn = "$env:APPDATA\Docks\notes.json"; function Lignes-Notes { By-Notes | % { $_.Current.Name } }; function By-Notes { @(foreach ($w in @(Win 'notes')) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'note')) }) }
+Outil 'notes'; Start-Sleep 2; Check 'Notes s''ouvre' (@(Win 'notes').Count -eq 1); [Windows.Forms.SendKeys]::SendWait('Courses{ENTER}pain{ENTER}lait'); Start-Sleep 2; Check 'enregistré tout seul' ((Get-Content $fn -Raw -Encoding UTF8) -match 'Courses.*pain|pain.*Courses')
+Click-Tile 'note-new'; [Windows.Forms.SendKeys]::SendWait('Film du soir{ENTER}21 h'); Start-Sleep 2; Shot 'D9-notes'; "Notes : $((Lignes-Notes) -join ' | ')"; Check 'la plus récente en haut' ((Lignes-Notes)[0] -eq 'Film du soir' -and (By-Notes).Count -eq 2); Check 'la fenêtre a sa case dans le dock' ([bool](Case-De 'win:*Docks.exe'))
+Click-Tile 'note-delete'; Start-Sleep 1; Shot 'D9-notes-supprime'; Check 'supprimée' ((By-Notes).Count -eq 1); Click-Row 'Annuler la suppression'; Start-Sleep 1; Check 'puis revenue' ((By-Notes).Count -eq 2); Click-Tile 'notes-close'; Start-Sleep 1; Check 'la fenêtre se ferme' (-not @(Win 'notes'))
+Outil 'notes'; Start-Sleep 2; Check 'les notes sont gardées' ((By-Notes).Count -eq 2); Click-Tile 'notes-close'; Start-Sleep 1
+
+# Avec celui de Windows
+Ouvrir 'main'; Click-Named 'Menu Démarrer façon Apple'; Fermer
 Keys 0x5B; Start-Sleep 2; Shot 'D2-demarrer'; "Devant : $(Devant)"; Check 'la touche Windows ouvre le menu Démarrer' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); Check 'sans faire revenir la barre' (-not (Barre)); Keys 0x1B; Start-Sleep 1
-Clic 'main-start'; Start-Sleep 1; Check 'la case aussi' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); $c = Center (Case-De 'main-start'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le referme' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Check 'la barre reste cachée' (-not (Barre))
+Clic 'main-start'; Start-Sleep 1; Check 'la case de même' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); $c = Center (Case-De 'main-start'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le referme' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Check 'la barre reste cachée' (-not (Barre)); Ouvrir 'main'; Click-Named 'Menu Démarrer façon Apple'; Fermer
 
 # Fenêtres : quand le dock de droite les laisse
 Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'le Bloc-notes y vient si les doublons sont permis' { Case-De 'win:*notepad*' }

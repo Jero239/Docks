@@ -36,21 +36,23 @@ namespace Docks
             var screens = WinForms.Screen.AllScreens.Select(s => s.DeviceName).ToList();
             foreach (var m in open.Where(m => !screens.Contains(m.Device)).ToList()) { open.Remove(m); m.Close(); }
             foreach (var s in screens.Where(s => open.All(m => m.Device != s))) { var m = new MainDock(dock, s); open.Add(m); m.Show(); }
-            Scan(null); foreach (var m in open) m.Place();
+            Scan(null); foreach (var m in open) m.Place(); dock.Listen(); _ = Apps.All(); // le menu Démarrer s'ouvrira tout prêt
         }
         public static void Stop()
         {
             if (!On) return; On = false;
-            foreach (var m in open) m.Close(); open.Clear(); WindowsBar.Show();
+            foreach (var m in open) m.Close(); open.Clear(); WindowsBar.Show(); dock.Listen();
         }
         public static void Set(bool on) { S.MainDocks = on; Settings.Save(); dock.SettingsChanged(); Prefs.Again("main"); }
 
         /// <summary>Chaque seconde : les fenêtres ouvertes, l'heure, le réseau et le son.</summary>
         public static void Scan(List<AppWindow> windows)
         {
-            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); if (Prefs.Shown is var p && p != IntPtr.Zero && Native.IsWindowVisible(p)) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
+            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); foreach (var p in new[] { Notes.Shown, Prefs.Shown }) if (p != IntPtr.Zero && Native.IsWindowVisible(p)) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
             foreach (var m in open) m.Scan(last, mine);
         }
+        /// <summary>La touche Windows : le menu s'ouvre sur l'écran où est la souris.</summary>
+        public static void StartKey() { Native.GetCursorPos(out var p); var at = WinForms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).DeviceName; (open.FirstOrDefault(m => m.Device == at) ?? open.FirstOrDefault())?.StartMenu(); }
         public static void Front() { if (On) foreach (var m in open) m.CheckGame(); }
         public static void Rest() { foreach (var m in open) m.Rest(); }
         /// <summary>L'Explorateur a redémarré : il a oublié la place réservée.</summary>
@@ -387,7 +389,12 @@ namespace Docks
             var path = t.Fav?.Path ?? t.Windows.FirstOrDefault()?.Exe; if (path == null) return; t.BounceStart = clock.Elapsed.TotalSeconds; Wake(); System.Threading.Tasks.Task.Run(() => Shell.Open(path));
         }
         bool startWas;
-        void StartMenu() { dock.ClosePanel(); if (!startWas) Native.Press(0x5B); else if (Running.InStart(Native.GetForegroundWindow())) Native.Press(0x1B); }
+        UIElement Start(PanelWindow w) => Launcher.Panel(w, dock);
+        public void StartMenu()
+        {
+            if (S.AppleStart && !startWas) { if (dock.InPlay || Snip.Open || Scroller.On) return; EndPeek(); Hush(); var t = tiles.First(x => x.Id == "main-start"); var b = Screen.Bounds; dock.OpenAbove(t, Start, b.Left + b.Width / 2, Over(t).y, b, px); return; }
+            dock.ClosePanel(); if (!startWas) Native.Press(0x5B); else if (Running.InStart(Native.GetForegroundWindow())) Native.Press(0x1B);
+        }
         static void Combo(byte key) { keybd_event(0x5B, 0, 0, IntPtr.Zero); Native.Press(key); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
 
         UIElement AppMenu(PanelWindow w, Tile t)

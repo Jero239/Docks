@@ -439,6 +439,7 @@ namespace Docks
             }
             Add("pick", "\uEF3C", "Pipette", () => { w.Dismiss(); dock.PickColor(); }).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
+            Add("notes", "\uE70B", "Notes", () => { w.Dismiss(); Notes.Open(dock); });
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("widgets", "\uF246", "Widgets", () => { w.Dismiss(); Prefs.Open(dock, "widgets"); });

@@ -21,6 +21,12 @@ namespace Docks
             try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true })?.Dispose(); }
             catch (Exception e) { Log.Write("Ouverture de " + target, e); }
         }
+        public static void Admin(string exe)
+        {
+            try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // refusé dans la fenêtre de Windows
+            catch (Exception e) { Log.Write("Ouverture en administrateur de " + exe, e); }
+        }
         public static void Hidden(string exe, string args)
         {
             try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })?.Dispose(); }

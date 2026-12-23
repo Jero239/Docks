@@ -24,9 +24,9 @@ namespace Docks
     {
         static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
         public static Action Snip, Cancel, Whole; // appelés sur le fil d'affichage
-        public static volatile bool Snipping, SnipOn, ClipsOn;
+        public static volatile bool Snipping, SnipOn, ClipsOn, StartOn;
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
-        public const byte Relay = 0xE8;
+        public const byte Relay = 0xE8, Start = 0x97; static bool alone; static readonly IntPtr Mine = new IntPtr(0xD0C5);
 
         public static bool Listening => hook != IntPtr.Zero && thread != 0;
 
@@ -54,6 +54,13 @@ namespace Docks
             {
                 int key = Marshal.ReadInt32(data); bool down = msg == (IntPtr)0x100 || msg == (IntPtr)0x104;
                 bool Held(int k) => (GetAsyncKeyState(k) & 0x8000) != 0;
+                // La touche Windows seule ouvre le menu du dock : relâchée après une autre touche (celle du raccourci), elle n'ouvre pas celui de Windows.
+                if (key == 0x5B || key == 0x5C)
+                {
+                    if (down) { if (!Held(key)) alone = StartOn && !Held(0x10) && !Held(0x11) && !Held(0x12); }
+                    else if (alone && StartOn && Marshal.ReadIntPtr(data, 16) != Mine) { alone = false; keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event((byte)key, 0, 3, Mine); return (IntPtr)1; }
+                }
+                else if (down) alone = false;
                 if (down && eaten == 0 && (key == 0x56 && ClipsOn || key == 0x53 && SnipOn) && (Held(0x5B) || Held(0x5C)) && Held(0x10) == (key == 0x53) && !Held(0x11) && !Held(0x12))
                 {
                     eaten = key; if (key == 0x56) { keybd_event(Relay, 0, 0, IntPtr.Zero); keybd_event(Relay, 0, 2, IntPtr.Zero); return (IntPtr)1; }

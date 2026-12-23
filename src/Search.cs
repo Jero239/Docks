@@ -19,13 +19,14 @@ namespace Docks
     {
         class Hit { public string Title, Sub, Glyph; public Func<ImageSource> Icon; public Action Run; public string Id; }
 
-        public static UIElement Panel(PanelWindow w, DockWindow dock)
+        /// <param name="below">Ce qui va sous la zone de saisie, autour des résultats ; seulement les résultats si absent.</param>
+        public static UIElement Panel(PanelWindow w, DockWindow dock, double wide = 616, Func<StackPanel, TextBox, UIElement> below = null)
         {
-            var root = new StackPanel { Width = 616 }; var rows = new StackPanel(); List<Hit> now = new List<Hit>(); int at = 0, turn = 0;
+            var root = new StackPanel { Width = wide }; var rows = new StackPanel(); List<Hit> now = new List<Hit>(); int at = 0, turn = 0;
             var box = new TextBox { FontSize = 22, Height = 40, BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center, FocusVisualStyle = null }; box.SetResourceReference(Control.ForegroundProperty, "Fg"); box.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Fg");
             AutomationProperties.SetName(box, "Rechercher"); AutomationProperties.SetAutomationId(box, "find");
             var hint = Ui.Text("Rechercher", 22, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 1); var field = new Grid(); field.Children.Add(hint); field.Children.Add(box);
-            var top = new DockPanel(); top.Children.Add(Ui.Glyph("\uE721", 20, "Fg2").With(g => g.Margin = new Thickness(8, 0, 12, 0))); top.Children.Add(field); root.Children.Add(top); root.Children.Add(rows);
+            var top = new DockPanel(); top.Children.Add(Ui.Glyph("\uE721", 20, "Fg2").With(g => g.Margin = new Thickness(8, 0, 12, 0))); top.Children.Add(field); root.Children.Add(top);
             Task<List<AppInfo>> apps = Apps.All(); _ = Apps.All(true); // la prochaine recherche verra les applications installées depuis
 
             box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; Look(); };
@@ -34,7 +35,7 @@ namespace Docks
                 if (e.Key == Key.Enter && now.Count > 0) { e.Handled = true; Go(now[at]); }
                 else if ((e.Key == Key.Down || e.Key == Key.Up) && now.Count > 0) { e.Handled = true; at = (at + (e.Key == Key.Down ? 1 : now.Count - 1)) % now.Count; Mark(); }
             };
-            box.Loaded += (s, e) => box.Focus(); return root;
+            box.Loaded += (s, e) => box.Focus(); root.Children.Add(below?.Invoke(rows, box) ?? rows); return root;
 
             void Go(Hit h) { w.Dismiss(); h.Run(); }
             void Mark() { int i = 0; foreach (var b in rows.Children.OfType<Button>()) { if (i == at) b.SetResourceReference(Control.BackgroundProperty, "Fill"); else b.Background = Brushes.Transparent; AutomationProperties.SetItemStatus(b, i == at ? "choisi" : ""); i++; } }
@@ -54,7 +55,7 @@ namespace Docks
             }
             void Fill(List<Hit> l)
             {
-                bool first = now.Count == 0; now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0) rows.Children.Add(Ui.Line());
+                bool first = now.Count == 0; now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0 && below == null) rows.Children.Add(Ui.Line());
                 foreach (var h in l)
                 {
                     var d = new DockPanel(); FrameworkElement pic; if (h.Glyph != null) pic = Ui.Glyph(h.Glyph, 18, "Accent"); else { var i = new Image(); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Show(i, h.Icon); pic = i; }
