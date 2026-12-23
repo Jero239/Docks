@@ -455,7 +455,7 @@ foreach ($x in $h, $h2) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][F
 Start-Sleep 3; function Devant2($x) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Fw]::SetForegroundWindow($x); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 600 }
 foreach ($i in 1..5) { $x, $y = if ($i % 2) { $h, $h2 } else { $h2, $h }; Start-Sleep -Milliseconds 1500; Devant2 $x; Devant2 $y; Keys 0x12 0x09; "Rapide $i : devant $([W]::GetForegroundWindow()), voulu $x"; Check "Alt + Tab très rapide $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $x) }
 Check 'Alt est bien relâché' (([Fw]::GetAsyncKeyState(0x12) -band 0x8000) -eq 0); Start-Sleep 2
-foreach ($i in 1..4) { $but = if ($i % 2) { $h } else { $h2 }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; "Devant : $([W]::GetForegroundWindow()), voulu : $but"; Check "Alt + Tab $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
+foreach ($i in 1..4) { $but = if ($i % 2) { $h2 } else { $h }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; "Devant : $([W]::GetForegroundWindow()), voulu : $but"; Check "Alt + Tab $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
 Start-Sleep 4; Check 'ensuite la barre de Windows est de nouveau sans doublon' (-not (Bar-Has '*Notepad*'))
 
 Hover-Np; Shot '72-apercu'; $p1 = By-Id 'peek-window'; "Aperçus : $(@($p1 | % { $_.Current.Name }) -join ' | ')"; Check 'l''aperçu montre les deux fenêtres' ($p1.Count -eq 2)
