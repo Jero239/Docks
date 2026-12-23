@@ -187,6 +187,8 @@ namespace Docks
 
             // On peut commencer un trait un peu en dehors de l'image : il s'arrête au bord.
             stage.MouseLeftButtonDown += Down; stage.MouseMove += Moving; stage.MouseLeftButtonUp += Up; stage.LostMouseCapture += (s, e) => { paper.Draft = null; paper.Select = null; paper.InvalidateVisual(); };
+            // En revenant d'une autre fenêtre par la barre de titre, rien n'aurait le clavier : ni Échap ni Ctrl + Z.
+            Activated += (s, e) => Dispatcher.BeginInvoke(new Action(() => { if (!IsKeyboardFocusWithin) Keyboard.Focus(box ?? (IInputElement)this); }), DispatcherPriority.Input);
             PreviewKeyDown += Keys; Closing += (s, e) => { Commit(); if (dirty && !force) { e.Cancel = true; ask.Visibility = Visibility.Visible; } };
             Marked();
         }
