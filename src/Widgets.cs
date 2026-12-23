@@ -52,11 +52,12 @@ namespace Docks
         public static void Remove(Widget w) { open.Remove(w); Spots.Remove(w.Spot); Settings.Save(); w.Leave(); }
         public static void Resize(Widget w)
         {
-            if (Has(w.Spot.Kind, !w.Spot.Big)) return; int right = w.Area.Right; bool Hit() => open.Any(o => o != w && o.Area.IntersectsWith(w.Area));
-            w.Spot.Big = !w.Spot.Big; w.Redraw(); w.Put();
+            if (Has(w.Spot.Kind, !w.Spot.Big)) return; int left = w.Area.Left, right = w.Area.Right; var a = WinForms.Screen.FromRectangle(w.Area).WorkingArea; bool inward = left + right > a.Left + a.Right; bool Hit() => open.Any(o => o != w && o.Area.IntersectsWith(w.Area));
+            w.Spot.Big = !w.Spot.Big; w.Redraw(); Grow(inward);
             // Agrandi sur un voisin : il s'étend de l'autre côté, sinon il va à la première place libre.
-            if (Hit()) { w.Spot.X = right - w.Area.Width; w.Put(); } if (Hit()) { Free(w.Spot, w); w.Put(); }
+            if (Hit()) Grow(!inward); if (Hit()) { Free(w.Spot, w); w.Put(); }
             w.Spot.X = w.Area.X; w.Spot.Y = w.Area.Y; Settings.Save();
+            void Grow(bool toLeft) { w.Spot.X = left; w.Put(); if (toLeft) { w.Spot.X = right - w.Area.Width; w.Put(); } } // dans la moitié droite de l'écran, le bord droit ne bouge pas
         }
 
         /// <summary>La première place libre, colonne par colonne en partant du dock : les icônes du bureau sont de l'autre côté.</summary>
