@@ -523,8 +523,8 @@ namespace Docks
         {
             var title = Ui.Title("Étagère"); var off = Ui.Icon("\uE8A7", "Détacher du dock", () => { w.Dismiss(); Loose.Open(); }, 13); off.Width = 30; off.MinHeight = 28; off.Margin = new Thickness(0, -4, 0, 0); AutomationProperties.SetAutomationId(off, "tray-off"); DockPanel.SetDock(off, Dock.Right);
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; head.Children.Add(off); head.Children.Add(title); Point? press = null;
-            head.MouseLeftButtonDown += (s, e) => press = e.GetPosition(head); head.MouseLeftButtonUp += (s, e) => press = null;
-            head.MouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(head) - press.Value).Length < 10) return; press = null; w.Dismiss(); Loose.Pull(); };
+            head.MouseLeftButtonDown += (s, e) => { press = e.GetPosition(head); head.CaptureMouse(); }; head.MouseLeftButtonUp += (s, e) => head.ReleaseMouseCapture(); head.LostMouseCapture += (s, e) => press = null; // tirée vite, la souris sort aussitôt du titre
+            head.MouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(head) - press.Value).Length < 10) return; head.ReleaseMouseCapture(); w.Dismiss(); Loose.Pull(); };
             var (body, fill) = Shelved(w, dock, 4); return Catch(w, Ui.Stack(head, body), dock, fill);
         }
 
