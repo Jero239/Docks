@@ -22,16 +22,6 @@ jobs:
       - name: Essayer sur un vrai bureau Windows
         shell: pwsh
         run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie ${{ matrix.partie }} ${{ matrix.partie == 3 && '-Maj maj/Docks.exe' || '' }}
-      - name: TEMPORAIRE captures dans le journal
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($f in Get-ChildItem captures/*.png) {
-            $i = [Drawing.Image]::FromFile($f.FullName); $b = New-Object Drawing.Bitmap 560, 1080; $g = [Drawing.Graphics]::FromImage($b)
-            $g.DrawImage($i, -1360, 0, 1920, 1080); $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            "IMG $($f.BaseName) " + [Convert]::ToBase64String($m.ToArray())
-          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,3 +29,25 @@ jobs:
           path: |
             src/bin/Release/net48/Docks.exe
             captures/*.png
+
+  # Publie une version dès que son numéro (Version, dans Docks.csproj) est nouveau et que tous les essais ont réussi.
+  publier:
+    needs: windows
+    if: false && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Docks-1
+          path: essai
+      - name: Publier si le numéro est nouveau
+        run: |
+          v="v$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Docks.csproj)"
+          if gh release view "$v" >/dev/null 2>&1; then echo "$v est déjà publiée"; exit 0; fi
+          zip -j Docks.zip "$(find essai -name Docks.exe)"
+          gh release create "$v" Docks.zip --target "$GITHUB_SHA" --title "Docks ${v#v}" --notes "Télécharge Docks.zip, ou laisse le dock se mettre à jour tout seul."
