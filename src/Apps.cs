@@ -41,14 +41,14 @@ namespace Docks
             return img;
         }
 
-        /// <summary>Vrai si l'image a un liseré uni sur tout son bord et du vide juste à l'intérieur.</summary>
+        /// <summary>Vrai si l'image a un liseré de même couleur sur ses quatre bords et du vide juste à l'intérieur.</summary>
         static bool Framed(BitmapSource b)
         {
             int w = b.PixelWidth, h = b.PixelHeight;
             if (b.Format != PixelFormats.Pbgra32 || w < 40) return false;
             var p = new int[w * h]; b.CopyPixels(p, w * 4, 0);
-            int edge = p[w / 2]; if ((edge >> 24 & 255) < 40) return false;
-            for (int x = 0; x < w; x++) if (p[x] != edge || p[(h - 1) * w + x] != edge) return false;
+            int top = p[w / 2], left = p[h / 2 * w], right = p[h / 2 * w + w - 1], bottom = p[(h - 1) * w + w / 2];
+            if ((top >> 24 & 255) < 40 || top != left || top != right || top != bottom) return false;
             return (p[(h / 16 + 1) * w + w / 2] >> 24 & 255) == 0;
         }
 

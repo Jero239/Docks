@@ -43,7 +43,7 @@ namespace Docks
             foreach (var d in Enumerate())
             {
                 if (!d.IsBatteryInterface) continue;
-                var r = Query(d.Path);
+                var r = Query(d);
                 if (r == null) continue;
                 Percent = r[6]; Charging = r[7] != 0; Millivolts = r[8] << 8 | r[9]; Online = true;
                 Name = string.IsNullOrWhiteSpace(d.Product) ? "Souris ATK" : d.Product;
@@ -68,13 +68,14 @@ namespace Docks
         public static bool IsValidReply(byte[] r, int n) =>
             n >= 10 && r[0] == 8 && r[1] == 4 && r[6] <= 100 && (r[8] | r[9]) != 0;
 
-        static byte[] Query(string path)
+        static byte[] Query(Hid d)
         {
-            var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000 /*OVERLAPPED*/, IntPtr.Zero);
+            var h = CreateFile(d.Path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000 /*OVERLAPPED*/, IntPtr.Zero);
             if (h == new IntPtr(-1)) return null;
             try
             {
-                var q = BuildQuery(); var r = new byte[17];
+                // Windows exige des tampons de la taille annoncée par l'appareil.
+                var q = BuildQuery(); Array.Resize(ref q, d.OutLen); var r = new byte[d.InLen];
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
                     if (Io(h, q, true, 300) <= 0 && !HidD_SetOutputReport(h, q, q.Length)) continue;
@@ -111,7 +112,7 @@ namespace Docks
         {
             public string Path, Product; public ushort Vid, Pid, UsagePage, Usage, InLen, OutLen;
             // 373B : ATK ; 3554 : Compx (VXE, VGN et certains récepteurs ATK). On n'écrit à aucun autre appareil.
-            public bool IsBatteryInterface => (Vid == 0x373B || Vid == 0x3554) && OutLen == 17 && InLen == 17 && UsagePage >= 0xFF00;
+            public bool IsBatteryInterface => (Vid == 0x373B || Vid == 0x3554) && OutLen >= 17 && OutLen <= 65 && InLen >= 17 && InLen <= 65 && UsagePage >= 0xFF00;
         }
 
         public static List<Hid> Enumerate()
