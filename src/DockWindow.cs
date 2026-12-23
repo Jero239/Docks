@@ -168,7 +168,8 @@ namespace Docks
         }
 
         public void Quit() { Shortcuts.Listen(false); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
+        bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
         public void SettingsChanged() { BuildTiles(); Place(); }
