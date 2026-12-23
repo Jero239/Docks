@@ -6,7 +6,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 
 1. Range `Docks.exe` dans un dossier fixe (par exemple `Documents\Docks`), puis double-clique dessus.
 2. Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires › Exécuter quand même**.
-3. Clic droit sur le fond du dock › **Réglages du dock…** › **Ouvrir au démarrage de Windows**.
+3. Clic sur **Paramètres** (les curseurs) › **Réglages du dock** › **Ouvrir au démarrage de Windows**.
 
 ## Ce qu'il contient
 
@@ -15,6 +15,13 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
 | Batterie de la souris | Détail, tension, diagnostic | |
+| Paramètres | Ouvre la barre secondaire | |
+| Téléchargements, Corbeille | Fichiers récents ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
+
+La **barre secondaire** s'ouvre à côté du dock et se ferme en cliquant ailleurs :
+
+| Case | Clic | Autres gestes |
+| --- | --- | --- |
 | Son | Volume, sortie, micro, musique en cours | Molette : volume. Clic molette : muet |
 | Internet | État, Wi-Fi, réseaux à portée | |
 | Bluetooth | Marche/arrêt, appareils et leur batterie | |
@@ -22,7 +29,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Ne pas déranger | Active ou désactive | Clic droit : réglages |
 | Garder l'écran allumé | Active ou désactive | Clic droit : 30 min, 1 h, 2 h, 5 h, sans limite |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre | |
-| Téléchargements, Corbeille | Fichiers récents ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
+| Réglages du dock | Taille, agrandissement, démarrage avec Windows, éléments affichés… | |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer.
 
