@@ -738,7 +738,7 @@ if ($Maj) {
   function Relancer($quoi) { Stop-Process -Name Docks; Start-Sleep 1; Start-Process $quoi; Start-Sleep 7; $script:p = Get-Process Docks | Select-Object -First 1; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; "Lancé : $quoi ; tourne : $($script:p.Path), $(@(Get-Process Docks).Count) fois" | Out-Host }
   Relancer $Exe; Check 'une ancienne copie laisse la place à la version à jour' ($p.Path -eq "$dir\Docks.exe" -and (Tile 'settings')); Check 'et ne reprend pas le démarrage' ((Get-ItemProperty $run).Docks -eq "`"$dir\Docks.exe`"")
   $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.IconSize = 61; $j | ConvertTo-Json -Depth 9 | Set-Content "$sf.avant" -Encoding UTF8
-  Set-Content $sf '{"IconSize":3'; Relancer "$dir\Docks.exe"; Check 'réglages coupés en plein enregistrement : ceux d''avant reviennent' ((Tile 'settings').Current.BoundingRectangle.Width -ge 55)
+  Set-Content $sf '{"IconSize":3'; Relancer "$dir\Docks.exe"; "Case : $((Tile 'settings').Current.BoundingRectangle)"; Check 'réglages coupés en plein enregistrement : ceux d''avant reviennent' ((Tile 'settings').Current.BoundingRectangle.Width -ge 55)
   Remove-Item $sf; Relancer "$dir\Docks.exe"; Check 'réglages disparus : pareil' ((Tile 'settings').Current.BoundingRectangle.Width -ge 55)
   # Ouvert depuis le zip : s'installe à une place fixe
   Stop-Process -Name Docks; Start-Sleep 1; Remove-Item 'HKCU:\Software\Docks' -Recurse; Remove-Item $dir -Recurse; $z = "$env:USERPROFILE\AppData\Local\Temp\Temp1_Docks.zip"; New-Item -ItemType Directory -Force $z | Out-Null; Copy-Item $Exe "$z\Docks.exe"

@@ -79,6 +79,7 @@ namespace Docks
                 try
                 {
                     if (!File.Exists(f)) continue;
+                    if (!File.ReadAllText(f).TrimEnd().EndsWith("}")) throw new InvalidDataException("Fichier incomplet"); // sinon lu quand même, le reste par défaut
                     using (var s = File.OpenRead(f)) Current = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s);
                     if (Current != null) break;
                 }
