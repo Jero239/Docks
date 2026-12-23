@@ -743,6 +743,7 @@ if ($Maj) {
   Check 'la version 99 tourne, à la même place' ($p.Path -eq "$dir\Docks.exe" -and $p.MainModule.FileVersionInfo.FileVersion -like '99.0.0*'); Check 'le dock est revenu' ([bool](Tile 'settings')); Shot '26-apres-mise-a-jour'
   Check 'plus aucun reste' (-not (Test-Path "$dir\Docks.exe.old") -and -not (Test-Path "$env:APPDATA\Docks\maj"))
   # Au redémarrage du PC : la bonne version et les mêmes réglages
+  $at = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize'; Check 'sans attente à l''ouverture de session' ($at.StartupDelayInMSec -eq 0 -and $at.WaitForIdleState -eq 0)
   Check 'Windows lancera la version à jour' ((Get-ItemProperty $run).Docks -eq "`"$dir\Docks.exe`"")
   function Relancer($quoi) { Stop-Process -Name Docks -ErrorAction SilentlyContinue; Start-Sleep 1; Start-Process $quoi; Start-Sleep 7; $script:p = Get-Process Docks | Select-Object -First 1; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; "Lancé : $quoi ; tourne : $($script:p.Path), $(@(Get-Process Docks).Count) fois" | Out-Host }
   Relancer $Exe; Check 'une ancienne copie laisse la place à la version à jour' ($p.Path -eq "$dir\Docks.exe" -and (Tile 'settings')); Check 'et ne reprend pas le démarrage' ((Get-ItemProperty $run).Docks -eq "`"$dir\Docks.exe`"")

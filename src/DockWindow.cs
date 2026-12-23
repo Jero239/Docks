@@ -76,10 +76,10 @@ namespace Docks
             Panel.SetZIndex(bubble, 10);
             Content = canvas;
 
-            Chrono.Step("fenêtre"); BuildTiles(); Chrono.Step("cases");
+            BuildTiles();
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Chrono.Step("chargé"); Hotkey(true); Place(); Chrono.Step("placé"); main.Drop.Show(true); Wake(); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Rest)); };
+            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Rest)); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
