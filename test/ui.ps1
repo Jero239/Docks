@@ -89,6 +89,7 @@ Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
 if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
+if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -539,6 +540,14 @@ $c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 
 Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
 Outside; Ouvrir 'modes'; Shot 'S83-modes'; Click-Tile 'set-mode-1'; Start-Sleep 1; Shot 'S84-mode-travail'; Click-Row 'Ne pas déranger : Oui'; Start-Sleep 1; Check 'le mode Travail se règle' ((Conf).Modes[1].Dnd -eq $true); Click-Row 'Ne pas déranger : Non'; Start-Sleep 1; Fermer; Check 'la fenêtre se ferme' (@(Win 'prefs').Count -eq 0)
 
+# Luminosité : baissée pendant un mode, elle remonte quand on le quitte
+Click-Tile 'settings'; Start-Sleep 3; function Lum { [int](Get-Content $env:DOCKS_ECRAN -Raw) }; function Mode-Clic($n, $quoi, $voulu) { Click-Tile "cc-mode-$n"; $t0 = Get-Date; while ((Lum) -ne $voulu -and ((Get-Date) - $t0).TotalSeconds -lt 8) { Start-Sleep -Milliseconds 200 }; Start-Sleep 1; "Luminosité : $(Lum)"; Check $quoi ((Lum) -eq $voulu) }
+Mode-Clic 0 'le mode Jeu ne touche pas à la luminosité' 80
+$cur = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Luminosité Écran d'essai")) }) -ne $null; $cur[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(25); Start-Sleep 1; Check 'baissée à la main pendant le jeu' ((Lum) -eq 25)
+Mode-Clic 0 'mode Jeu quitté : la luminosité remonte' 80; Shot '85-luminosite-remontee'
+Mode-Clic 2 'le mode Nuit la baisse' 20; Mode-Clic 0 'passer de Nuit à Jeu la remonte' 80; Mode-Clic 2 'et de Jeu à Nuit la rebaisse' 20; Mode-Clic 2 'mode Nuit quitté : elle remonte' 80
+Click-Tile 'cc-mode-2'; Click-Tile 'cc-mode-2'; Start-Sleep 4; Check 'deux clics rapides : elle remonte aussi' ((Lum) -eq 80 -and (State 'cc-mode-2') -eq 'désactivé'); Outside
+
 # 12 bis. Mémoire : une application à fenêtre et une cachée, 400 Mo chacune
 $g = "$env:TEMP\gourmand"; New-Item -ItemType Directory -Force $g | Out-Null
 @'
@@ -943,7 +952,7 @@ function Barre { [Bw]::IsWindowVisible([Bw]::FindWindow('Shell_TrayWnd', [NullSt
 function Devant { $s = New-Object Text.StringBuilder 200; [void][Bw]::GetClassName([Bw]::GetForegroundWindow(), $s, 200); $s.ToString() }
 function Bas { $r = New-Object Bw+R; [void][Bw]::SystemParametersInfo(48, 0, [ref]$r, 0); $r.B }
 function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }
-function Cases { @(foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { $e.Current.AutomationId }) }
+function Cases { @((@(Win 'main')[0]).FindAll($T::Descendants, $t1) | Sort-Object { $_.Current.BoundingRectangle.X } | % { $_.Current.AutomationId }) }
 function Case-De($like) { foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like $like) { return $e } } }
 function Repos { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1 }
 function Clic($like, $droit) { Repos; $c = Center (Case-De $like); Click-At $c[0] $c[1] $droit }

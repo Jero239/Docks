@@ -214,6 +214,7 @@ namespace Docks
                 if (list.IsMouseCaptureWithin) return; // un curseur est en train de bouger
                 screens = l; Show();
             }
+            int stamp = Brightness.Stamp; w.Refresh += () => { if (stamp == Brightness.Stamp) return; stamp = Brightness.Stamp; Load(); };
             Show(); Load();
             return Card(Ui.Stack(Header("Écrans", "cc-screen", () => go(Panels.Screen), Link(null, "Éclairage nocturne", "cc-night", () => { w.Dismiss(); Shell.Open("ms-settings:nightlight"); })), list));
         }

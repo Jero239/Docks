@@ -95,13 +95,17 @@ namespace Docks
         public static void SignOut() => Shell.Hidden("shutdown.exe", "/l");
     }
 
-    class Screen_ { public string Name; public int Value, Min, Max; public Action<int> Write; }
+    class Screen_ { public string Name; public int Value, Min, Max; public Func<int, bool> Write; }
 
     /// <summary>Luminosité : écrans externes (DDC/CI) et écran intégré (WMI). Lent, donc jamais sur le fil de l'interface.</summary>
     static class Brightness
     {
         static readonly Dictionary<string, int> pending = new Dictionary<string, int>();
         static readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
+        // Juste après un changement, beaucoup d'écrans donnent encore l'ancienne valeur.
+        static readonly Dictionary<string, (int v, DateTime at)> recent = new Dictionary<string, (int, DateTime)>();
+        /// <summary>Change quand un mode a touché à la luminosité : les curseurs affichés se relisent.</summary>
+        public static int Stamp;
 
         public static Task<List<Screen_>> Read() => Task.Run(async () =>
         {
@@ -138,6 +142,8 @@ namespace Docks
             }
             catch (ManagementException) { /* pas d'écran intégré */ }
             catch (COMException) { }
+            if (Environment.GetEnvironmentVariable("DOCKS_ECRAN") is string fake) list.Add(new Screen_ { Name = "Écran d'essai", Min = 0, Max = 100, Value = int.Parse(System.IO.File.ReadAllText(fake)), Write = v => { System.IO.File.WriteAllText(fake, v.ToString()); return true; } }); // la machine d'essai n'a pas d'écran réglable
+            lock (pending) foreach (var s in list) if (recent.TryGetValue(s.Name, out var r) && (DateTime.Now - r.at).TotalSeconds < 5) s.Value = r.v;
             return list;
         });
 
@@ -145,7 +151,7 @@ namespace Docks
         public static async void Set(Screen_ s, int v)
         {
             bool running;
-            lock (pending) { running = pending.ContainsKey(s.Name); pending[s.Name] = v; }
+            lock (pending) { running = pending.ContainsKey(s.Name); pending[s.Name] = v; recent[s.Name] = (v, DateTime.Now); }
             if (running) return;
             await gate.WaitAsync();
             try
@@ -155,7 +161,7 @@ namespace Docks
                 {
                     int want;
                     lock (pending) { want = pending[s.Name]; if (want == done) { pending.Remove(s.Name); return; } }
-                    await Task.Run(() => s.Write(want));
+                    await Task.Run(() => { for (int i = 0; i < 4 && !s.Write(want); i++) Thread.Sleep(250); });
                     done = want;
                 }
             }
@@ -163,18 +169,19 @@ namespace Docks
             finally { gate.Release(); }
         }
 
-        static void WriteDdc(IntPtr hm, int idx, int v)
+        static bool WriteDdc(IntPtr hm, int idx, int v)
         {
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n) || idx >= n) return;
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n) || idx >= n) return false;
             var arr = new PHYSICAL_MONITOR[n];
-            if (!GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) return;
-            SetMonitorBrightness(arr[idx].h, (uint)v);
-            DestroyPhysicalMonitors(n, arr);
+            if (!GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) return false;
+            bool ok = SetMonitorBrightness(arr[idx].h, (uint)v);
+            DestroyPhysicalMonitors(n, arr); return ok;
         }
-        static void WriteWmi(int v)
+        static bool WriteWmi(int v)
         {
             using (var s = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods"))
                 foreach (ManagementObject o in s.Get()) o.InvokeMethod("WmiSetBrightness", new object[] { 1u, (byte)v });
+            return true;
         }
 
         /// <summary>Le nom que l'écran donne lui-même (« DELL AW2523HF »), par sortie Windows (« \\.\DISPLAY1 »).</summary>

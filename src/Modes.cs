@@ -34,14 +34,21 @@ namespace Docks
         public static Mode Active { get; private set; }
         // Pour revenir comme avant ; ce que l'utilisateur a changé entre-temps n'est pas défait.
         static readonly List<Func<Task>> undo = new List<Func<Task>>(); static bool busy;
+        // La luminosité d'avant le mode, écran par écran : elle revient toujours, même baissée à la main entre-temps.
+        static Dictionary<string, int> lights;
 
         /// <summary>Passe à ce mode, ou le quitte (null). À appeler depuis le fil de l'interface.</summary>
         public static async Task Use(Mode m)
         {
-            if (busy) return; busy = true;
+            Active = m; if (busy) return; busy = true; // un clic pendant le changement est pris en compte juste après
+            try { do { m = Active; await Apply(m); } while (Active != m); }
+            finally { busy = false; }
+        }
+        static async Task Apply(Mode m)
+        {
             try
             {
-                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); Active = m; if (m == null) return;
+                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); if (m == null) { await Light(null); return; }
                 if (m.Output != null)
                 {
                     string Now() => Audio.Outputs().FirstOrDefault(o => o.Default)?.Id;
@@ -54,15 +61,23 @@ namespace Docks
                 }
                 if (m.Dnd is bool dnd && await Task.Run(() => Docks.Dnd.Get()) != dnd && await Task.Run(() => Docks.Dnd.Set(dnd))) undo.Add(() => Task.Run(() => { if (Docks.Dnd.Get() == dnd) Docks.Dnd.Set(!dnd); }));
                 if (m.Awake is bool on && Docks.Awake.Active != on) { Docks.Awake.Set(on); undo.Add(() => { if (Docks.Awake.Active == on) Docks.Awake.Set(!on); return Task.CompletedTask; }); }
-                if (m.Light is int light)
-                    foreach (var s in await Brightness.Read())
-                    {
-                        int was = s.Value, want = s.Min + (int)Math.Round((s.Max - s.Min) * light / 100.0); if (was == want) continue;
-                        s.Value = want; Brightness.Set(s, want); undo.Add(() => { Brightness.Set(s, was); return Task.CompletedTask; });
-                    }
+                await Light(m.Light);
             }
             catch (Exception e) { Log.Write("Mode " + m?.Name, e); }
-            finally { busy = false; }
+        }
+        /// <summary>Met les écrans à cette luminosité, ou à celle d'avant le mode (null).</summary>
+        static async Task Light(int? percent)
+        {
+            var all = await Brightness.Read(); bool leaving = Active == null; if (leaving && lights == null) return;
+            // Au retour d'un jeu, un écran met parfois un instant à répondre.
+            for (int i = 0; leaving && i < 4 && lights.Keys.Any(k => all.All(s => s.Name != k)); i++) { await Task.Delay(700); all = await Brightness.Read(); }
+            if (lights == null) lights = new Dictionary<string, int>();
+            foreach (var s in all)
+            {
+                if (!lights.TryGetValue(s.Name, out var was)) { if (leaving) continue; lights[s.Name] = was = s.Value; }
+                int want = percent is int p ? s.Min + (int)Math.Round((s.Max - s.Min) * p / 100.0) : was; if (s.Value != want) Brightness.Set(s, want);
+            }
+            if (leaving) lights = null; Brightness.Stamp++;
         }
 
         /// <summary>La rangée de boutons du panneau Paramètres.</summary>
