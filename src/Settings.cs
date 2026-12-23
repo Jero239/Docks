@@ -55,6 +55,8 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>Ordre des cases du dock, choisi en les glissant ; null : celui de départ.</summary>
+        [DataMember(EmitDefaultValue = false)] public List<string> Order;
         /// <summary>Modes en un clic (Jeu, Travail, Nuit au départ).</summary>
         [DataMember] public List<Mode> Modes;
         /// <summary>Dernières couleurs prises à la pipette, de la plus récente à la plus ancienne.</summary>
@@ -81,7 +83,9 @@ namespace Docks
                     if (!File.Exists(f)) continue;
                     if (!File.ReadAllText(f).TrimEnd().EndsWith("}")) throw new InvalidDataException("Fichier incomplet"); // sinon lu quand même, le reste par défaut
                     using (var s = File.OpenRead(f)) Current = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s);
-                    if (Current != null) break;
+                    if (Current == null) continue;
+                    if (f == Before) File.Copy(Before, File_, true); // sinon le prochain enregistrement garderait le fichier abîmé comme copie d'avant
+                    break;
                 }
                 catch (Exception e)
                 {
@@ -124,7 +128,15 @@ namespace Docks
                 using (var k = Registry.CurrentUser.CreateSubKey(Run))
                     if (value) k.SetValue("Docks", "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\"");
                     else k.DeleteValue("Docks", false);
+                Hurry(value);
             }
+        }
+        /// <summary>À l'ouverture de session, Windows fait attendre les programmes (10 secondes, puis que le PC se calme). On lève cette attente.</summary>
+        public static void Hurry(bool on)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize"))
+                foreach (var n in new[] { "StartupDelayInMSec", "WaitForIdleState" })
+                    if (!on) k.DeleteValue(n, false); else if (k.GetValue(n) == null) k.SetValue(n, 0, RegistryValueKind.DWord);
         }
     }
 }

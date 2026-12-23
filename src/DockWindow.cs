@@ -55,7 +55,7 @@ namespace Docks
         double pxScale = 1; bool rendering, hiddenForGame, placed;
         Tile hover, noticeTile; double noticeEnd;
         // glisser-déposer interne
-        Tile pressed; Point pressAt; bool dragging, tearing;
+        Tile pressed; Point pressAt; bool dragging, tearing, moved;
 
         static Settings S => Settings.Current;
         double ColumnWidth => baseSize + 2 * Pad;
@@ -74,10 +74,10 @@ namespace Docks
             Panel.SetZIndex(bubble, 10);
             Content = canvas;
 
-            BuildTiles();
+            Chrono.Step("fenêtre"); BuildTiles(); Chrono.Step("cases");
             new WindowInteropHelper(this).Owner = main.Drop.Hwnd;
             SourceInitialized += OnSource;
-            Loaded += (s, e) => { Hotkey(true); Place(); main.Drop.Show(true); Wake(); Captures(); KeepClips(); };
+            Loaded += (s, e) => { Chrono.Step("chargé"); Hotkey(true); Place(); Chrono.Step("placé"); main.Drop.Show(true); Wake(); Captures(); Chrono.Step("captures"); KeepClips(); Chrono.Step("copies"); };
             settle.Tick += (s, e) => { settle.Stop(); Settings.Save(); UpdateAppBar(Screen); };
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
@@ -88,7 +88,7 @@ namespace Docks
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
-            second.Start(); Tick();
+            Chrono.Step("événements"); second.Start(); Tick(); Chrono.Step("relevé");
             Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => LookForUpdate(false));
         }
 
@@ -198,7 +198,7 @@ namespace Docks
             var order = new List<Tile>();
             Tile Reuse(string id, Func<Tile> make) { var t = tiles.FirstOrDefault(x => x.Id == id && !x.Leaving) ?? make(); order.Add(t); return t; }
             bool Has(string id) => !S.Hidden.Contains(id);
-            void Sep(string id) { if (order.Count > 0 && !order[order.Count - 1].IsSeparator) Reuse(id, () => new Tile(id, TileKind.Separator, null)); }
+            void Sep(string id) { Reuse(id, () => new Tile(id, TileKind.Separator, null)); }
 
             if (Has("apps")) Control("apps", "\uF0E2", () => "Applications", Panels.AllApps);
             foreach (var f in S.Favorites) Reuse("fav:" + f.Path, () => FavTile(f)).Fav = f;
@@ -229,7 +229,8 @@ namespace Docks
                 t.Menu = w => Ui.Menu(w, ("Ouvrir", () => Shell.Open("shell:RecycleBinFolder")),
                     ("Vider la corbeille…", () => ShowPanel(t, p => Ui.Confirm(p, "Vider la corbeille ?", "Les éléments seront supprimés définitivement.", "Vider la corbeille", Trash.Empty))));
             });
-            if (order[order.Count - 1].IsSeparator) order.RemoveAt(order.Count - 1);
+            order = Arrange(order.Select(t => t.Id).ToList()).Select(id => order.First(t => t.Id == id)).ToList();
+            for (int i = order.Count - 1; i >= 0; i--) if (order[i].IsSeparator && (i == 0 || i == order.Count - 1 || order[i + 1].IsSeparator)) order.RemoveAt(i);
             Reconcile(order);
 
             shapeKey = Key();
@@ -302,6 +303,37 @@ namespace Docks
             return t;
         }
 
+        // ---- L'ordre choisi en glissant les cases. Vide : celui de départ.
+
+        /// <summary>Remet les cases dans l'ordre choisi. Une nouvelle case vient après celle qu'elle suit au départ ; une appli qui s'ouvre, à la suite des autres.</summary>
+        static List<string> Arrange(List<string> ids)
+        {
+            if (S.Order == null) return ids;
+            var res = S.Order.Where(ids.Contains).Distinct().ToList();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (res.Contains(ids[i])) continue;
+                int at = i == 0 ? 0 : res.IndexOf(ids[i - 1]) + 1;
+                if (ids[i].StartsWith("run:"))
+                {
+                    int end = res.IndexOf("s1"); if (end < 0) end = res.Count;
+                    at = res.FindLastIndex(Math.Max(0, end - 1), end, x => x.StartsWith("fav:") || x.StartsWith("run:")) + 1; if (at == 0) at = end;
+                }
+                res.Insert(at, ids[i]);
+            }
+            return res;
+        }
+        /// <summary>Retient l'ordre affiché ; les cases absentes en ce moment gardent leur place après celle qu'elles suivaient.</summary>
+        void KeepOrder(Tile dragged)
+        {
+            var old = S.Order ?? new List<string>();
+            var now = tiles.Where(t => !t.Leaving && (!t.Id.StartsWith("run:") || t == dragged || old.Contains(t.Id))).Select(t => t.Id).ToList();
+            for (int i = 0; i < old.Count; i++) if (!now.Contains(old[i])) now.Insert(i == 0 ? 0 : now.IndexOf(old[i - 1]) + 1, old[i]);
+            S.Order = now; S.Favorites = S.Favorites.OrderBy(f => now.IndexOf("fav:" + f.Path)).ToList();
+            Settings.Save(); BuildTiles(); Place();
+        }
+        public void ResetOrder() { S.Order = null; Settings.Save(); BuildTiles(); Place(); }
+
         /// <summary>Épingle une appli ouverte.</summary>
         public void Pin(Tile t)
         {
@@ -309,13 +341,19 @@ namespace Docks
             var shell = w0.Aumid != null ? Apps.AppsFolder + w0.Aumid : null;
             bool useShell = shell != null && Icons.DisplayName(shell) != null;
             if (!useShell && w0.Exe == null) return;
-            AddFavorite(new Favorite { Name = t.Label, Path = useShell ? shell : w0.Exe, Exe = w0.Exe, Aumid = w0.Aumid });
+            AddFavorite(new Favorite { Name = t.Label, Path = useShell ? shell : w0.Exe, Exe = w0.Exe, Aumid = w0.Aumid }, -1, t.Id, true);
         }
-        public void AddFavorite(Favorite f, int at = -1)
+        /// <param name="by">Case devant laquelle la mettre, ou dont elle prend la place.</param>
+        public void AddFavorite(Favorite f, int at = -1, string by = null, bool replace = false)
         {
             if (S.Favorites.Any(x => string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase))) return;
             S.Favorites.Insert(at < 0 ? S.Favorites.Count : Math.Min(at, S.Favorites.Count), f);
             S.HiddenApps.RemoveAll(x => Same(x, f));
+            if (S.Order != null)
+            {
+                S.Order.Remove("fav:" + f.Path); int i = by == null ? -1 : S.Order.IndexOf(by);
+                if (i >= 0) { S.Order.Insert(i, "fav:" + f.Path); if (replace) S.Order.Remove(by); }
+            }
             Settings.Save(); ScanWindows(); BuildTiles(); Place();
         }
         static bool Same(Favorite a, Favorite b)
@@ -716,7 +754,7 @@ namespace Docks
         {
             var run = loose.Keys.Select(k => "run:" + k).ToList();
             var cur = tiles.Where(t => !t.Leaving && t.Id.StartsWith("run:")).Select(t => t.Id).ToList();
-            return run.SequenceEqual(cur) && Cover != null == (track != null && Music.Docked) ? shapeKey : null;
+            return run.OrderBy(x => x).SequenceEqual(cur.OrderBy(x => x)) && Cover != null == (track != null && Music.Docked) ? shapeKey : null;
         }
 
         // ------------------------------------------------------------------ Panneaux
@@ -750,7 +788,7 @@ namespace Docks
         {
             var p = e.GetPosition(canvas);
             main.MouseY = p.Y; slideGoal = 0;
-            if (pressed != null && !dragging && pressed.Kind == TileKind.App && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
+            if (pressed != null && !dragging && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
             main.ZoomGoal = 1;
             var t = Under(p);
@@ -776,9 +814,9 @@ namespace Docks
         {
             var t = pressed; bool wasDrag = dragging, tear = tearing;
             var over = Under(e.GetPosition(canvas));
-            CancelDrag(); ReleaseMouseCapture();
+            bool change = moved; CancelDrag(); ReleaseMouseCapture();
             if (t == null) return;
-            if (wasDrag) { if (tear) Remove(t); else Settings.Save(); }
+            if (wasDrag) { if (change) KeepOrder(t); if (tear) Remove(t); }
             else if (over == t) { if (panel != null && panelTile != t) panel.Dismiss(); t.Click?.Invoke(); }
             if (!IsMouseOver) Leave();
         }
@@ -786,33 +824,28 @@ namespace Docks
         void CancelDrag()
         {
             if (pressed != null) { pressed.Opacity = 1; Panel.SetZIndex(pressed, 0); }
-            pressed = null; dragging = tearing = false; Wake();
+            pressed = null; dragging = tearing = moved = false; Wake();
         }
 
-        /// <summary>Glisser verticalement réordonne ; glisser loin vers la gauche retire du dock.</summary>
+        /// <summary>Glisser verticalement réordonne ; glisser une appli loin vers la gauche la retire du dock.</summary>
         void Drag(Point p)
         {
             main.ZoomGoal = 0;
-            tearing = p.X < ActualWidth - ColumnWidth - Edge - 60;
+            tearing = pressed.Kind == TileKind.App && p.X < ActualWidth - ColumnWidth - Edge - 60;
             pressed.Opacity = tearing ? .45 : .9;
             if (tearing) { bubbleText.Text = "Retirer du dock"; PlaceBubble(p.Y, p.X - 40); FadeBubble(1); }
             else
             {
                 HideBubble();
-                var over = pressed.Fav == null ? null : tiles.FirstOrDefault(t => t.Fav != null && t != pressed && !t.Leaving && p.Y > t.Top && p.Y < t.Top + t.Size);
-                if (over != null)
+                // Sa place : après toutes les cases dont elle a dépassé la moitié, comme si elle n'était pas là.
+                int from = tiles.IndexOf(pressed), to = 0; double room = Slot(pressed, pressed.Size);
+                for (int i = 0; i < tiles.Count; i++)
+                    if (i != from && p.Y > tiles[i].Top - tiles[i].Offset + tiles[i].Size / 2 - (i > from ? room / 2 : -room / 2)) to = i < from ? i + 1 : i;
+                if (to != from)
                 {
-                    int a = S.Favorites.IndexOf(pressed.Fav), b = S.Favorites.IndexOf(over.Fav);
-                    double mid = over.Top + over.Size / 2;
-                    if (a < b && p.Y > mid - over.Size / 4 || a > b && p.Y < mid + over.Size / 4)
-                    {
-                        S.Favorites.RemoveAt(a); S.Favorites.Insert(b, pressed.Fav);
-                        int ia = tiles.IndexOf(pressed), ib = tiles.IndexOf(over);
-                        // Les voisines glissent vers leur nouvelle place au lieu d'y sauter.
-                        double step = (pressed.Size + Gap) * (ia < ib ? 1 : -1);
-                        foreach (var t in tiles.GetRange(Math.Min(ia, ib), Math.Abs(ia - ib) + 1)) if (t != pressed) t.Offset += step;
-                        tiles.RemoveAt(ia); tiles.Insert(ib, pressed); shapeKey = Key();
-                    }
+                    // Les voisines glissent vers leur nouvelle place au lieu d'y sauter.
+                    foreach (var t in tiles.GetRange(Math.Min(from, to), Math.Abs(from - to) + 1)) if (t != pressed) t.Offset += from < to ? room : -room;
+                    tiles.RemoveAt(from); tiles.Insert(to, pressed); shapeKey = Key(); moved = true;
                 }
             }
             dragPoint = p; Wake();
@@ -842,7 +875,7 @@ namespace Docks
             else
             {
                 int at = t?.Fav != null ? S.Favorites.IndexOf(t.Fav) : -1;
-                foreach (var f in files) AddFavorite(Apps.FromFile(f), at < 0 ? -1 : at++);
+                foreach (var f in files) AddFavorite(Apps.FromFile(f), at < 0 ? -1 : at++, t?.Id);
             }
             Leave();
         }

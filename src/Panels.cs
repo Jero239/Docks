@@ -677,6 +677,7 @@ namespace Docks
             root.Children.Add(Ui.Row("\uE8D6", "Musique : " + MusicPlaces.First(m => m.where == S.Music).name.ToLowerInvariant().Replace("paramètres", "Paramètres") + "…", () => Sub(x => MusicPlace(x, dock))));
             root.Children.Add(Ui.Row("\uE7FC", "Modes…", () => ModesPage(w)));
             root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
+            if (S.Order != null) { Button back = null; back = Ui.Row("\uE72C", "Remettre l'ordre de départ", () => { dock.ResetOrder(); root.Children.Remove(back); }); root.Children.Add(back); }
             root.Children.Add(Ui.Row("\uE945", "Alléger Windows…", () => Sub(Lighter)));
             root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));
             void ModesPage(PanelWindow x) => x.Navigate(y => ControlCenter.Page(y, "Réglages", () => y.Navigate(z => ControlCenter.Settings(z, dock)), z => Modes.List(z, page => z.Navigate(q => ControlCenter.Page(q, "Modes", () => ModesPage(q), page)))));

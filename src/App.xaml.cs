@@ -10,6 +10,12 @@ using Windows_RadioKind = global::Windows.Devices.Radios.RadioKind;
 
 namespace Docks
 {
+    static class Chrono
+    {
+        static readonly string file = Environment.GetEnvironmentVariable("DOCKS_CHRONO"); static readonly StringBuilder b = new StringBuilder(); static readonly DateTime t0 = System.Diagnostics.Process.GetCurrentProcess().StartTime;
+        public static void Step(string n) { if (file != null) b.Append($"{n} {(DateTime.Now - t0).TotalMilliseconds:0} | "); }
+        public static void End() { if (file != null) File.AppendAllText(file, b + "\r\n"); }
+    }
     public partial class App : Application
     {
         Mutex single;
@@ -17,7 +23,7 @@ namespace Docks
 
         protected override async void OnStartup(StartupEventArgs e)
         {
-            base.OnStartup(e);
+            Chrono.Step("entrée"); base.OnStartup(e);
             DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; };
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, a) => { Log.Write("Erreur de tâche", a.Exception); a.SetObserved(); };
 
@@ -27,7 +33,7 @@ namespace Docks
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better) { UseShellExecute = false }).Dispose(); Shutdown(); return; }
                 catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
 
-            single = new Mutex(true, "Docks.SingleInstance", out var first);
+            Chrono.Step("copie"); single = new Mutex(true, "Docks.SingleInstance", out var first);
             bool updated = e.Args.Contains("--updated");
             if (!first && updated) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancienne version se ferme
             if (!first) { Shutdown(); return; }
@@ -38,11 +44,12 @@ namespace Docks
             if (S.Favorites == null) { S.Favorites = Apps.Defaults(); S.HiddenApps = new List<Favorite>(); Settings.Save(); }
             // Venant d'une version sans cette liste : ce qui a été retiré des favoris de départ ne doit plus s'afficher.
             if (S.HiddenApps == null) { S.HiddenApps = Apps.Defaults().Where(d => !S.Favorites.Any(f => string.Equals(f.Path, d.Path, StringComparison.OrdinalIgnoreCase))).ToList(); Settings.Save(); }
-            Theme.Apply();
+            Chrono.Step("réglages"); Theme.Apply(); Chrono.Step("thème");
             if (Theme.Transparency) { await Backdrop.Probe(); Theme.Apply(); }
-            dock = new DockWindow();
-            dock.Show();
-            MouseBattery.Start();
+            Chrono.Step("flou"); dock = new DockWindow(); Chrono.Step("construit");
+            dock.Show(); Chrono.Step("montré");
+            int im = 0; EventHandler r = null; r = (s, a) => { if (im == 0) Chrono.Step("image 1"); if (++im == 3) { Chrono.Step("image 3"); Chrono.End(); System.Windows.Media.CompositionTarget.Rendering -= r; } }; System.Windows.Media.CompositionTarget.Rendering += r;
+            MouseBattery.Start(); Chrono.Step("souris");
             if (updated)
             {
                 _ = System.Threading.Tasks.Task.Run(Updater.Clean);

@@ -47,7 +47,7 @@ namespace Docks
                     }
                     k.SetValue("Exe", Exe);
                 }
-                if (Settings.AutoStart && !Same(Settings.AutoStartExe, Exe)) Settings.AutoStart = true;
+                if (Settings.AutoStart) { if (Same(Settings.AutoStartExe, Exe)) Settings.Hurry(true); else Settings.AutoStart = true; }
             }
             catch (Exception e) { Log.Write("Recherche de la copie la plus récente", e); }
             return null;

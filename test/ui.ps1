@@ -206,6 +206,15 @@ function Drag($x1, $y1, $x2, $y2, $shot) {
   Start-Sleep -Milliseconds 400; if ($shot) { Shot $shot }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
   [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
 }
+# Toutes les cases se rangent en les glissant, même d'un groupe à l'autre
+function Ids { $l = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) { if ($e.Current.AutomationId -match '^(fav:|run:|apps$|clock$|bell$|mouse$|settings$|pick$|tray$|downloads$|trash$)') { [pscustomobject]@{ Id = $e.Current.AutomationId; Y = $e.Current.BoundingRectangle.Y } } } }; @($l | sort Y | % Id) }
+function Vers($id, $sur, $dy, $shot) { $c = Center (Tile $id); $d = Center (Tile $sur); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$d[1] + $dy) $shot; "Ordre : $((Ids) -join ' ')" | Out-Host }
+$avant = Ids; "Ordre : $($avant -join ' ')"; Check 'toutes les cases sont lues' ($avant.Count -ge 11)
+Vers 'trash' 'apps' -10 '1A-ranger'; Check 'la corbeille passe tout en haut' ((Ids)[0] -eq 'trash')
+Vers 'bell' 'fav:C:\Windows\explorer.exe' -10; $l = Ids; Check 'les notifications passent au milieu des applis' ($l.IndexOf('bell') -eq $l.IndexOf('fav:C:\Windows\explorer.exe') - 1)
+$r = @(Ids) -like 'run:*' | Select-Object -First 1; Vers $r 'downloads' 15; Check 'une appli ouverte passe tout en bas' ((Ids)[-1] -eq $r); Shot '1B-range'
+$l = Ids; Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre reste après un redémarrage' (((Ids) -join ' ') -eq ($l -join ' '))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Outside; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre de départ revient' (((Ids) -join ' ') -eq ($avant -join ' '))
 $f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
 $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
 

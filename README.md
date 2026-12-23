@@ -39,7 +39,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
 | Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, presse-papiers, raccourcis, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
 
-**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
+**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
 **Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Recherche*, et il est rendu aux jeux pendant une partie.
 
