@@ -517,7 +517,7 @@ Check 'les deux grosses applications sont listées' ((By-Name 'Fermer Gourmand')
 $m0 = Prive 'Cachette'; Click-Tile 'mem-free'; Start-Sleep 5; $m1 = Prive 'Cachette'; Shot '8B-liberee'; "Cachette : $m0 Mo, puis $m1 Mo ; annoncé : $((Tile 'mem-said').Current.Name)"
 Check 'elle prenait bien 400 Mo' ($m0 -ge 380); Check 'elle en rend' ($m1 -lt $m0 / 2); Check 'le gain est annoncé' ((Tile 'mem-said').Current.Name -like '* libérés'); Check 'rien n''est fermé' (@(Get-Process Gourmand, Cachette -ErrorAction SilentlyContinue).Count -eq 2)
 $c = Center (By-Name 'Fermer Gourmand'); Click-At $c[0] $c[1]; Start-Sleep 5; Check 'la croix ferme l''application' (-not (Get-Process Gourmand -ErrorAction SilentlyContinue)); Check 'et sa ligne s''en va' (-not (By-Name 'Fermer Gourmand'))
-$c = Center (By-Name 'Fermer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 1; Shot '8C-forcer'; Check 'sans fenêtre, il faut confirmer' ([bool](Get-Process Cachette -ErrorAction SilentlyContinue) -and [bool](By-Name 'Forcer Cachette'))
+$c = Center (By-Name 'Fermer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 1; Shot '8C-forcer'; for ($i = 0; $i -lt 10 -and -not (By-Name 'Forcer Cachette'); $i++) { Start-Sleep -Milliseconds 300 }; "« Forcer » lu après $i essais"; Check 'sans fenêtre, il faut confirmer' ([bool](By-Name 'Forcer Cachette')); Check 'et elle tourne encore' ([bool](Get-Process Cachette -ErrorAction SilentlyContinue))
 $c = Center (By-Name 'Forcer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 4; Check 'puis elle s''arrête' (-not (Get-Process Cachette -ErrorAction SilentlyContinue)); Shot '8D-apres'; Outside
 
 # 13. Étagère
