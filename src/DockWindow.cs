@@ -510,7 +510,7 @@ namespace Docks
             if (trashCount != d.trash)
             {
                 bool flip = trashCount > 0 != d.trash > 0; trashCount = d.trash;
-                if (flip) { var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(Trash.Path, fresh: true)); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => t.Image = img); }
+                if (flip) { var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(Trash.Path, fresh: true)); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => { t.Image = img; if (Anim.On) t.Push = 1.6; }); Wake(); }
             }
         }
         ControlFace Face(string id) => faces.TryGetValue(id, out var f) ? f : null;
@@ -518,7 +518,7 @@ namespace Docks
         void UpdateState()
         {
             Face("settings")?.Active(dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
-            if (!S.Hidden.Contains("bell")) Face("bell")?.Active(History.Unseen > 0 ? "Red" : null);
+            if (!S.Hidden.Contains("bell")) { int left = History.Unseen; Face("bell")?.Active(left > 0 ? "Red" : null); if (left > rung && rung >= 0) Anim.Swing(Face("bell")?.Sign); rung = left; }
             if (!S.Hidden.Contains("clock")) { if (tiles.FirstOrDefault(t => t.Id == "clock" && !t.Leaving) is Tile c) { ((ClockFace)c.Child).Update(); if (c.Tall != ClockFace.Tall) { c.Tall = ClockFace.Tall; Place(); } } _ = Weather.Refresh(); }
         }
 
@@ -589,6 +589,7 @@ namespace Docks
             Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(c), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers.", keep: false);
         }
         /// <summary>La pipette seule, sans la barre de capture.</summary>
+        int rung = -1; // notifications déjà annoncées par la cloche
         public async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }

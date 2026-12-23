@@ -57,7 +57,7 @@ namespace Docks
         /// <summary>Se balance, comme une cloche.</summary>
         public static void Swing(FrameworkElement e, double turn = 16)
         {
-            if (!On || !(Body(e) is TransformGroup g)) return; var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop }; int t = 0; var f = Still(new SineEase { EasingMode = EasingMode.EaseInOut });
+            if (!On || e == null || !(Body(e) is TransformGroup g)) return; var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop }; int t = 0; var f = Still(new SineEase { EasingMode = EasingMode.EaseInOut });
             foreach (var v in new[] { 0, turn, -turn * .8, turn * .55, -turn * .3, turn * .12, 0 }) { a.KeyFrames.Add(new EasingDoubleKeyFrame(v, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(t)), f)); t += 115; }
             g.Children[1].BeginAnimation(RotateTransform.AngleProperty, a);
         }

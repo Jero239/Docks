@@ -776,6 +776,19 @@ foreach ($sujet in $themes) {
   if ($sujet -eq 'Commandes') {
     foreach ($k in '7', '×', '8', '=') { Bouton 'calc' "Touche $k"; "Touche $k : $(@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'calc-show'))) { "$($w.Current.AutomationId)=$($e.Current.Name)" } }) -join ', ')" }; "Calculatrice : $(Texte 'calc-show')"; Check 'la calculatrice compte' ((Texte 'calc-show') -eq '56'); Bouton 'quick' 'Garder l''écran allumé'; Check 'un bouton rapide agit' ((State 'quick-awake') -eq 'activé'); Bouton 'quick' 'Garder l''écran allumé'
     Bouton 'modes' 'Mode Travail'; Start-Sleep 2; Shot 'SG4-mode'; Bouton 'modes' 'Mode Travail'
+    $c = (@(Win 'desk-quick')[0]).Current.BoundingRectangle; Click-At ($c.X + 8) ($c.Y + 8) $true; Start-Sleep 1; Click-Row 'Modifier…'; Start-Sleep 1; Click-Row 'Verrouiller'; Start-Sleep 1; Shot 'SG4-boutons'; $k = @((Reglages).Widgets | ? { $_.Kind -eq 'quick' -and $_.Keys })[0].Keys; "Boutons : $($k -join ', ')"; Check 'les boutons rapides se choisissent' ($k.Count -in 4, 7); Outside
+  }
+  if ($sujet -eq 'Fichiers') {
+    # Modifier un widget : ses propres applis, sans toucher à celles du dock
+    function Droit($id) { $c = (@(Win "desk-$id")[0]).Current.BoundingRectangle; Click-At ($c.X + 14) ($c.Y + 14) $true; Start-Sleep 1 }
+    function Du-Widget { @((Reglages).Widgets | ? { $_.Kind -eq 'apps' -and $_.Apps }) }
+    $dock = @((Reglages).Favorites).Count; Droit 'apps'; Shot 'SG5-menu'; Click-Row 'Modifier…'; Start-Sleep 1; Shot 'SG5-modifier'; $n = (By-Id 'edit-app').Count; "Applis du widget : $n"; Check 'la page montre ses applis' ($n -gt 0)
+    $nom = (By-Id 'edit-app')[0].Current.Name.Replace('Changer ', ''); Click-Row "Retirer $nom"; Start-Sleep 1; Check 'une appli se retire du widget' ((By-Id 'edit-app').Count -eq $n - 1 -and @((Du-Widget)[0].Apps).Count -eq $n - 1); Check 'et reste dans le dock' (@((Reglages).Favorites).Count -eq $dock)
+    Click-Row 'Ajouter une appli…'; Start-Sleep 3; [Windows.Forms.SendKeys]::SendWait('notepad'); Start-Sleep 2; Shot 'SG5-choisir'; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1; Shot 'SG5-ajoutee'; $l = @((Du-Widget)[0].Apps | % { $_.Name }); "Maintenant : $($l -join ', ')"; Check 'une autre s''ajoute' ($l.Count -eq $n -and $l[-1] -like 'Notepad*')
+    Click-Row 'Reprendre celles du dock'; Start-Sleep 1; Check 'celles du dock reviennent' (@(Du-Widget).Count -eq 0); Outside
+    # Bloqués : ils ne bougent plus
+    $av = (@(Win 'desk-trash')[0]).Current.BoundingRectangle; Droit 'trash'; Click-Row 'Bloquer les widgets'; Start-Sleep 1; Glide ([int]$av.X + 14) ([int]$av.Y + 14) ([int]$av.X - 300) ([int]$av.Y + 200); Start-Sleep 1; Check 'bloqué, un widget ne bouge plus' ((@(Win 'desk-trash')[0]).Current.BoundingRectangle -eq $av)
+    Get-Process explorer | ? { $_.MainWindowHandle -ne 0 } | % { [void]$_.CloseMainWindow() }; Start-Sleep 1; Keys 0x5B 0x4D; Start-Sleep 1; Droit 'trash'; Shot 'SG5-bloque'; $lignes = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }); Check 'ni retiré par mégarde' ($lignes -notcontains 'Retirer'); Click-Row 'Débloquer les widgets'; Start-Sleep 1; Check 'puis débloqué' (-not (Reglages).WidgetsLocked)
   }
   if ($sujet -eq 'Perso') {
     Ouvrir-Widget 'todo'; [Windows.Forms.SendKeys]::SendWait('Acheter du pain{ENTER}'); [Windows.Forms.SendKeys]::SendWait('Appeler maman{ENTER}'); Start-Sleep 1; Shot 'SG6-taches'; Outside; Ouvrir-Widget 'note'; [Windows.Forms.SendKeys]::SendWait('Penser aux billets de train'); Start-Sleep 1; Shot 'SG6-note'; Outside; Start-Sleep 1

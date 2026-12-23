@@ -75,6 +75,8 @@ namespace Docks
         [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water, VmOut = -1, VmMic = -1; [DataMember] public bool Voicemeeter = true; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>
         [DataMember] public List<Spot> Widgets = new List<Spot>();
+        /// <summary>Les widgets restent où ils sont : ni déplacés, ni agrandis, ni retirés par mégarde.</summary>
+        [DataMember] public bool WidgetsLocked; [DataMember] public int WaterGoal;
         /// <summary>Faux dans les réglages d'avant la case Outils : elle remplace alors les cases Pipette et Étagère.</summary>
         [DataMember] public bool Tools;
         /// <summary>Applis retirées du dock : elles n'y reviennent pas quand elles sont ouvertes.</summary>

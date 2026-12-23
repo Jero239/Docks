@@ -186,7 +186,7 @@
     </Style>
     <DataTemplate x:Key="AppTemplate">
       <DockPanel Height="34">
-        <Button DockPanel.Dock="Right" Style="{StaticResource Row}" MinHeight="28" Width="28" Padding="0" Tag="pin" HorizontalContentAlignment="Center"
+        <Button DockPanel.Dock="Right" Style="{StaticResource Row}" MinHeight="28" Width="28" Padding="0" Tag="pin" HorizontalContentAlignment="Center" Visibility="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}, TargetNullValue=Visible}"
                 AutomationProperties.Name="{Binding PinHelp}">
           <TextBlock Text="{Binding PinGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="12" Foreground="{DynamicResource Accent}"/>
         </Button>

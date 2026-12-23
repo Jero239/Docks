@@ -310,19 +310,22 @@ namespace Docks
 
         // ------------------------------------------------------------------ Applications
 
-        public static UIElement AllApps(PanelWindow w)
+        public static UIElement AllApps(PanelWindow w) => AllApps(w, null);
+        /// <param name="choose">Pour choisir une application au lieu de l'ouvrir.</param>
+        public static UIElement AllApps(PanelWindow w, Action<AppInfo> choose)
         {
             var root = new DockPanel { Width = 330, Height = 520 };
             var box = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(0, 0, 0, 8) };
             AutomationProperties.SetName(box, "Rechercher une application");
             var hint = Ui.Text("Rechercher", 13, false, "Fg2").With(t => { t.IsHitTestVisible = false; t.Margin = new Thickness(12, 0, 0, 8); });
             var top = new Grid(); top.Children.Add(box); top.Children.Add(hint); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-            var foot = Ui.Wrap("Clique pour ouvrir. Le bouton + garde l'application dans le dock."); DockPanel.SetDock(foot, Dock.Bottom); foot.Margin = new Thickness(8, 8, 8, 0); root.Children.Add(foot);
+            var foot = Ui.Wrap("Clique pour ouvrir. Le bouton + garde l'application dans le dock."); DockPanel.SetDock(foot, Dock.Bottom); foot.Margin = new Thickness(8, 8, 8, 0); if (choose == null) root.Children.Add(foot);
             var list = new ListBox
             {
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemTemplate = (DataTemplate)Application.Current.Resources["AppTemplate"],
                 ItemContainerStyle = (Style)Application.Current.Resources["AppItem"], FocusVisualStyle = null, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             };
+            if (choose != null) list.Tag = Visibility.Collapsed;
             ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
             VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
             VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
@@ -337,7 +340,7 @@ namespace Docks
                 list.ItemsSource = all.Where(a => box.Text == "" || cmp.IndexOf(a.Name, box.Text.Trim(), System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0).ToList();
                 if (box.Text != "" && list.Items.Count > 0) list.SelectedIndex = 0;
             }
-            void Run(AppInfo a) { if (a == null) return; w.Dismiss(); Shell.Open(a.Path); }
+            void Run(AppInfo a) { if (a == null) return; if (choose != null) { choose(a); return; } w.Dismiss(); Shell.Open(a.Path); }
             box.TextChanged += (s, e) => Filter();
             box.PreviewKeyDown += (s, e) =>
             {

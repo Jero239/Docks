@@ -54,7 +54,7 @@ namespace Docks
             }
             void Fill(List<Hit> l)
             {
-                now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0) rows.Children.Add(Ui.Line());
+                bool first = now.Count == 0; now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0) rows.Children.Add(Ui.Line());
                 foreach (var h in l)
                 {
                     var d = new DockPanel(); FrameworkElement pic; if (h.Glyph != null) pic = Ui.Glyph(h.Glyph, 18, "Accent"); else { var i = new Image(); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Show(i, h.Icon); pic = i; }
@@ -62,7 +62,7 @@ namespace Docks
                     d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Id == "find-sum" ? 18 : 14, h.Id == "find-sum"), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
                     var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 10, 5), MinHeight = 42, Focusable = false }; AutomationProperties.SetName(b, h.Title); AutomationProperties.SetAutomationId(b, h.Id); b.Click += (s, e) => Go(h); rows.Children.Add(b);
                 }
-                Mark();
+                Mark(); if (first) Anim.Cascade(rows, 0, -8);
             }
             async void Show(Image i, Func<ImageSource> icon) { try { i.Source = await Task.Run(icon); } catch (Exception e) { Log.Write("Icône d'un résultat", e); } }
         }

@@ -37,12 +37,14 @@ namespace Docks
         /// <summary>La rubrique affichée, si la fenêtre se voit.</summary>
         public static string Seen => open != null && open.WindowState != WindowState.Minimized ? last : null;
         /// <summary>Un réglage a changé ailleurs : la page est refaite.</summary>
-        public static void Again(string section) { if (Seen == section) open.Go(section); }
+        public static void Again(string section) { if (Seen == section) { open.still = true; open.Go(section); open.still = false; } }
 
         const double Head = 44, Round = 14; static Settings S => Settings.Current;
         readonly DockWindow dock; readonly Dictionary<string, Button> tabs = new Dictionary<string, Button>(); readonly TextBlock title = Ui.Text("", 24, true); readonly ScrollViewer body = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) }, side = new Border { Width = 252, BorderThickness = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(Round, 0, 0, Round) };
-        Backdrop drop; IntPtr hwnd; bool moving;
+        Backdrop drop; IntPtr hwnd; bool moving, still;
+        /// <summary>La rubrique choisie : un seul fond, qui glisse de l'une à l'autre.</summary>
+        readonly Border glow = new Border { CornerRadius = new CornerRadius(8), Height = 40, VerticalAlignment = VerticalAlignment.Top, RenderTransform = new TranslateTransform() };
 
         Prefs(DockWindow dock) : base(true)
         {
@@ -57,8 +59,9 @@ namespace Docks
                 var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 5), MinHeight = 40, Margin = new Thickness(0, 0, 0, 2) }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "set-" + id);
                 b.Click += (s, e) => Go(id); tabs[id] = b; list.Children.Add(b);
             }
-            var bar = new DockPanel(); var top = Ui.Text("Réglages", 17, true); top.Margin = new Thickness(22, 15, 12, 14); DockPanel.SetDock(top, System.Windows.Controls.Dock.Top); bar.Children.Add(top); bar.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-            side.Child = bar; side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Sep");
+            glow.SetResourceReference(Border.BackgroundProperty, "FillHover"); glow.Margin = new Thickness(12, 0, 12, 0); var both = new Grid(); both.Children.Add(glow); both.Children.Add(list);
+            var bar = new DockPanel(); var top = Ui.Text("Réglages", 17, true); top.Margin = new Thickness(22, 15, 12, 14); DockPanel.SetDock(top, System.Windows.Controls.Dock.Top); bar.Children.Add(top); bar.Children.Add(new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            Loaded += (s, e) => Glow(false); side.Child = bar; side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Sep");
 
             var win = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 8, 0) };
             foreach (var (glyph, what, id, act) in new (string, string, string, Action)[] { ("\uE921", "Réduire", "set-min", () => WindowState = WindowState.Minimized), ("\uE922", "Agrandir", "set-max", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), ("\uE8BB", "Fermer", "set-close", Close) })
@@ -83,7 +86,8 @@ namespace Docks
             drop = new Backdrop(hwnd); new WindowInteropHelper(this).Owner = drop.Hwnd;
             var a = dock.Screen.WorkingArea; Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + 60, a.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(hwnd) / 96.0; // d'abord sur le bon écran, pour prendre sa mise à l'échelle
             int w = (int)Math.Min(a.Width * .92, 1120 * k), h = (int)Math.Min(a.Height * .92, 780 * k); Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + (a.Width - w) / 2, a.Top + (a.Height - h) / 2, w, h, Native.SWP_NOACTIVATE | 4);
-            if (S.PrefsFull) WindowState = WindowState.Maximized; Show(); Under(); Native.SetForegroundWindow(hwnd); Activate(); Beat(true);
+            if (S.PrefsFull) WindowState = WindowState.Maximized; Opacity = Anim.On ? 0 : 1; Show(); Under(); Native.SetForegroundWindow(hwnd); Activate(); Beat(true);
+            if (Anim.On) { drop.FadeIn(180); BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(180))); Anim.Cascade(((ScrollViewer)((DockPanel)side.Child).Children[1]).Content is Grid g ? g.Children[1] : null, -14, 0); }
         }
         /// <summary>Garde le flou juste sous la fenêtre, et efface les widgets qu'elle recouvre.</summary>
         void Under()
@@ -111,17 +115,22 @@ namespace Docks
 
         void Go(string id)
         {
-            var it = sections.First(x => x.id == id); last = id; title.Text = it.name;
+            var it = sections.First(x => x.id == id); bool other = last != id; last = id; title.Text = it.name; if (other && IsLoaded) Anim.Enter(title, 0, 8);
             foreach (var t in tabs)
             {
-                bool on = t.Key == id; if (on) t.Value.SetResourceReference(BackgroundProperty, "FillHover"); else t.Value.Background = Brushes.Transparent;
+                bool on = t.Key == id;
                 ((TextBlock)((DockPanel)t.Value.Content).Children[1]).FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; AutomationProperties.SetItemStatus(t.Value, on ? "affiché" : "");
             }
-            Navigate(_ => it.page(this));
+            if (IsLoaded) Glow(true); Navigate(_ => it.page(this));
+        }
+        void Glow(bool slide)
+        {
+            var b = tabs[last]; double y = b.TranslatePoint(new Point(), (UIElement)glow.Parent).Y; glow.Height = Math.Max(40, b.ActualHeight); var at = (TranslateTransform)glow.RenderTransform;
+            if (slide && Anim.On) at.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(y, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out }); else { at.BeginAnimation(TranslateTransform.YProperty, null); at.Y = y; }
         }
         // Les pages partagées avec les panneaux se servent de ceci ; ici, rien ne se ferme quand on ouvre autre chose.
         public override void Navigate(Func<PanelWindow, UIElement> build) { Forget(); Replace(build(this)); body.ScrollToTop(); }
-        public override void Replace(UIElement content) => body.Content = new Border { Child = content, MaxWidth = 860, Margin = new Thickness(36, 6, 30, 30), HorizontalAlignment = HorizontalAlignment.Stretch };
+        public override void Replace(UIElement content) { var page = new Border { Child = content, MaxWidth = 860, Margin = new Thickness(36, 6, 30, 30), HorizontalAlignment = HorizontalAlignment.Stretch }; body.Content = page; if (!still) Anim.Enter(page, 0, 14); }
         public override void Dismiss() { }
 
         // ------------------------------------------------------------------ Briques

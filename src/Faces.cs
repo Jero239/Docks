@@ -106,9 +106,7 @@ namespace Docks
                 case "batteries": return Cells(big);
                 case "volume": return Volume();
                 case "bright": return Light();
-                case "quick": return Quick(big);
                 case "modes": return ModeKeys();
-                case "apps": return Favorites(big);
                 case "downloads": return Files("Téléchargements", () => Slow("downloads", 5, () => Recent(DockWindow.Downloads)));
                 case "shots": return Files("Captures", () => Slow("shots", 5, () => Shots.Dir == null ? new List<string>() : Recent(Shots.Dir)));
                 case "tray": return Files("Étagère", () => S.Tray.Take(4).ToList());
@@ -162,6 +160,51 @@ namespace Docks
                 case "trash": return Trash.Path;
             }
             return null;
+        }
+
+        // ------------------------------------------------------------------ Modifier un widget
+
+        /// <summary>La page qui règle ce que montre ce widget ; null s'il n'y a rien à régler.</summary>
+        public static Func<PanelWindow, UIElement> Edit(Spot spot, Action<PanelWindow> redraw)
+        {
+            switch (spot.Kind)
+            {
+                case "apps": return w => EditApps(w, spot);
+                case "quick": return w => EditKeys(w, spot, redraw);
+                case "weather": case "hours": case "air": case "sun": return w => ControlCenter.Page(w, "Heure et météo", () => w.Navigate(Day.Panel), Day.Cities);
+                case "water": return w => { var g = new UniformGrid { Columns = 4 }; foreach (var n in new[] { 4, 5, 6, 7, 8, 10, 12, 15 }) g.Children.Add(Ui.Pill(n.ToString(), () => { S.WaterGoal = n; Settings.Save(); w.Dismiss(); Widgets.Tick(); }, Goal_ == n ? "Accent" : null).With(b => b.Margin = new Thickness(3))); return Ui.Stack(Ui.Title("Verres par jour"), g).With(s => s.Width = 300); };
+                case "world": case "countdown": case "timer": case "note": case "todo": case "photo": return Page(spot.Kind);
+            }
+            return null;
+        }
+        /// <summary>Les applis du widget : un clic en change une, la croix la retire. Tant qu'on n'y touche pas, ce sont celles du dock.</summary>
+        static UIElement EditApps(PanelWindow w, Spot spot)
+        {
+            int room = Room(spot.Big); var now = Mine(spot).Take(room).ToList(); var root = new StackPanel { Width = 300 }; root.Children.Add(Ui.Title("Applis du widget"));
+            void Keep(List<Favorite> l) { spot.Apps = l; Settings.Save(); Widgets.Tick(); w.Navigate(x => EditApps(x, spot)); }
+            void Choose(int at) => w.Navigate(x => ControlCenter.Page(x, "Choisir une appli", () => x.Navigate(y => EditApps(y, spot)), y => Panels.AllApps(y, a => { var f = a.ToFavorite(); var l = now.ToList(); if (at < l.Count) l[at] = f; else l.Add(f); Keep(l.GroupBy(z => z.Path).Select(z => z.First()).ToList()); })));
+            for (int i = 0; i < now.Count; i++)
+            {
+                int me = i; var f = now[i]; var line = new DockPanel(); line.Children.Add(Side(Ui.Icon("\uE711", "Retirer " + f.Name, () => Keep(now.Where((_, n) => n != me).ToList()), 10), Dock.Right));
+                if (i > 0) line.Children.Add(Side(Ui.Icon("\uE70E", "Monter " + f.Name, () => { var l = now.ToList(); l.RemoveAt(me); l.Insert(me - 1, f); Keep(l); }, 10), Dock.Right));
+                var c = new DockPanel(); c.Children.Add(Side(Pic(26, () => Icons.Get(f.Path, 64)), Dock.Left)); c.Children.Add(Ui.Text(f.Name, 13).With(t => t.Margin = new Thickness(11, 0, 0, 0)));
+                var b = new Button { Content = c, Style = (Style)Application.Current.Resources["Row"], MinHeight = 38 }; b.Click += (s, e) => Choose(me); AutomationProperties.SetName(b, "Changer " + f.Name); AutomationProperties.SetAutomationId(b, "edit-app"); line.Children.Add(b); root.Children.Add(line);
+            }
+            if (now.Count < room) root.Children.Add(Ui.Row("\uE710", "Ajouter une appli…", () => Choose(now.Count)));
+            if (spot.Apps != null) { root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE72C", "Reprendre celles du dock", () => Keep(null))); } return root;
+        }
+        static UIElement EditKeys(PanelWindow w, Spot spot, Action<PanelWindow> redraw)
+        {
+            var root = new StackPanel { Width = 280 }; Fill(); return root;
+            void Fill()
+            {
+                root.Children.Clear(); root.Children.Add(Ui.Title("Boutons du widget")); var l = Picked(spot, spot.Big);
+                foreach (var k in keys)
+                {
+                    bool on = l.Contains(k.id);
+                    root.Children.Add(Ui.Row(k.glyph, k.name, () => { if (on) { if (l.Count == 1) return; l.Remove(k.id); } else { if (l.Count >= Room(spot.Big)) l.RemoveAt(0); l.Add(k.id); } spot.Keys = l; Settings.Save(); redraw(w); Fill(); }, on ? Ui.Glyph("\uE73E", 13, "Link") : null));
+                }
+            }
         }
 
         // ------------------------------------------------------------------ Aides
@@ -406,14 +449,20 @@ namespace Docks
             var d = new DockPanel(); d.Children.Add(Side(s, Dock.Bottom)); d.Children.Add(Side(Ui.Glyph("\uE706", 20, "Orange"), Dock.Right).With(g => { g.VerticalAlignment = VerticalAlignment.Top; g.Margin = new Thickness(0, 6, 6, 0); })); d.Children.Add(Ui.Stack(pct.With(p => p.Margin = new Thickness(0, -8, 0, 0)), name));
             return (d, () => { var l = Slow("bright" + Brightness.Stamp, 120, () => Brightness.Read().Result); if (l == null || s.IsMouseCaptureWithin) return; if (l.Count == 0) { name.Text = "Écran non réglable"; name.TextWrapping = TextWrapping.Wrap; return; } if (l == all) return; all = l; double v = 100.0 * (l[0].Value - l[0].Min) / Math.Max(1, l[0].Max - l[0].Min); self = true; s.Value = v; self = false; s.IsEnabled = true; pct.Text = Math.Round(v) + ""; });
         }
-        static (UIElement, Action) Quick(bool big)
+        static readonly (string id, string glyph, string name, Action run, Func<bool> on, string color)[] keys =
+        {
+            ("dnd", "\uE708", "Ne pas déranger", async () => { bool want = !Dnd.Now; if (!await Task.Run(() => Dnd.Set(want))) Shell.Open("ms-settings:notifications"); }, () => Dnd.Now, "Indigo"), ("awake", "\uE7F4", "Garder l'écran allumé", () => Awake.Set(!Awake.Active), () => Awake.Active, "Orange"),
+            ("lock", "\uE72E", "Verrouiller", Power.Lock, null, null), ("sleep", "\uE7E8", "Mettre en veille", Power.Sleep, null, null),
+            ("dark", "\uE793", "Mode sombre", () => Theme.SetDark(!Theme.Dark), () => Theme.Dark, "Accent"), ("mute", "\uE74F", "Couper le son", () => Audio.Muted = !Audio.Muted, () => Audio.Muted, "Red"),
+            ("shot", "\uE722", "Capture d'écran", () => Host.TakeShot(), null, null), ("pick", "\uEF3C", "Pipette", () => Host.PickColor(), null, null),
+            ("mic", "\uF781", "Couper le micro", () => { if (Audio.HasMic) Audio.MicMuted = !Audio.MicMuted; }, () => Audio.HasMic && Audio.MicMuted, "Red"), ("game", "\uE7FC", "Mode Jeu", () => { var m = S.Modes.FirstOrDefault(); if (m != null) _ = Modes.Use(Modes.Active == m ? null : m); }, () => Modes.Active != null && Modes.Active == S.Modes.FirstOrDefault(), "Accent"),
+        };
+        static List<string> Picked(Spot spot, bool big) => spot?.Keys ?? (big ? keys.Take(8).Select(k => k.id) : new[] { "dnd", "awake", "dark", "mute" }).ToList();
+        static (UIElement, Action) Quick(bool big, Spot spot)
         {
             var g = new UniformGrid { Rows = 2, Columns = big ? 4 : 2 }; Action tick = null; var marks = new List<(ControlCenter.Round r, Func<bool> on, string color)>();
             void Add(string glyph, string name, string id, Action run, Func<bool> on = null, string color = "Accent") { var r = Mid(new ControlCenter.Round(glyph, name, "quick-" + id, () => { run(); tick(); }) { Width = 54, Height = 54, Focusable = false, ToolTip = name }); ((TextBlock)r.Content).FontSize = 21; g.Children.Add(r); if (on != null) marks.Add((r, on, color)); }
-            Add("\uE708", "Ne pas déranger", "dnd", async () => { bool want = !Dnd.Now; if (!await Task.Run(() => Dnd.Set(want))) Shell.Open("ms-settings:notifications"); tick(); }, () => Dnd.Now, "Indigo"); Add("\uE7F4", "Garder l'écran allumé", "awake", () => Awake.Set(!Awake.Active), () => Awake.Active, "Orange");
-            if (big) { Add("\uE72E", "Verrouiller", "lock", Power.Lock); Add("\uE708", "Mettre en veille", "sleep", Power.Sleep); ((TextBlock)((Button)g.Children[3]).Content).Text = "\uE7E8"; }
-            Add("\uE793", "Mode sombre", "dark", () => Theme.SetDark(!Theme.Dark), () => Theme.Dark); Add("\uE74F", "Couper le son", "mute", () => Audio.Muted = !Audio.Muted, () => Audio.Muted, "Red");
-            if (big) { Add("\uE722", "Capture d'écran", "shot", () => Host.TakeShot()); Add("\uEF3C", "Pipette", "pick", () => Host.PickColor()); }
+            foreach (var id in Picked(spot, big)) if (keys.FirstOrDefault(k => k.id == id) is var k && k.id != null) Add(k.glyph, k.name, k.id, k.run, k.on, k.color);
             tick = () => { foreach (var (r, on, color) in marks) r.Active(on() ? color : null); }; return (g, tick);
         }
         static (UIElement, Action) ModeKeys()
@@ -429,10 +478,12 @@ namespace Docks
         // ------------------------------------------------------------------ Applis et fichiers
 
         static Image Pic(double side, Func<ImageSource> load) { var i = new Image { Width = side, Height = side, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() { try { i.Source = await Task.Run(load); } catch (Exception e) { Log.Write("Image d'un widget", e); } } }
-        static (UIElement, Action) Favorites(bool big) => Live(() => string.Join("|", S.Favorites.Select(f => f.Path)), () =>
+        static int Room(bool big) => big ? 8 : 4;
+        static List<Favorite> Mine(Spot spot) => spot?.Apps ?? S.Favorites;
+        static (UIElement, Action) Favorites(bool big, Spot spot) => Live(() => string.Join("|", Mine(spot).Select(f => f.Path)), () =>
         {
-            if (S.Favorites.Count == 0) return Empty("\uE71D", "Aucun favori"); var g = new UniformGrid { Rows = 2, Columns = big ? 4 : 2 };
-            foreach (var f in S.Favorites.Take(big ? 8 : 4)) { var b = Mid(Bare(Pic(46, () => Icons.Get(f.Path, 96)), f.Name, () => Task.Run(() => Shell.Open(f.Path)))); b.ToolTip = f.Name; b.Padding = new Thickness(6); g.Children.Add(b); } return g;
+            if (Mine(spot).Count == 0) return Empty("\uE71D", "Aucun favori"); var g = new UniformGrid { Rows = 2, Columns = big ? 4 : 2 };
+            foreach (var f in Mine(spot).Take(Room(big))) { var b = Mid(Bare(Pic(46, () => Icons.Get(f.Path, 96)), f.Name, () => Task.Run(() => Shell.Open(f.Path)))); b.ToolTip = f.Name; b.Padding = new Thickness(6); g.Children.Add(b); } return g;
         });
 
         static List<string> Recent(string dir) => !Directory.Exists(dir) ? new List<string>() : new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(4).Select(f => f.FullName).ToList();
@@ -558,12 +609,12 @@ namespace Docks
             roll = Bare(host, "Dé", async () => { if (rolling) return; rolling = true; for (int i = 0; i < 9; i++) { int n; do n = chance.Next(1, 7); while (n == pips); pips = n; Show(); await Task.Delay(40 + 14 * i); } pips = chance.Next(1, 7); Show(); rolling = false; }); return (Mid(roll).With(b => { b.Padding = new Thickness(8); }), Show);
         }
 
-        const int Glasses = 8;
+        static int Goal_ => S.WaterGoal > 0 ? S.WaterGoal : 8;
         static int Drunk { get => S.WaterDay == DateTime.Today.ToString("yyyy-MM-dd") ? S.Water : 0; set { S.Water = Math.Max(0, value); S.WaterDay = DateTime.Today.ToString("yyyy-MM-dd"); Settings.Save(); } }
         static (UIElement, Action) Water()
         {
             var dial = new Dial { Thick = 7 }; var n = Mid(Num("", 23)); Action tick = null; var root = Mid(Ui.Stack(Around(dial, 86, Mid(Ui.Stack(n, Mid(Ui.Text("verres d'eau", 9.5, false, "Fg2"))))), Keys(Key("\uE738", "Un verre de moins", () => { Drunk--; tick(); }), Key("\uE710", "Un verre d'eau", () => { Drunk++; tick(); })).With(k => k.Margin = new Thickness(0, 8, 0, -2))));
-            tick = () => { Anim.Say(n, Drunk + "/" + Glasses); dial.Set(Drunk / (double)Glasses, "Accent"); }; return (root, tick);
+            tick = () => { Anim.Say(n, Drunk + "/" + Goal_); dial.Set(Drunk / (double)Goal_, "Accent"); }; return (root, tick);
         }
     }
 }

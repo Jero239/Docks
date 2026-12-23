@@ -15,7 +15,7 @@ using WinForms = System.Windows.Forms;
 namespace Docks
 {
     /// <summary>Un widget posé sur le bureau : lequel, sa taille, et son coin en pixels de l'écran.</summary>
-    [DataContract] class Spot { [DataMember] public string Kind; [DataMember] public bool Big; [DataMember] public int X, Y; }
+    [DataContract] class Spot { [DataMember] public string Kind; [DataMember] public bool Big; [DataMember] public int X, Y; /* ce qu'il contient, s'il a été modifié */ [DataMember] public List<Favorite> Apps; [DataMember] public List<string> Keys; }
 
     /// <summary>Les widgets du bureau, façon Mac : toujours derrière les fenêtres, et jamais cachés par « Afficher le bureau ».</summary>
     static class Widgets
@@ -137,6 +137,7 @@ namespace Docks
         {
             const double Scale = .62; var root = new StackPanel(); var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) }; var page = new WrapPanel { Margin = new Thickness(-8, 0, -8, 0) }; var beats = new List<Action>(); int n = 0;
             var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) }; foot.Children.Add(Ui.Pill("Voir le bureau", ShowDesktop)); Button none = null; none = Ui.Pill("Tout retirer", () => { foreach (var o in open.ToList()) Remove(o); Fill(); }); none.Margin = new Thickness(8, 0, 0, 0); foot.Children.Add(none);
+            foot.Children.Add(Ui.Switch("Bloquer les widgets", Settings.Current.WidgetsLocked, on => { Settings.Current.WidgetsLocked = on; Settings.Save(); }).With(s => { s.Width = 210; s.Margin = new Thickness(16, 0, 0, 0); }));
             root.Children.Add(tabs); root.Children.Add(page); root.Children.Add(foot); Fill(); w.Refresh += () => { if (++n % 2 != 0) return; if (n % 4 == 0) Perf.Sample(); beats.ForEach(b => b()); }; return root;
 
             void Fill()
@@ -190,7 +191,7 @@ namespace Docks
 
         public void Redraw()
         {
-            var (face, t) = Faces.Make(Spot.Kind, Spot.Big); tick = t; card.Width = (Spot.Big ? Widgets.Large : Widgets.Small) - 2; card.Child = face; tick();
+            var (face, t) = Faces.Make(Spot.Kind, Spot.Big, Spot); tick = t; card.Width = (Spot.Big ? Widgets.Large : Widgets.Small) - 2; card.Child = face; tick();
             AutomationProperties.SetAutomationId(this, "desk-" + Spot.Kind); AutomationProperties.SetName(this, Widgets.Name(Spot.Kind)); backdrop?.Show(true);
         }
         public void Tick() => tick();
@@ -235,7 +236,7 @@ namespace Docks
         POINT? grip; POINT from; bool moved;
         void Drag()
         {
-            if (grip == null) return; Native.GetCursorPos(out var p); int dx = p.X - grip.Value.X, dy = p.Y - grip.Value.Y; if (!moved && Math.Sqrt(dx * dx + dy * dy) < 6 * K) return;
+            if (grip == null || Settings.Current.WidgetsLocked) return; Native.GetCursorPos(out var p); int dx = p.X - grip.Value.X, dy = p.Y - grip.Value.Y; if (!moved && Math.Sqrt(dx * dx + dy * dy) < 6 * K) return;
             moved = true; int x = from.X + dx, y = from.Y + dy; Widgets.Snap(this, ref x, ref y); Put(x, y);
         }
         void Let() { if (grip == null) return; grip = null; ReleaseMouseCapture(); if (!moved) return; Spot.X = Area.X; Spot.Y = Area.Y; Settings.Save(); }
@@ -247,15 +248,19 @@ namespace Docks
         void Beside(Func<PanelWindow, UIElement> page) => dock.OpenBeside(page, Area, K);
         UIElement Menu(PanelWindow w)
         {
-            var l = new List<(string, Action)>(); if (Widgets.Both(Spot.Kind) && !Widgets.Has(Spot.Kind, !Spot.Big)) l.Add((Spot.Big ? "Petit" : "Grand", () => Widgets.Resize(this)));
-            l.Add(("Retirer", () => Widgets.Remove(this))); l.Add((null, null)); l.Add(("Tous les widgets…", () => Prefs.Open(dock, "widgets"))); return Ui.Menu(w, l.ToArray());
+            var l = new List<(string, Action)>(); bool fixed_ = Settings.Current.WidgetsLocked; if (Faces.Edit(Spot, w0 => Redraw()) is Func<PanelWindow, UIElement> edit) l.Add(("Modifier…", () => Beside(edit)));
+            if (Spot.Kind == "modes") l.Add(("Modifier…", () => Prefs.Open(dock, "modes"))); if (Spot.Kind == "notifs") l.Add(("Modifier…", () => Prefs.Open(dock, "notifs")));
+            if (!fixed_ && Widgets.Both(Spot.Kind) && !Widgets.Has(Spot.Kind, !Spot.Big)) l.Add((Spot.Big ? "Petit" : "Grand", () => Widgets.Resize(this)));
+            if (!fixed_) l.Add(("Retirer", () => Widgets.Remove(this))); if (l.Count > 0) l.Add((null, null));
+            l.Add((fixed_ ? "Débloquer les widgets" : "Bloquer les widgets", () => { Settings.Current.WidgetsLocked = !fixed_; Settings.Save(); })); l.Add(("Tous les widgets…", () => Prefs.Open(dock, "widgets"))); return Ui.Menu(w, l.ToArray());
         }
     }
 
     /// <summary>Le contenu des widgets. Chacun rend son dessin et de quoi le tenir à jour, appelé chaque seconde.</summary>
     static partial class Faces
     {
-        public static (UIElement face, Action tick) Make(string kind, bool big)
+        /// <param name="spot">Le widget posé ; null pour un modèle dans le choix.</param>
+        public static (UIElement face, Action tick) Make(string kind, bool big, Spot spot = null)
         {
             switch (kind)
             {
@@ -265,6 +270,8 @@ namespace Docks
                 case "perf": return big ? Curves() : Bars();
                 case "battery": return Battery();
                 case "music": return big ? Player() : Cover();
+                case "apps": return Favorites(big, spot);
+                case "quick": return Quick(big, spot);
                 default: return More(kind, big);
             }
         }
