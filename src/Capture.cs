@@ -60,16 +60,25 @@ namespace Docks
                     keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
-                if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) 
-                {
-                    // Deux appuis complets à la place du premier : sans relâcher entre les deux, Windows n'en compterait qu'un.
-                    for (int i = 0; i < 2; i++) { keybd_event(9, 0, 0, IntPtr.Zero); keybd_event(9, 0, 2, IntPtr.Zero); }
-                    return (IntPtr)1;
-                }
+                if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) Again();
+                if (!down && (key == 0x12 || key == 0xA4 || key == 0xA5)) lock (alt) if (again) { released = key; return (IntPtr)1; }
                 if (key == eaten) { if (!down) eaten = 0; return (IntPtr)1; }
                 if (Snipping && (key == 0x1B || key == 0x0D)) { if (down) Run(key == 0x1B ? Cancel : Whole); return (IntPtr)1; }
             }
             return CallNextHookEx(IntPtr.Zero, code, msg, data);
+        }
+        static readonly object alt = new object(); static bool again; static int released;
+        /// <summary>Un Tab de plus dans Alt + Tab. Windows l'ignore tant que le choix n'est pas ouvert : si Alt est relâché avant, il ne l'apprend qu'après.</summary>
+        static void Again()
+        {
+            lock (alt) { again = true; released = 0; }
+            Task.Run(() =>
+            {
+                for (int i = 0; i < 40 && !Taskbar.Switcher; i++) Thread.Sleep(8);
+                Thread.Sleep(15); keybd_event(9, 0, 0, IntPtr.Zero); keybd_event(9, 0, 2, IntPtr.Zero); Thread.Sleep(40);
+                lock (alt) again = false;
+                if (released != 0) keybd_event((byte)released, 0, released == 0xA5 ? 3u : 2u, IntPtr.Zero);
+            });
         }
         /// <summary>Fait Ctrl + V dans la fenêtre de devant, une fois les touches du raccourci relâchées.</summary>
         public static async Task Paste()

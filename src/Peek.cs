@@ -96,7 +96,7 @@ namespace Docks
         }
         public static void Restore() { switching = false; Without(new IntPtr[0]); }
 
-        static readonly Native.WinEventProc front = (hk, ev, h, obj, child, thread, time) => { unknown = !switching && gone.Contains(h); Log.Write($"TRACE devant {h} « {Native.Text(h)} » {Native.Class(h)} : {unknown}"); }; // gardé ici pour ne pas être libéré
+        static readonly Native.WinEventProc front = (hk, ev, h, obj, child, thread, time) => unknown = !switching && gone.Contains(h); // gardé ici pour ne pas être libéré
         /// <summary>Alt + Tab ou Win + Tab vient d'être pressé, et Windows ne le sait pas encore. Appelé sur le fil du clavier, qui attend un court instant.</summary>
         /// <returns>Vrai si Windows va choisir la fenêtre de devant au lieu de la précédente : il faut un Tab de plus.</returns>
         public static bool BeforeSwitch()
@@ -107,9 +107,11 @@ namespace Docks
                 try { foreach (var h in gone) if (Native.IsWindowVisible(h)) bar.AddTab(h); } catch (Exception e) { Log.Write("Alt + Tab", e); }
                 back.Set();
             }));
-            bool w = back.Wait(120); Log.Write($"TRACE remis={w} inconnue={unknown} devant={Native.GetForegroundWindow()} retirées={string.Join(",", gone)}"); return w && unknown;
+            return back.Wait(120) && unknown;
         }
-        static bool Choosing() => new[] { 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0) || new[] { "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging" }.Contains(Native.Class(Native.GetForegroundWindow()));
+        static bool Choosing() => new[] { 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0) || Switcher;
+        /// <summary>Le choix des fenêtres est à l'écran.</summary>
+        public static bool Switcher => new[] { "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging" }.Contains(Native.Class(Native.GetForegroundWindow()));
 
         /// <summary>Devant une application lancée en administrateur, Windows ne nous dit rien du clavier : mieux vaut alors ne rien retirer de la barre.</summary>
         public static bool Blind()
