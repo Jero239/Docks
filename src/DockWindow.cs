@@ -167,7 +167,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Toast.Clear(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); main.Drop.SetOpacity(S.Blur); }
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void SettingsChanged() { BuildTiles(); Place(); }
@@ -356,7 +356,7 @@ namespace Docks
                     Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); if (full) { panel?.Dismiss(); Toast.Clear(); }
                 }
             }
-            Awake.Tick();
+            Awake.Tick(); WindowsNotices();
             if (hiddenForGame) return;
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
@@ -400,18 +400,49 @@ namespace Docks
         bool InGame() { var b = Screen.Bounds; return Running.InGame(b, new POINT { X = b.Right - (int)((Edge + ColumnWidth / 2) * pxScale), Y = b.Top + b.Height / 2 }, hiddenForGame); }
 
         readonly Queue<Action> notices = new Queue<Action>();
-        /// <summary>Une seule notification à la fois ; les suivantes attendent leur tour.</summary>
-        public void Notify(Func<UIElement> icon, string title, string text, Action click = null)
+        /// <summary>Quatre notifications à la fois au plus ; les suivantes attendent leur tour.</summary>
+        public void Notify(Func<UIElement> icon, string title, string text, Action click = null, string from = null)
         {
             notices.Enqueue(() =>
             {
                 var wa = Screen.WorkingArea; int right = wa.Right;
                 if (!S.AutoHide) right = Math.Min(right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale)); // ne jamais couvrir le dock
-                Toast.Show(icon(), title, text, right - (int)(12 * pxScale), wa.Top + (int)(12 * pxScale), click);
+                Toast.Show(icon(), title, text, right - (int)(12 * pxScale), wa.Top + (int)(12 * pxScale), click, from);
             });
             NextNotice();
         }
-        void NextNotice() { if (placed && !hiddenForGame && !Toast.Showing && notices.Count > 0) notices.Dequeue()(); }
+        void NextNotice() { while (placed && !hiddenForGame && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
+
+        bool asked, reading;
+        async void WindowsNotices()
+        {
+            if (!placed) return;
+            if (S.WindowsToasts == WindowsToasts.Leave) { WindowsToasts.Restore(); return; }
+            WindowsToasts.Follow(BannerPlace);
+            if (S.WindowsToasts != WindowsToasts.Restyle || reading) return;
+            reading = true;
+            try
+            {
+                if (!WindowsToasts.Allowed && ticks % 60 == 59) asked = false; // l'autorisation a pu être donnée entre-temps
+                if (!asked) { asked = true; await WindowsToasts.Ask(); }
+                foreach (var n in await WindowsToasts.New())
+                {
+                    if (hiddenForGame || dndOn) continue; // reste dans le centre de notifications de Windows
+                    Notify(() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent"), n.Title, n.Text,
+                        () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }, n.App == n.Title ? null : n.App);
+                }
+            }
+            catch (Exception e) { Log.Write("Notifications de Windows", e); }
+            finally { reading = false; }
+        }
+        /// <summary>Où mettre la bannière de Windows : hors de l'écran si le dock la remplace ou en jeu, sinon en haut à droite.</summary>
+        POINT? BannerPlace(RECT b)
+        {
+            if (hiddenForGame || S.WindowsToasts == WindowsToasts.Restyle && WindowsToasts.Allowed) return new POINT { X = WinForms.SystemInformation.VirtualScreen.Right + 100, Y = b.Top };
+            var wa = Screen.WorkingArea; int right = S.AutoHide ? wa.Right : Math.Min(wa.Right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale));
+            return new POINT { X = right - b.Width, Y = wa.Top };
+        }
+        public void WindowsToastsChanged() { asked = false; WindowsNotices(); }
 
         /// <summary>Notifications qu'on peut couper dans les réglages.</summary>
         public static readonly (string id, string name)[] Notices = { ("mouse", "Batterie de la souris"), ("bt", "Batterie des appareils Bluetooth"), ("downloads", "Téléchargement terminé"), ("disk", "Disque presque plein") };

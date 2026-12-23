@@ -31,6 +31,8 @@ namespace Docks
         [DataMember] public double Blur = 1;
         /// <summary>Notifications coupées : mouse, bt, downloads, disk.</summary>
         [DataMember] public List<string> Muted = new List<string>();
+        /// <summary>Notifications de Windows : 2 dans le style du dock, 1 seulement déplacées en haut à droite, 0 laissées à Windows.</summary>
+        [DataMember] public int WindowsToasts = 2;
         /// <summary>Disques presque pleins déjà signalés.</summary>
         [DataMember] public List<string> LowDisks = new List<string>();
         /// <summary>Raccourci qui ouvre Paramètres (Ctrl + Alt + D au départ) ; touche 0 : aucun.</summary>
@@ -43,7 +45,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
         public static Settings Current;

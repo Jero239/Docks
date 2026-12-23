@@ -243,6 +243,31 @@ Set-Content "$dl\copie.txt" 'x'; Start-Sleep 11; Check 'un fichier copié ne pr�
 Set-Content "$dl\film.mp4.crdownload" 'xx'; Start-Sleep 5; Check 'rien pendant le téléchargement' (-not (Toast-On)); Rename-Item "$dl\film.mp4.crdownload" 'film.mp4'
 Check 'téléchargement terminé' (Wait-Toast 'Téléchargement terminé*film.mp4'); Start-Sleep 1; Shot '24-telechargement'; Start-Sleep 9
 
+# 5 sexies. Notifications de Windows, envoyées par une vraie application (PowerShell)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class B { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; }
+  [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); }
+"@
+function Banner { $h = [B]::FindWindow('Windows.UI.Core.CoreWindow', 'New notification'); if ($h -eq [IntPtr]::Zero) { return $null }; $r = New-Object B+R; [void][B]::GetWindowRect($h, [ref]$r); $r }
+$envoi = "$env:TEMP\envoi.ps1"; Set-Content $envoi -Encoding UTF8 @'
+param($xml)
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+$d = New-Object Windows.Data.Xml.Dom.XmlDocument; $d.LoadXml([IO.File]::ReadAllText($xml))
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $d))
+'@
+function Send($title, $text, $template = 'ToastGeneric') { [IO.File]::WriteAllText("$env:TEMP\t.xml", "<toast><visual><binding template='$template'><text id='1'>$title</text><text id='2'>$text</text></binding></visual></toast>"); powershell -NoProfile -ExecutionPolicy Bypass -File $envoi "$env:TEMP\t.xml" | Out-Host }
+Send 'Camille' 'On se retrouve à 21 h pour la partie ? Je ramène les manettes et de quoi manger.'; $ok = Wait-Toast 'Camille. On se retrouve*'
+$r = Banner; "Bannière de Windows : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" } else { 'introuvable' })"; Shot '27-windows-1'; Check 'notification de Windows reprise par le dock' $ok
+Send 'Ancien modèle' 'Deuxième message' 'ToastText02'; Send 'Troisième' 'Encore un message'; Start-Sleep 2; Shot '28-windows-empilees'
+$nb = @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif')))).Count; "Notifications affichées ensemble : $nb"; Check 'elles s''empilent' ($nb -ge 2)
+$r = Banner; if ($r) { Check 'la bannière de Windows est hors de l''écran' ($r.L -ge 1920) }
+Start-Sleep 12; Check 'elles partent' (-not (Toast-On))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
+Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 2; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
+if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Dans le style*'; Outside; Start-Sleep 5
+
 # 5 quinquies. Mise à jour en un clic, sur une copie du dock
 if ($Maj) {
   Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Mise à jour*'; Check 'pas de version plus récente' (Wait-Toast 'Docks est à jour*'); Outside

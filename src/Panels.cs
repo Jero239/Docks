@@ -444,6 +444,20 @@ namespace Docks
             root.Children.Add(Ui.Title("Notifications"));
             foreach (var (id, name) in DockWindow.Notices)
                 root.Children.Add(Ui.Switch(name, !S.Muted.Contains(id), v => { S.Muted.Remove(id); if (!v) S.Muted.Add(id); Settings.Save(); }));
+            var rows = new StackPanel(); void Fill()
+            {
+                rows.Children.Clear(); rows.Children.Add(Ui.Head("Notifications de Windows"));
+                foreach (var (mode, name) in new[] { (WindowsToasts.Restyle, "Dans le style du dock"), (WindowsToasts.Move, "Celles de Windows, en haut à droite"), (WindowsToasts.Leave, "Ne pas y toucher") })
+                {
+                    bool cur = S.WindowsToasts == mode;
+                    rows.Children.Add(Ui.Row(cur ? Check : "\uEA8F", name, () => { S.WindowsToasts = mode; Settings.Save(); dock.WindowsToastsChanged(); Fill(); }, null, cur ? "Accent" : "Fg"));
+                }
+                if (S.WindowsToasts != WindowsToasts.Restyle || WindowsToasts.Allowed) return;
+                rows.Children.Add(Ui.Wrap("Windows n'autorise pas le dock à lire les notifications ; elles sont seulement déplacées."));
+                rows.Children.Add(Ui.Row(Settings_, "Autoriser dans Windows…", () => { w.Dismiss(); Shell.Open("ms-settings:privacy-notifications"); }));
+            }
+            Fill(); root.Children.Add(rows);
+            root.Children.Add(Ui.Line());
             root.Children.Add(Ui.Row("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %.")));
             return root;
         }
