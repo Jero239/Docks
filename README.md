@@ -15,21 +15,21 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
 | Batterie de la souris | Détail, tension, diagnostic | |
-| Paramètres | Ouvre la barre secondaire | |
+| Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
 | Téléchargements, Corbeille | Fichiers récents ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
-La **barre secondaire** s'ouvre à côté du dock et se ferme en cliquant ailleurs :
+Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
-| Case | Clic | Autres gestes |
-| --- | --- | --- |
-| Son | Volume, sortie, micro, musique en cours | Molette : volume. Clic molette : muet |
-| Internet | État, Wi-Fi, réseaux à portée | |
-| Bluetooth | Marche/arrêt, appareils et leur batterie | |
-| Écran | Luminosité, mode sombre, capture, éclairage nocturne | |
-| Ne pas déranger | Active ou désactive | Clic droit : réglages |
-| Garder l'écran allumé | Active ou désactive | Clic droit : 30 min, 1 h, 2 h, 5 h, sans limite |
-| Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre | |
-| Réglages du dock | Taille, agrandissement, démarrage avec Windows, éléments affichés… | |
+| Partie | Ce qu'on y fait |
+| --- | --- |
+| Wi-Fi, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils) |
+| Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
+| Écrans | La luminosité de chaque écran ; éclairage nocturne |
+| Son | Volume, muet (le haut-parleur), choix de la sortie. Le titre ouvre le détail : musique en cours, micro |
+| Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
+| Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
+| Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
+| Réglages | Taille, agrandissement, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 

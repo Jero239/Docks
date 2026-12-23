@@ -1,5 +1,5 @@
 # Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : barre secondaire et réglages ; 2 : applications et favoris ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 0 : tout.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
