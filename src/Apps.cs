@@ -286,6 +286,18 @@ namespace Docks
             if (Fullscreen(fg)) return true;
             return was && Covers(Native.GetAncestor(Native.WindowFromPoint(dock), 2 /*fenêtre principale*/), dockScreen);
         }
+        static readonly Dictionary<IntPtr, int> behind = new Dictionary<IntPtr, int>();
+        /// <summary>Après une vidéo ou un jeu en plein écran, Windows oublie parfois de remettre une barre des tâches devant les fenêtres, surtout sur un autre écran : on le fait pour lui.</summary>
+        public static void Bars(List<AppWindow> windows)
+        {
+            foreach (var c in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+                for (var h = IntPtr.Zero; (h = Native.FindWindowEx(IntPtr.Zero, h, c, null)) != IntPtr.Zero;)
+                {
+                    if (!Native.IsWindowVisible(h) || (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0) { behind.Remove(h); continue; }
+                    var b = System.Windows.Forms.Screen.FromHandle(h).Bounds; if (windows.Any(w => !Native.IsIconic(w.Hwnd) && Covers(w.Hwnd, b))) { behind.Remove(h); continue; }
+                    behind.TryGetValue(h, out int n); behind[h] = ++n; if (n % 3 == 0) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE | 0x4000 /*sans attendre*/);
+                }
+        }
         static bool Covers(IntPtr h, System.Drawing.Rectangle m)
         {
             if (h == IntPtr.Zero) return false;

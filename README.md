@@ -6,7 +6,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 
 1. Range `Docks.exe` dans un dossier fixe (par exemple `Documents\Docks`), puis double-clique dessus.
 2. Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires › Exécuter quand même**.
-3. Clic sur **Paramètres** (les curseurs) › **Réglages du dock** › **Ouvrir au démarrage de Windows**. Cette option lève aussi l'attente d'une dizaine de secondes que Windows impose à tous les programmes à l'ouverture de session (valeurs `StartupDelayInMSec` et `WaitForIdleState` de `HKCU\…\Explorer\Serialize`) ; la couper remet tout comme avant.
+3. Clic sur **Paramètres** (les curseurs) › **Réglages du dock** › **Dock** › **Ouvrir au démarrage de Windows**. Cette option lève aussi l'attente d'une dizaine de secondes que Windows impose à tous les programmes à l'ouverture de session (valeurs `StartupDelayInMSec` et `WaitForIdleState` de `HKCU\…\Explorer\Serialize`) ; la couper remet tout comme avant.
 
 S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend toujours la place des autres, au démarrage de Windows aussi. Ouvert directement depuis le zip, le dock se range dans `%LOCALAPPDATA%\Programs\Docks`.
 
@@ -40,15 +40,24 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, presse-papiers, raccourcis, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
+| Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, mise à jour |
 
-**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
+**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Dock › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages › Dock*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
-**Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Recherche*, et il est rendu aux jeux pendant une partie.
+**Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Raccourcis*, et il est rendu aux jeux pendant une partie.
 
 **Capture qui défile** : `Win + Maj + S`, puis *Défiler*, puis la zone ou la fenêtre. La page descend toute seule et tout est réuni dans une seule grande image ; une conversation déjà en bas est prise en remontant. *Terminer*, ou bouger la souris, arrête en gardant ce qui est fait ; `Échap` annule.
 
-**Widgets du bureau** : *Outils › Widgets* montre l'heure, la météo, le calendrier, les performances, la batterie de la souris et la musique, en petit ou en grand ; un clic pose le widget sur le bureau, un deuxième le retire. On les déplace en les glissant (ils s'alignent entre eux et sur les bords), clic droit pour la taille ou les retirer. Ils restent derrière les fenêtres et visibles avec `Win + D`, avec la même opacité et le même flou que le dock.
+**Widgets du bureau** : *Réglages › Widgets* (ou *Outils › Widgets*) les montre tous, rangés par thème ; un clic pose le widget sur le bureau, un deuxième le retire. On les déplace en les glissant (ils s'alignent entre eux et sur les bords), clic droit pour la taille ou les retirer. Ils restent derrière les fenêtres et visibles avec `Win + D`, avec la même opacité et le même flou que le dock.
+
+| Thème | Widgets |
+|---|---|
+| Temps | Heure, horloge à aiguilles, heures du monde, calendrier, date, minuteur, chronomètre, compte à rebours, temps écoulé, jour férié |
+| Météo | Météo, heure par heure, vent et humidité, lever et coucher du soleil, lune |
+| Mon PC | Performances, processeur, carte graphique, mémoire, disques, débit internet, batteries, PC allumé depuis |
+| Commandes | Musique, volume, luminosité, boutons rapides, modes, calculatrice |
+| Fichiers | Applis favorites, téléchargements, captures, étagère, copies récentes, corbeille |
+| Perso | Photo ou diaporama d'un dossier, note, à faire, notifications, couleurs, verres d'eau, proverbe, dé |
 
 **Météo** : clic sur l'heure › *Choisir ma ville*. Elle vient d'Open-Meteo, gratuit et sans compte ; seule la position de la ville choisie lui est envoyée, et rien tant qu'aucune ville n'est choisie.
 
@@ -62,7 +71,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.
 
-**Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourci Paramètres*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
+**Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourcis*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
 
 **Notifications**, en haut à droite, quatre à la fois au plus :
 
@@ -71,9 +80,9 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 - téléchargement terminé (un clic montre le fichier) ;
 - disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque.
 
-Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
+Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications*.
 
-**Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications…* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et celles arrivées pendant un jeu ou en *Ne pas déranger* se retrouvent derrière la cloche. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
+**Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et celles arrivées pendant un jeu ou en *Ne pas déranger* se retrouvent derrière la cloche. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
 
 **Musique en cours** : *Réglages › Musique* la place dans le dock, dans Paramètres, aux deux endroits ou nulle part. Dans le dock, c'est la pochette du titre : un clic ouvre un petit lecteur, un clic molette met en pause, la molette règle le volume. Elle disparaît quand plus rien n'est ouvert.
 
@@ -83,9 +92,9 @@ Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mo
 
 **Presse-papiers** : tout ce que tu copies (texte, images, fichiers) est gardé, même après un redémarrage. `Win + V` ouvre la liste : un clic, ou les flèches puis `Entrée`, colle là où tu étais ; `Suppr` ou la croix retire. L'épingle garde une copie en haut pour toujours, et écrire cherche dans la liste. Au retour d'un redémarrage, `Ctrl + V` colle de nouveau la dernière copie. Le dock garde les 50 dernières (200 Mo au plus), chiffrées, sur ce PC seulement, et ignore ce que les gestionnaires de mots de passe marquent comme secret. Un mot de passe copié ailleurs, lui, est gardé : la croix le retire. Se coupe dans *Réglages* ; `Win + V` rouvre alors l'historique de Windows. Devant une application lancée en administrateur, c'est aussi celui de Windows qui répond.
 
-**Alléger Windows** (*Réglages › Alléger Windows…*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
+**Alléger Windows** (*Réglages › Alléger Windows*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
 
-**Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour…*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
+**Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
 Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. La touche `Windows` fait venir le dock par-dessus, avec le menu Démarrer ; il repart quand tu reviens au jeu. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 

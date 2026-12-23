@@ -129,7 +129,7 @@ function State($id) { (Tile $id).Current.ItemStatus }
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
 function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
 # La grande fenêtre des réglages, sur une rubrique ; elle reste ouverte jusqu'à ce qu'on la ferme
-function Ouvrir($id) { Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
+function Ouvrir($id) { if (-not (Tile 'cc-settings')) { Click-Tile 'settings'; Start-Sleep 1 }; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
 function Fermer { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500 }
 function Click-Named-Button($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { $c = Center $e; Click-At $c[0] $c[1]; return } }; throw "Bouton introuvable : $n" }
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
@@ -369,7 +369,7 @@ Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '52-glisser-telechargement'; Start-Slee
 Ouvrir 'look'; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
 Click-Tile 'set-keys'; Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"; Fermer
 # Notification qui repart vers la droite
-Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null
+Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 1000) | Out-Null
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
 $n = @(Win 'notif')[0]; Start-Sleep 1; $x0 = $n.Current.BoundingRectangle.X; $max = [G]::Far([IntPtr]$n.Current.NativeWindowHandle); "Notification : de $x0 à $max"; Check 'elle glisse vers la droite' ($max -gt $x0 + 60); Check 'puis disparaît' (-not (Toast-On))
 }
@@ -473,6 +473,9 @@ Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Start-Sleep 2; Check
 $n1 = Start-Process notepad -PassThru; Start-Sleep 4; Check 'une nouvelle fenêtre n''y vient pas' (-not (Bar-Has '*Notepad*'))
 $h = (Get-Process -Id $n1.Id).MainWindowHandle; Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32")] public static extern bool IsIconic(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); }'
 [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 3; Check 'ni après avoir été réduite puis rouverte' (-not (Bar-Has '*Notepad*'))
+# Une barre de Windows restée derrière les fenêtres revient devant
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Ba { [DllImport("user32")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int g, uint f); }'
+$bw = [Ba]::FindWindow('Shell_TrayWnd', [NullString]::Value); $haute = { ([Ba]::GetWindowLong($bw, -20) -band 8) -ne 0 }; Check 'la barre de Windows est devant' (& $haute); [void][Ba]::SetWindowPos($bw, [IntPtr]-2, 0, 0, 0, 0, 0x13); $avant = & $haute; Start-Sleep 8; "Barre passée derrière : $(-not $avant), revenue : $(& $haute)"; Check 'elle revient devant toute seule' (& $haute)
 # Alt + Tab montre quand même toutes les fenêtres, et passe à la précédente
 $h2 = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 -and $_.MainWindowHandle -ne $h } | Select-Object -First 1).MainWindowHandle; $c = Center ($A::FromHandle($h2)); Add-Type 'using System; using System.Runtime.InteropServices; public static class Fw { [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32")] public static extern short GetAsyncKeyState(int k); }'
 foreach ($x in $h, $h2) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Fw]::SetForegroundWindow($x); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep 1 }; Check 'deux Bloc-notes, la deuxième devant' ([W]::GetForegroundWindow() -eq $h2)
@@ -641,7 +644,7 @@ Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id 
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
 }
-if ($Partie -in 0, 10) {
+if ($Partie -in 0, 10, 13) {
 # 13. Heure, calendrier et météo ; dernières couleurs ; historique gardé
 Add-Type -AssemblyName System.Windows.Forms; $fr = [Globalization.CultureInfo]::GetCultureInfo('fr-FR'); $CB = [Windows.Forms.Clipboard]
 function By-Id($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
@@ -661,7 +664,12 @@ while ($true) {
 '@
 Remove-Item "$env:TEMP\meteo.txt" -ErrorAction SilentlyContinue; $site = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux; $env:DOCKS_WEATHER = 'http://localhost:8099'; $env:DOCKS_BATTERY = '74,9'
 function Relancer { Stop-Process $p; Start-Sleep 1; $script:p = Start-Process $Exe -PassThru; Start-Sleep 7; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
+function Reglages { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
+$themes = 'Temps', 'Météo', 'Mon PC', 'Commandes', 'Fichiers', 'Perso'
+function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
 . Relancer
+}
+if ($Partie -in 0, 10) {
 Check 'la case de l''heure dit le jour' ((Tile 'clock').Current.Name -like "*$((Get-Date).ToString('d MMMM', $fr))*"); Check 'sans ville, rien n''est demandé' (-not (Test-Path "$env:TEMP\meteo.txt"))
 Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J1-heure'; "Heure : $(Texte 'day-time'), mois : $(Texte 'cal-title')"; Check 'l''heure est juste' ((Texte 'day-time') -in (Get-Date).ToString('HH:mm'), (Get-Date).AddMinutes(-1).ToString('HH:mm'))
 $mois = { param($n) (Get-Date -Day 1).AddMonths($n).ToString('MMMM yyyy', $fr) }; Check 'le bon mois' ((Texte 'cal-title') -eq (& $mois 0))
@@ -682,11 +690,8 @@ public static class Bu {
   public static int Qui(int x, int y) { uint p; GetWindowThreadProcessId(WindowFromPoint(new P { X = x, Y = y }), out p); return (int)p; }
 }
 '@
-function Reglages { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Visible($id) { $w = @(Win $id)[0]; if (-not $w) { return $false }; $c = Center $w; [Bu]::Qui([int]$c[0], [int]$c[1]) -eq $p.Id }
 $ids = 'clock', 'weather', 'calendar', 'perf', 'battery', 'music'
-$themes = 'Temps', 'Météo', 'Mon PC', 'Commandes', 'Fichiers', 'Perso'
-function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
 Keys 0x5B 0x44; Start-Sleep 1; Outil 'widgets'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'S1-choix'
 Theme 'Temps'; foreach ($n in 'clock', 'calendar') { Click-Tile "widget-$n" }; Check 'coché une fois posé' ((State 'widget-clock') -eq 'activé'); Theme 'Mon PC'; foreach ($n in 'battery', 'perf') { Click-Tile "widget-$n" }; Theme 'Météo'; Click-Tile 'widget-weather-big'; Theme 'Commandes'; Click-Tile 'widget-music-big'
 Fermer; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S3-bureau'
@@ -708,6 +713,20 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outsi
 $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; . Relancer; Check 'gardés à leur place après un redémarrage' ((@(Win 'desk-clock')[0]).Current.BoundingRectangle -eq $h -and @((Reglages).Widgets).Count -eq 6); foreach ($n in $ids) { Check "$n revenu" (Visible "desk-$n") }
 foreach ($n in $ids) { $c = Center (@(Win "desk-$n")[0]); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Retirer'; Start-Sleep 1; Check "$n retiré" (@(Win "desk-$n").Count -eq 0) }; Check 'plus aucun dans les réglages' (@((Reglages).Widgets | ? { $_ }).Count -eq 0)
 
+# Deux couleurs, puis on recopie la première
+$codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Outil 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
+Click-Tile 'tools'; Start-Sleep 1; $c = Center (Tile 'tool-pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'J5-liste'; Check 'clic droit sur la pipette : la liste des couleurs' ((By-Id 'color').Count -eq 2 -and -not (Tile 'tool-pick')); Click-Tile 'cc-back'; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
+$c = Center $l[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic la recopie' ($CB::GetText() -eq $codes[0]); Start-Sleep 9
+
+# Historique : une notification du dock, gardée après un redémarrage, puis effacée
+Check 'une couleur copiée n''y est pas notée' ((Tile 'bell').Current.Name -eq 'Notifications')
+Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'à revoir' ((Tile 'bell').Current.Name -eq 'Notifications (1)')
+Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarrage' ((Tile 'bell').Current.Name -eq 'Notifications (1)'); Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J6-historique'; Check 'elle est dans la liste' ((By-Id 'past').Count -eq 1)
+Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
+Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
+}
+if ($Partie -in 0, 13) {
+Click-Tile 'clock'; Start-Sleep 1; Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('lyon'); Attendre 'les villes trouvées' { (By-Id 'city-found').Count -eq 2 }; $c = Center (By-Id 'city-found')[0]; Click-At $c[0] $c[1]; Start-Sleep 2; Outside; Keys 0x5B 0x44; Start-Sleep 1
 # Tous les widgets, thème par thème : posés, visibles, sans se chevaucher, puis retirés d'un coup
 function Bouton($id, $nom) { $w = @(Win "desk-$id")[0]; $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom)); if (-not $e) { throw "Bouton absent sur $id : $nom" }; $c = Center $e; Click-At $c[0] $c[1] }
 function Ouvrir-Widget($id) { $c = (@(Win "desk-$id")[0]).Current.BoundingRectangle; Click-At ($c.X + 24) ($c.Y + 20); Start-Sleep 1 }
@@ -733,18 +752,7 @@ foreach ($sujet in $themes) {
   Outil 'widgets'; Start-Sleep 1; Click-Named-Button 'Tout retirer'; Start-Sleep 1; Fermer; Check "$sujet : tous retirés" (@($A::RootElement.FindAll($T::Children, $c1) | ? { $_.Current.AutomationId -like 'desk-*' }).Count -eq 0)
 }
 "Widgets essayés : $total"
-
-# Deux couleurs, puis on recopie la première
-$codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Outil 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
-Click-Tile 'tools'; Start-Sleep 1; $c = Center (Tile 'tool-pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'J5-liste'; Check 'clic droit sur la pipette : la liste des couleurs' ((By-Id 'color').Count -eq 2 -and -not (Tile 'tool-pick')); Click-Tile 'cc-back'; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
-$c = Center $l[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic la recopie' ($CB::GetText() -eq $codes[0]); Start-Sleep 9
-
-# Historique : une notification du dock, gardée après un redémarrage, puis effacée
-Check 'une couleur copiée n''y est pas notée' ((Tile 'bell').Current.Name -eq 'Notifications')
-Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'à revoir' ((Tile 'bell').Current.Name -eq 'Notifications (1)')
-Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarrage' ((Tile 'bell').Current.Name -eq 'Notifications (1)'); Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J6-historique'; Check 'elle est dans la liste' ((By-Id 'past').Count -eq 1)
-Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
-Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
+Stop-Process -Id $site.Id -Force -ErrorAction SilentlyContinue
 }
 if ($Partie -in 0, 12) {
 # 15. Capture qui défile, sur une page de 6000 pixels dans un vrai navigateur ; une bande de couleur tous les 50 pixels dit si tout est à sa place

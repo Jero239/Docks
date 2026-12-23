@@ -186,7 +186,7 @@ namespace Docks
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
-        public void SettingsChanged() { BuildTiles(); Place(); }
+        public void SettingsChanged() { BuildTiles(); Place(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
         public void TrayChanged() { Settings.Save(); TrayFaces(); Loose.Refresh(); }
         public void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
 
@@ -738,9 +738,9 @@ namespace Docks
                 t.Windows = t.Fav != null ? (map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>()) : t.Id.StartsWith("run:") && loose.TryGetValue(t.Id.Substring(4), out l) ? l : new List<AppWindow>();
                 if (t.Dot != null) t.Dot.Visibility = t.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
             }
-            ClearTaskbar();
+            ClearTaskbar(); if (!InPlay) Running.Bars(all);
         }
-        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd) : new IntPtr[0]);
+        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
 
         // ---- Aperçu des fenêtres
         Peek peek; Tile resting; double restSince, awaySince; readonly DispatcherTimer peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };

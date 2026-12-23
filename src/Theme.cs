@@ -80,6 +80,7 @@ namespace Docks
             double o = Opacity, least = CanBlur ? .7 - .25 * Settings.Current.Blur : .7;
             // Jamais tout à fait nul : Windows laisserait passer les clics entre les cases.
             Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
+            Set("PageTint", $"#{(int)(Math.Max(CanBlur ? .82 - .2 * Settings.Current.Blur : .93, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9")); // une grande page, faite pour être lue
             Set("PanelTint", $"#{(int)(Math.Max(least, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
         }
 

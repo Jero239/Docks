@@ -22,7 +22,7 @@ namespace Docks
         {
             ("look", "Apparence", "\uE790", "#0A84FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#5E5CE6", p => p.TheDock()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
             ("widgets", "Widgets", "\uF246", "#FF9F0A", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#32ADE6", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF375F", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF453A", p => p.Notices()),
-            ("modes", "Modes", "\uE708", "#5856D6", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#48484A", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#30B158", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0A84FF", p => p.Update()),
+            ("modes", "Modes", "\uE708", "#5856D6", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#6E7681", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#30B158", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0A84FF", p => p.Update()),
         };
 
         static Prefs open; static string last = "look";
@@ -64,7 +64,7 @@ namespace Docks
 
             title.Margin = new Thickness(36, 26, 140, 10); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body);
             var root = new DockPanel(); root.Children.Add(side); var right = new Grid(); right.Children.Add(main); right.Children.Add(win); root.Children.Add(right);
-            inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PanelTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
             StateChanged += (s, e) =>
             {
@@ -126,7 +126,7 @@ namespace Docks
 
         static UIElement Group(string head, params UIElement[] rows)
         {
-            var s = new StackPanel(); foreach (var r in rows.Where(r => r != null)) { if (s.Children.Count > 0) s.Children.Add(Ui.Line().With(l => l.Margin = new Thickness(16, 0, 16, 0))); s.Children.Add(r); }
+            var s = new StackPanel(); foreach (var r in rows.Where(r => r != null)) { if (s.Children.Count > 0) s.Children.Add(Ui.Line().With(l => { l.Margin = new Thickness(16, 0, 16, 0); l.Opacity = .55; })); s.Children.Add(r); }
             var card = new Border { CornerRadius = new CornerRadius(14), Child = s, Padding = new Thickness(4) }; card.SetResourceReference(Border.BackgroundProperty, "Card");
             var g = Ui.Stack(head == null ? null : Ui.Text(head, 14, true, "Fg2").With(t => t.Margin = new Thickness(16, 0, 16, 8)), card); g.Margin = new Thickness(0, 0, 0, 24); return g;
         }
@@ -184,7 +184,7 @@ namespace Docks
             root.Children.Add(Group("Applications", Toggle("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; Apply(); }), Toggle("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }), Toggle("Pas de doublon dans la barre Windows", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.Listen(); dock.ClearTaskbar(); })));
             var screens = WinForms.Screen.AllScreens;
             if (screens.Length > 1) root.Children.Add(Choose("Afficher sur", screens.Select((s, i) => (s.DeviceName, "\uE7F4", $"Écran {i + 1} ({s.Bounds.Width} × {s.Bounds.Height})" + (s.Primary ? ", principal" : ""))).ToList(), () => dock.Screen.DeviceName, v => { S.Monitor = v; Apply(); }));
-            if (S.HiddenApps.Count > 0) root.Children.Add(Group("Applications retirées du dock", S.HiddenApps.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Remettre", () => { dock.Unhide(f); Go("dock"); }).With(b => AutomationProperties.SetName(b, "Remettre " + f.Name)))).ToArray()));
+            if (S.HiddenApps.Count > 0) root.Children.Add(Group("Applications retirées du dock", S.HiddenApps.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Remettre", () => { dock.Unhide(f); Go("dock"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Remettre " + f.Name); }))).ToArray()));
             if (S.Order != null) root.Children.Add(Group(null, Way("\uE72C", "Remettre l'ordre de départ", () => { dock.ResetOrder(); Go("dock"); })));
             return root;
         }
