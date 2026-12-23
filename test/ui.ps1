@@ -65,7 +65,8 @@ function Click-At($x, $y, $right) {
   Start-Sleep -Milliseconds 700
 }
 function Center($e) { $r = $e.Current.BoundingRectangle; @(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)) }
-function Click-Tile($id) { $e = Tile $id; if (-not $e) { throw "Case absente : $id" }; $c = Center $e; Click-At $c[0] $c[1] }
+# On vise la position au repos : quand le dock est agrandi, les cases se déplacent avec la souris.
+function Click-Tile($id) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 500; $e = Tile $id; if (-not $e) { throw "Case absente : $id" }; $c = Center $e; Click-At $c[0] $c[1] }
 function Named($name) {
   $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name
   foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e } }
