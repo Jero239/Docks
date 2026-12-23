@@ -160,13 +160,13 @@ namespace Docks
         }
 
         /// <summary>Les cinq prochains jours, côte à côte.</summary>
-        public static FrameworkElement Next(Weather.Daily days, double size, double font)
+        public static FrameworkElement Next(Weather.Daily days, double size, double font, bool low = true)
         {
             var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
             for (int i = 1; i < new[] { days.Dates.Length, days.Codes.Length, days.Max.Length, days.Min.Length, 6 }.Min(); i++)
             {
                 if (!DateTime.TryParse(days.Dates[i], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) continue;
-                var c = Ui.Stack(Ui.Text(Cap(d.ToString("ddd", French).TrimEnd('.')), font, false, "Fg2"), Weather.Icon(days.Codes[i], false, size), Ui.Text(Weather.Degrees(days.Max[i]), font + 1, true), Ui.Text(Weather.Degrees(days.Min[i]), font, false, "Fg2")); foreach (FrameworkElement x in c.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 1, 0, 1); }
+                var c = Ui.Stack(Ui.Text(Cap(d.ToString("ddd", French).TrimEnd('.')), font, false, "Fg2"), Weather.Icon(days.Codes[i], false, size), Ui.Text(Weather.Degrees(days.Max[i]), font + 1, true), low ? Ui.Text(Weather.Degrees(days.Min[i]), font, false, "Fg2") : null); foreach (FrameworkElement x in c.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 1, 0, 1); }
                 row.Children.Add(c);
             }
             return row;

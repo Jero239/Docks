@@ -443,7 +443,6 @@ $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 9
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
 # La fenêtre Outils : chaque bouton ouvre le bon outil
 Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'pick', 'clips', 'tray', 'memory', 'widgets', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; foreach ($id in 'shot', 'scroll', 'video', 'text') { Check "outil $id retiré" (-not (Dock-Id "tool-$id")) }; Outside
-foreach ($id in 'scroll', 'video', 'text') { Outil $id; Start-Sleep 1; Check "l'outil $id ouvre le choix de zone, sans la barre" (@(Win 'snip').Count -ge 1 -and -not (Dock-Id 'snip-image')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule' (@(Win 'snip').Count -eq 0) }
 Outil 'find'; Start-Sleep 1; Check 'l''outil Rechercher ouvre la recherche' (Dock-Id 'find'); Keys 0x1B; Start-Sleep 1
 Outil 'clips'; Start-Sleep 1; Shot '6C-outils-copies'; Check 'l''outil Presse-papiers montre les copies' (@(Clip-Rows).Count -gt 0); Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux outils' (Dock-Id 'tool-pick'); Outside
 # La pipette, depuis Outils
@@ -660,7 +659,7 @@ foreach ($n in $ids) { "$n : $((@(Win "desk-$n")[0]).Current.BoundingRectangle)"
 $r = @($ids | % { (@(Win "desk-$_")[0]).Current.BoundingRectangle }); $touche = $false; for ($i = 0; $i -lt 6; $i++) { for ($j = $i + 1; $j -lt 6; $j++) { $x = [Windows.Rect]::Intersect($r[$i], $r[$j]); if (-not $x.IsEmpty -and $x.Width * $x.Height -gt 0) { $touche = $true } } }; Check 'ils ne se chevauchent pas' (-not $touche)
 $np = Start-Process notepad -PassThru -WindowStyle Maximized; Start-Sleep 3; Shot 'S4-derriere'; foreach ($n in $ids) { Check "$n reste derrière une fenêtre" (-not (Visible "desk-$n")) }
 Keys 0x5B 0x44; Start-Sleep 2; Shot 'S5-afficher-bureau'; foreach ($n in $ids) { Check "$n visible avec Afficher le bureau" (Visible "desk-$n") }
-Keys 0x5B 0x44; Start-Sleep 2; foreach ($n in $ids) { Check "$n repasse derrière" (-not (Visible "desk-$n")) }; Get-Process notepad | Stop-Process; Start-Sleep 2
+Keys 0x5B 0x44; Start-Sleep 2; foreach ($n in $ids) { Check "$n repasse derrière" (-not (Visible "desk-$n")) }; Get-Process notepad | Stop-Process; Start-Sleep 1; Keys 0x5B 0x44; Start-Sleep 1
 $c = Center (@(Win 'desk-clock')[0]); Glide ([int]$c[0]) ([int]$c[1]) 500 400; Start-Sleep 1; $c = Center (@(Win 'desk-clock')[0]); "Heure déplacée : $c"; Check 'on le déplace en le glissant' ([math]::Abs($c[0] - 500) -lt 15 -and [math]::Abs($c[1] - 400) -lt 15)
 $c = Center (@(Win 'desk-battery')[0]); Glide ([int]$c[0]) ([int]$c[1]) 676 407; Start-Sleep 1; $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; $m = (@(Win 'desk-battery')[0]).Current.BoundingRectangle; "Côte à côte : $h et $m"; Check 'il s''aligne sur son voisin' ($m.Y -eq $h.Y -and $m.X - $h.Right -eq 12)
 Click-At 500 400 $true; Start-Sleep 1; Shot 'S6-menu'; Click-Row 'Grand'; Start-Sleep 1; $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; Check 'agrandi, sans couvrir son voisin' ($h.Width -gt 300 -and $h.Right -le $m.X)

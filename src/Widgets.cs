@@ -247,7 +247,7 @@ namespace Docks
             var plate = new Ellipse { Width = 2 * R, Height = 2 * R }; plate.SetResourceReference(Shape.FillProperty, "Fill"); g.Children.Add(plate);
             Line Hand(double from, double to, double thick, double angle, string color) { var l = new Line { X1 = R, X2 = R, Y1 = R - from, Y2 = R - to, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransform = new RotateTransform(angle, R, R) }; l.SetResourceReference(Shape.StrokeProperty, color); g.Children.Add(l); return l; }
             for (int i = 0; i < 60; i++) if (i % 5 != 0) Hand(R - 5, R - 7, 1, i * 6, "Fg2"); else Hand(R - 5, R - 10, 2, i * 6, "Fg");
-            foreach (var (n, x, y) in new[] { ("12", 0, -1), ("3", 1, 0), ("6", 0, 1), ("9", -1, 0) }) { var t = Num(n, 15); t.Width = 24; t.TextAlignment = TextAlignment.Center; Canvas.SetLeft(t, R - 12 + x * 41); Canvas.SetTop(t, R - 10 + y * 40); g.Children.Add(t); }
+            foreach (var (n, x, y) in new[] { ("12", 0, -1), ("3", 1, 0), ("6", 0, 1), ("9", -1, 0) }) { var t = Num(n, 15); t.Width = 24; t.TextAlignment = TextAlignment.Center; Canvas.SetLeft(t, R - 12 + x * 40); Canvas.SetTop(t, R - 10 + y * 38); g.Children.Add(t); }
             var hour = Hand(-6, 30, 5, 0, "Fg"); var minute = Hand(-6, 47, 3.5, 0, "Fg"); var pin = new Ellipse { Width = 8, Height = 8 }; pin.SetResourceReference(Shape.FillProperty, "Accent"); Canvas.SetLeft(pin, R - 4); Canvas.SetTop(pin, R - 4); g.Children.Add(pin);
             return (g, () => { var n = DateTime.Now; ((RotateTransform)hour.RenderTransform).Angle = n.Hour % 12 * 30 + n.Minute * .5; ((RotateTransform)minute.RenderTransform).Angle = n.Minute * 6; });
         }
@@ -272,7 +272,7 @@ namespace Docks
                 var place = Ui.Text(city.Name, 14, true); var icon = new Border { Child = Weather.Icon(now.Code, now.IsDay == 0, big ? 30 : 26), HorizontalAlignment = big ? HorizontalAlignment.Right : HorizontalAlignment.Left };
                 if (!big) return Ui.Stack(place, temp, icon, Ui.Text(Weather.Words(now.Code), 12, true).With(t => t.Margin = new Thickness(0, 3, 0, 0)), Ui.Text(range, 12, false, "Fg2")).With(s => s.Margin = new Thickness(3, 0, 0, 0));
                 var right = Ui.Stack(icon, Ui.Text(Weather.Words(now.Code), 12, true), Ui.Text(range, 12, false, "Fg2")); foreach (FrameworkElement x in right.Children) x.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(right, Dock.Right);
-                var top = new DockPanel { Margin = new Thickness(3, -2, 3, 0) }; top.Children.Add(right); top.Children.Add(Ui.Stack(place, temp)); var row = Day.Next(days, 22, 11); row.Margin = new Thickness(0, 4, 0, 0); return Ui.Stack(top, row);
+                var top = new DockPanel { Margin = new Thickness(3, -2, 3, 0) }; top.Children.Add(right); top.Children.Add(Ui.Stack(place, temp)); var row = Day.Next(days, 24, 11.5, false); row.Margin = new Thickness(0, 5, 0, 0); return Ui.Stack(top, row);
             }
         }
 
