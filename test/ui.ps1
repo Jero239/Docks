@@ -470,7 +470,7 @@ function Movies { @(Get-ChildItem $vid -Filter *.mp4 -ErrorAction SilentlyContin
 function Has-Id($id) { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
 function Start-Video { $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row "Capture d'écran*"; Start-Sleep 2; Click-Tile 'snip-video'; Start-Sleep 1 }
 # Carte son virtuelle : la machine d'essai n'en a pas, et le son enregistré doit être vérifié aussi.
-choco install vb-cable -y --no-progress --limit-output *> "$env:TEMP\son.txt"; Start-Service Audiosrv -ErrorAction SilentlyContinue; Start-Sleep 5
+$ch = Start-Process choco -ArgumentList 'install vb-cable -y --no-progress --limit-output' -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\son.txt"; if (-not $ch.WaitForExit(75000)) { 'Installation de la carte son trop longue'; Shot '89-carte-son'; Stop-Process -Id $ch.Id -Force }; Start-Service Audiosrv -ErrorAction SilentlyContinue; Start-Sleep 5
 $carte = [bool](Get-CimInstance Win32_SoundDevice | ? { $_.Status -eq 'OK' }); "Carte son d'essai : $carte"; if (-not $carte) { Get-Content "$env:TEMP\son.txt" -Tail 8 }
 # Un son pur de 440 Hz, en boucle
 $n = 44100 * 2; $wav = New-Object IO.MemoryStream; $o = New-Object IO.BinaryWriter $wav; $o.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $o.Write([int](36 + $n * 2)); $o.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $o.Write([int]16); $o.Write([int16]1); $o.Write([int16]1); $o.Write([int]44100); $o.Write([int]88200); $o.Write([int16]2); $o.Write([int16]16); $o.Write([Text.Encoding]::ASCII.GetBytes('data')); $o.Write([int]($n * 2)); foreach ($i in 0..($n - 1)) { $o.Write([int16](12000 * [math]::Sin(2 * [math]::PI * 440 * $i / 44100))) }; [IO.File]::WriteAllBytes("$env:TEMP\la.wav", $wav.ToArray())
@@ -508,6 +508,8 @@ $bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture')[0]; $b = $
 # Annuler, puis tout l'écran arrêté par le raccourci
 Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Annuler l'enregistrement"))); $c = Center $x; Click-At $c[0] $c[1]; Start-Sleep 3; Check 'annulée : aucun fichier' ((Movies).Count -eq 1 -and -not (Has-Id 'capture') -and -not (Has-Id 'record'))
 Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
+# La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
+Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

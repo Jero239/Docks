@@ -260,7 +260,7 @@ namespace Docks
             tick.Tick += (s, e) => time.Text = Length(clock.Elapsed); tick.Start();
         }
         public static string Length(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
-        static void Hide(IntPtr h) => SetWindowDisplayAffinity(h, 0x11 /*absente des captures*/);
+        static void Hide(IntPtr h) { if (Environment.GetEnvironmentVariable("DOCKS_SHOW_BAR") == null) SetWindowDisplayAffinity(h, 0x11 /*absente des captures*/); } // la variable sert aux essais, pour la voir
         protected override void Gone() { tick.Stop(); frame.Close(); }
         [DllImport("user32")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
     }
