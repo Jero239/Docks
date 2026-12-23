@@ -71,8 +71,10 @@ namespace Docks
                 return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
             }
         }
-        /// <summary>Le flou s'efface avec le fond : à 0 %, le dock est vraiment transparent.</summary>
-        public static double Blur => Math.Min(1, Opacity / .3);
+        /// <summary>Sans réglage, le flou s'efface avec le fond : à 0 % d'opacité, le dock est vraiment transparent.</summary>
+        public static double Blur => Settings.Current.Blur >= 0 ? Settings.Current.Blur : Math.Min(1, Opacity / .3);
+        /// <summary>Le flou est peint par Windows ; il manque si les effets de transparence sont coupés ou sans carte graphique adaptée.</summary>
+        public static bool CanBlur => Transparency && Backdrop.Current != Backdrop.Mode.None;
 
         public static void Glass()
         {

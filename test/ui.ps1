@@ -166,6 +166,9 @@ function Opacity($v) {
 }
 Set-ItemProperty $pers AppsUseLightTheme 0
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1
+# Cette machine n'a pas de carte graphique : le réglage du flou doit y être grisé, avec son explication
+$fl = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Flou'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
+$fl = @(@($fl) -ne $null)[0]; Check 'réglage du flou présent' ([bool]$fl); "flou réglable ici : $($fl.Current.IsEnabled)"
 Opacity 0; Shot '17-opacite-0'; Opacity 1; Shot '18-opacite-100'; Opacity .53
 
 Outside; Start-Sleep 1
