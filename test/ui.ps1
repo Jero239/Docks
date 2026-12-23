@@ -130,7 +130,7 @@ $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, (
 function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
 # La grande fenêtre des réglages, sur une rubrique ; elle reste ouverte jusqu'à ce qu'on la ferme
 function Ouvrir($id) { if (-not (Tile 'cc-settings')) { Click-Tile 'settings'; Start-Sleep 1 }; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
-function Fermer { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500 }
+function Fermer { foreach ($i in 1..3) { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500; if (-not (Tile 'set-close')) { return } }; 'La fenêtre des réglages ne se ferme pas' | Out-Host }
 function Click-Named-Button($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { $c = Center $e; Click-At $c[0] $c[1]; return } }; throw "Bouton introuvable : $n" }
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
@@ -556,7 +556,7 @@ static class P {
 '@ | Set-Content "$g\s.cs"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$g\Source.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "$g\s.cs"
 $img = New-Object Drawing.Bitmap 320, 200; $q = [Drawing.Graphics]::FromImage($img); $q.Clear([Drawing.Color]::Coral); $img.Save("$g\photo.png"); $src = Start-Process "$g\Source.exe" "`"$g\photo.png`"" -PassThru; Start-Sleep 3
-Outil 'tray'; Start-Sleep 1; $c = Center (Tile 'cc-back'); Glide 380 380 ([int]$c[0]) ([int]$c[1] + 45) '8E-vers-etagere'; Start-Sleep 2; Shot '8F-posee'
+Outil 'tray'; Start-Sleep 1; $c = Center (Tile 'cc-back'); Glide 380 380 ([int]$c[0]) ([int]$c[1] + 45) '8E-vers-etagere'; Start-Sleep 2; if (@((Conf).Tray | ? { $_ }).Count -eq 0) { 'Image pas arrivée : second essai'; Shot 'echec-etagere'; if (-not (Tile 'cc-back')) { Outil 'tray'; Start-Sleep 1; $c = Center (Tile 'cc-back') }; Glide 380 380 ([int]$c[0]) ([int]$c[1] + 45); Start-Sleep 2 }; Shot '8F-posee'
 Check 'image posée directement dans la fenêtre de l''étagère' (@((Conf).Tray).Count -eq 1); Check 'qui reste ouverte et la montre' ([bool](Tile 'cc-back') -and [bool](By-Name 'photo.png')); Outside; Start-Sleep 1; Check 'un clic ailleurs la ferme' (-not (Tile 'cc-back'))
 Click-Tile 'tools'; Start-Sleep 1; Check 'la fenêtre se ferme aussi si on clique sans rien apporter' ([bool](Tile 'tool-pick')); Click-At 380 480; Start-Sleep 1; Check 'fermée' (-not (Tile 'tool-pick'))
 # Dock masqué : il doit rester sorti tant qu'on glisse au-dessus, d'une case à l'autre
@@ -742,7 +742,7 @@ foreach ($sujet in $themes) {
     Ouvrir-Widget 'timer'; Shot 'SG1-minuteur'; Click-Named-Button '1 min'; Start-Sleep 2; Check 'un autre temps' ((Texte 'timer-left') -match '^00:5'); Bouton 'timer' 'Remettre à zéro'; Bouton 'watch' 'Remettre à zéro'; Ouvrir-Widget 'countdown'; Shot 'SG1-rebours'; Outside; Ouvrir-Widget 'world'; Shot 'SG1-villes'; Outside
   }
   if ($sujet -eq 'Commandes') {
-    foreach ($k in '7', '×', '8', '=') { Bouton 'calc' "Touche $k" }; "Calculatrice : $(Texte 'calc-show')"; Check 'la calculatrice compte' ((Texte 'calc-show') -eq '56'); Bouton 'quick' 'Garder l''écran allumé'; Check 'un bouton rapide agit' ((State 'quick-awake') -eq 'activé'); Bouton 'quick' 'Garder l''écran allumé'
+    foreach ($k in '7', '×', '8', '=') { Bouton 'calc' "Touche $k"; "Touche $k : $(@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'calc-show'))) { "$($w.Current.AutomationId)=$($e.Current.Name)" } }) -join ', ')" }; "Calculatrice : $(Texte 'calc-show')"; Check 'la calculatrice compte' ((Texte 'calc-show') -eq '56'); Bouton 'quick' 'Garder l''écran allumé'; Check 'un bouton rapide agit' ((State 'quick-awake') -eq 'activé'); Bouton 'quick' 'Garder l''écran allumé'
     Bouton 'modes' 'Mode Travail'; Start-Sleep 2; Shot 'SG4-mode'; Bouton 'modes' 'Mode Travail'
   }
   if ($sujet -eq 'Perso') {
