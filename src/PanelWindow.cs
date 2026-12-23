@@ -20,6 +20,10 @@ namespace Docks
         int right, centerY; System.Drawing.Rectangle area; double scale = 1;
         IntPtr hwnd;
 
+        bool hold;
+        /// <summary>Garde le panneau ouvert pendant qu'on en fait glisser un fichier vers une autre fenêtre.</summary>
+        public bool Hold { get => hold; set { hold = value; if (!value && !IsActive) Dismiss(); } }
+
         /// <summary>Appelé deux fois par seconde tant que le panneau est ouvert.</summary>
         public event Action Refresh;
 
@@ -41,7 +45,7 @@ namespace Docks
                 Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TOOLWINDOW);
             };
             SizeChanged += (s, e) => Place();
-            Deactivated += (s, e) => Dismiss();
+            Deactivated += (s, e) => { if (!Hold) Dismiss(); };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); } };
             timer.Tick += (s, e) => Refresh?.Invoke();
         }

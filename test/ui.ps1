@@ -302,12 +302,19 @@ Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Sh
 
 # Liste des applications : le rond de la barre de défilement
 Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
+# Téléchargements : grandes vignettes, à glisser
+$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
+Copy-Item $f1.FullName "$dl\photo.png"; Set-Content "$dl\Guide du jeu avec un nom assez long.txt" 'x'; Compress-Archive "$dl\photo.png" "$dl\base.zip" -Force; New-Item -ItemType Directory -Force "$dl\Dossier" | Out-Null; 1..9 | % { Copy-Item $wp "$dl\fond $_.bmp"; (Get-Item "$dl\fond $_.bmp").LastWriteTime = (Get-Date).AddDays(-[int]($_ / 3)) }
+Click-Tile 'downloads'; Start-Sleep 4; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep -Milliseconds 500; Shot '51-telechargements'
+$e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'photo.png')) }; $e = @(@($e) -ne $null)[0]; Check 'l''image est dans la liste' ([bool]$e); $c = Center $e
+Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '52-glisser-telechargement'; Start-Sleep 2; Check 'fichier déposé sur le bureau' (Test-Path "$bur\photo.png"); Outside
 # Icônes sans fond
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
 Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"
 # Notification qui repart vers la droite
 Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null
-$n = @(Win 'notif')[0]; $x0 = $n.Current.BoundingRectangle.X; $max = $x0; 1..300 | % { try { $x = @(Win 'notif')[0].Current.BoundingRectangle.X; if ($x -gt $max -and $x -lt 5000) { $max = $x } } catch { return }; Start-Sleep -Milliseconds 30 }; "Notification : de $x0 à $max"; Check 'elle glisse vers la droite' ($max -gt $x0 + 60); Check 'puis disparaît' (-not (Toast-On))
+Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
+$n = @(Win 'notif')[0]; Start-Sleep 1; $x0 = $n.Current.BoundingRectangle.X; $max = [G]::Far([IntPtr]$n.Current.NativeWindowHandle); "Notification : de $x0 à $max"; Check 'elle glisse vers la droite' ($max -gt $x0 + 60); Check 'puis disparaît' (-not (Toast-On))
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

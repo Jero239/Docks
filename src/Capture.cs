@@ -80,6 +80,8 @@ namespace Docks
     class Snip : Window
     {
         static readonly List<Snip> open = new List<Snip>(); static Action<BitmapSource> done;
+        public static bool Open => open.Count > 0;
+        public static Action Ended;
 
         public static void Begin(Action<BitmapSource> then)
         {
@@ -90,7 +92,7 @@ namespace Docks
                 var windows = Running.Windows().Where(a => !Native.IsIconic(a.Hwnd)).Select(a => Native.DwmGetWindowRect(a.Hwnd, 9 /*bords visibles*/, out var r, 16) == 0 ? r : default).Where(r => r.Width > 0).ToList();
                 // Tout est photographié avant d'afficher quoi que ce soit.
                 foreach (var (s, img) in WinForms.Screen.AllScreens.Select(s => (s, Grab(s.Bounds))).ToList()) open.Add(new Snip(s, img, windows));
-                foreach (var s in open) s.Open();
+                foreach (var s in open) s.Appear();
                 Shortcuts.Snipping = true;
             }
             catch (Exception e) { Log.Write("Capture d'écran", e); End(null); }
@@ -101,7 +103,7 @@ namespace Docks
 
         static void End(BitmapSource result)
         {
-            Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close();
+            Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke();
             if (result != null) done?.Invoke(result);
         }
 
@@ -143,7 +145,7 @@ namespace Docks
             MouseLeave += (a, e) => { if (from == null) Draw(null); };
         }
 
-        void Open()
+        void Appear()
         {
             var h = new WindowInteropHelper(this).EnsureHandle(); var b = screen.Bounds;
             Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);

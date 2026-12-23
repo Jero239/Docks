@@ -13,7 +13,7 @@ namespace Docks
     /// <summary>Une capture rangée en bas à droite : on la glisse où on veut (Discord, bureau…), ou on l'ouvre pour l'annoter.</summary>
     class Shelf : Card
     {
-        // La plus récente en bas ; au-delà de quatre, la plus ancienne s'en va (son fichier reste).
+        // La plus récente en bas ; au-delà de quatre (moins sur un petit écran), la plus ancienne s'en va (son fichier reste).
         static readonly List<Shelf> open = new List<Shelf>(); static bool shown = true;
         /// <summary>Le coin où elles se posent : bord droit et bas, en pixels.</summary>
         public static Func<(int right, int bottom)> Corner;
@@ -23,7 +23,7 @@ namespace Docks
             try
             {
                 foreach (var o in open.Where(o => o.path == path || !File.Exists(o.path)).ToList()) o.Dismiss(false);
-                while (open.Count >= 4) open[0].Dismiss(shown);
+                while (open.Count >= 4 || open.Count > 0 && (open.Count + 1) * (open[0].High + 8) > System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(Corner().right - 1, Corner().bottom - 1)).WorkingArea.Height * .8) open[0].Dismiss(shown);
                 var s = new Shelf(path); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) s.Reveal(false);
             }
             catch (Exception e) { Log.Write("Capture illisible : " + path, e); }
@@ -31,6 +31,7 @@ namespace Docks
         /// <summary>Remplace une capture par sa version modifiée, à la même place.</summary>
         public static void Replace(string old, string path) { var o = open.FirstOrDefault(x => x.path == old); if (o == null || !o.Set(path)) Add(path); }
 
+        public static bool Any => open.Count > 0;
         public static void Clear() { foreach (var s in open.ToArray()) s.Dismiss(false); }
         public static void Shown(bool on) { shown = on; foreach (var s in open) s.Reveal(on); }
         public static void Arrange() { if (open.Count == 0) return; var (right, bottom) = Corner(); int y = bottom; for (int i = open.Count - 1; i >= 0; i--) { y -= open[i].High; open[i].MoveTo(right, y); y -= (int)(8 * open[i].k); } }
@@ -62,19 +63,23 @@ namespace Docks
         bool Alive() { if (File.Exists(path)) return true; Dismiss(true); return false; }
         void Edit() { if (Alive()) Editor.Open(path); }
 
-        void Drag()
+        void Drag() { if (!Alive()) return; Opacity = .5; try { Dragging.File(this, path, thumb.Source, DragDropEffects.Copy); } finally { Opacity = 1; } } // copie seulement : on peut la déposer plusieurs fois
+    }
+
+    /// <summary>Glisser un fichier hors du dock, avec sa miniature qui suit la souris.</summary>
+    static class Dragging
+    {
+        public static void File(UIElement from, string path, ImageSource image, DragDropEffects allowed)
         {
-            if (!Alive()) return;
-            // La miniature suit la souris ; les clics la traversent, pour déposer sur ce qui est dessous.
-            var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = new Image { Source = thumb.Source, MaxWidth = 150, MaxHeight = 100 } };
+            // Les clics traversent la miniature, pour déposer sur ce qui est dessous.
+            var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = new Image { Source = image, MaxWidth = 150, MaxHeight = 100 } };
             var h = new WindowInteropHelper(ghost).EnsureHandle(); Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TRANSPARENT);
             void Follow() { Native.GetCursorPos(out var p); Native.SetWindowPos(h, Native.HWND_TOPMOST, p.X + 14, p.Y + 14, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); }
             GiveFeedbackEventHandler move = (s, e) => { Follow(); e.UseDefaultCursors = true; e.Handled = true; };
-            Follow(); ghost.Show(); GiveFeedback += move; Opacity = .5;
-            // Copie seulement : le fichier d'origine reste, on peut donc le déposer plusieurs fois.
-            try { DragDrop.DoDragDrop(this, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy); }
-            catch (Exception e) { Log.Write("Glisser une capture", e); }
-            finally { GiveFeedback -= move; ghost.Close(); Opacity = 1; }
+            Follow(); ghost.Show(); from.GiveFeedback += move;
+            try { DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, new[] { path }), allowed); }
+            catch (Exception e) { Log.Write("Glisser un fichier", e); }
+            finally { from.GiveFeedback -= move; ghost.Close(); }
         }
     }
 }

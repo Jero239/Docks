@@ -408,26 +408,47 @@ namespace Docks
             return Ui.Menu(w, items.ToArray());
         }
 
+        /// <summary>Les derniers téléchargements en grandes vignettes, rangés par jour ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
         {
-            var root = new StackPanel { Width = Ui.Wide };
-            root.Children.Add(Ui.Title("Téléchargements"));
+            const int Side = 104; var root = new DockPanel { Width = 4 * Side + 20, MaxHeight = 640 }; var list = new StackPanel(); var shown = new List<(Image img, string path)>();
+            var title = Ui.Title("Téléchargements"); DockPanel.SetDock(title, Dock.Top); root.Children.Add(title);
+            var foot = Ui.Stack(Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); })); DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
+            root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             try
             {
-                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(8).ToList();
-                foreach (var f in files)
+                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(28).ToList();
+                foreach (var day in files.GroupBy(f => Day(f.LastWriteTime)))
                 {
-                    var r = Ui.Row(null, f.Name, () => { w.Dismiss(); Shell.Open(f.FullName); });
-                    var img = new Image { Width = 24, Height = 24, Margin = new Thickness(0, 0, 10, 0) }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                    ((Grid)r.Content).Children.Add(img); root.Children.Add(r); Load(img, f.FullName);
+                    list.Children.Add(Ui.Head(day.Key)); var grid = new WrapPanel { ItemWidth = Side, HorizontalAlignment = HorizontalAlignment.Left }; list.Children.Add(grid);
+                    foreach (var f in day) grid.Children.Add(Card(f));
                 }
-                if (files.Count == 0) root.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
+                if (files.Count == 0) list.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
             }
-            catch (Exception e) { Log.Write("Téléchargements", e); root.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
-            root.Children.Add(Ui.Line());
-            root.Children.Add(Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); }));
-            return root;
-            async void Load(Image i, string p) => i.Source = await Task.Run(() => Icons.Get(p, 64));
+            catch (Exception e) { Log.Write("Téléchargements", e); list.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
+            Load(); return root;
+
+            string Day(DateTime t) { int d = (DateTime.Today - t.Date).Days; return d <= 0 ? "Aujourd'hui" : d == 1 ? "Hier" : d < 7 ? "Cette semaine" : d < 31 ? "Ce mois-ci" : "Plus ancien"; }
+            Button Card(FileSystemInfo f)
+            {
+                var img = new Image { Width = 80, Height = 72, Margin = new Thickness(0, 4, 0, 6), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); shown.Add((img, f.FullName));
+                var name = Ui.Text(f.Name, 12).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxHeight = 34; });
+                var b = new Button { Content = Ui.Stack(img, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 4, 6, 6), VerticalAlignment = VerticalAlignment.Top, ToolTip = f.Name }; AutomationProperties.SetName(b, f.Name);
+                Point? press = null;
+                b.Click += (s, e) => { w.Dismiss(); Shell.Open(f.FullName); };
+                b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);
+                b.PreviewMouseLeftButtonUp += (s, e) => press = null;
+                b.PreviewMouseMove += (s, e) =>
+                {
+                    if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - press.Value).Length < 6) return;
+                    press = null; b.ReleaseMouseCapture(); e.Handled = true;
+                    // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
+                    w.Hold = true; try { Dragging.File(b, f.FullName, img.Source, DragDropEffects.Copy | DragDropEffects.Move); } finally { w.Hold = false; }
+                    if (!File.Exists(f.FullName) && !Directory.Exists(f.FullName)) b.Visibility = Visibility.Collapsed;
+                };
+                return b;
+            }
+            async void Load() { foreach (var (img, path) in shown) { if (!w.IsVisible && w.IsLoaded) return; img.Source = await Task.Run(() => Icons.Preview(path, 160)); } }
         }
 
         // ------------------------------------------------------------------ Le dock lui-même

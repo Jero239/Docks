@@ -16,7 +16,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
-| Téléchargements, Corbeille | Fichiers récents ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
+| Téléchargements, Corbeille | Fichiers récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
@@ -30,7 +30,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, opacité du fond, flou, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
+| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
@@ -46,6 +46,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
 
 **Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications…* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et restent dans le centre de notifications pendant un jeu. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
+
+**Captures d'écran** : `Win + Maj + S` fige l'écran. Glisse pour choisir une zone, clique sur une fenêtre pour la prendre, `Entrée` prend tout l'écran, `Échap` annule. La capture est copiée, enregistrée dans *Images › Captures d'écran*, et rangée dans un petit cadre en bas à droite (quatre au plus). De là, glisse-la où tu veux : Discord, le bureau, un dossier… autant de fois que tu veux. *Ouvrir* lance l'éditeur : dessiner, surligner, flécher, encadrer, écrire, flouter, recadrer. Enregistrer crée une copie « (modifié) » et garde l'original. Les captures faites avec `Impr. écran` ou pendant un jeu s'y rangent aussi, si Windows les enregistre. Se coupe dans *Réglages* ; le raccourci redevient alors celui de Windows, comme pendant un jeu.
 
 **Alléger Windows** (*Réglages › Alléger Windows…*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
 

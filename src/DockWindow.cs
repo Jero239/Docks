@@ -418,7 +418,13 @@ namespace Docks
         public void Captures()
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = Snip.Cancel; Shortcuts.Whole = Snip.Whole;
-            Shortcuts.Snip = () => { panel?.Dismiss(); Snip.Begin(async img => { Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); } }); };
+            Shortcuts.Snip = async () =>
+            {
+                if (Snip.Open) return;
+                panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
+                Snip.Begin(async img => { Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); } });
+            };
+            Snip.Ended = () => Shelf.Shown(!hiddenForGame);
             Shortcuts.Listen(S.Captures && !hiddenForGame); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         void NextNotice() { while (placed && !hiddenForGame && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
