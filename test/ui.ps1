@@ -149,6 +149,12 @@ function Glide($x0, $y0, $x1, $y1) {
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
   if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 }
+function Drag($x1, $y1, $x2, $y2, $shot) {
+  [U]::SetCursorPos($x1, $y1) | Out-Null; Start-Sleep -Milliseconds 600; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
+  1..25 | % { [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $_ / 25), [int]($y1 + ($y2 - $y1) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }
+  Start-Sleep -Milliseconds 400; if ($shot) { Shot $shot }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+  [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
+}
 # Un outil de la fenêtre Outils
 function Outil($id) { Click-Tile 'tools'; Start-Sleep 1; Click-Tile "tool-$id" }
 $all = 'apps', 'clock', 'bell', 'mouse', 'tools', 'downloads', 'trash'
@@ -212,12 +218,6 @@ Click-Tile 'apps'; Start-Sleep 4; $plus = @(foreach ($w in $A::RootElement.FindA
 function Favs { ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Favorites | % Name) -join ', ' }
 $f0 = Favs; $c = Center $plus; Click-At $c[0] $c[1]; Start-Sleep 1; $f1 = Favs; "Favoris : $f0  ->  $f1"; Check 'le bouton + ajoute un favori' ($f1 -ne $f0); Outside
 
-function Drag($x1, $y1, $x2, $y2, $shot) {
-  [U]::SetCursorPos($x1, $y1) | Out-Null; Start-Sleep -Milliseconds 600; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
-  1..25 | % { [U]::SetCursorPos([int]($x1 + ($x2 - $x1) * $_ / 25), [int]($y1 + ($y2 - $y1) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }
-  Start-Sleep -Milliseconds 400; if ($shot) { Shot $shot }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
-  [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
-}
 # Toutes les cases se rangent en les glissant, même d'un groupe à l'autre
 function Ids { $l = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) { if ($e.Current.AutomationId -match '^(fav:|run:|apps$|clock$|bell$|mouse$|settings$|tools$|pick$|tray$|downloads$|trash$)') { [pscustomobject]@{ Id = $e.Current.AutomationId; Y = $e.Current.BoundingRectangle.Y } } } }; @($l | sort Y | % Id) }
 function Vers($id, $sur, $dy, $shot) { $c = Center (Tile $id); $d = Center (Tile $sur); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$d[1] + $dy) $shot; "Ordre : $((Ids) -join ' ')" | Out-Host }
@@ -239,6 +239,23 @@ $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ou
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
 Ouvrir 'dock'; Shot 'S14-reglages-retirees'
 Click-Row 'Remettre *Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Fermer
+
+# Une application mise à jour change de dossier, puis d'icône : le dock suit
+$maj = "$env:LOCALAPPDATA\EssaiMaj"; Remove-Item $maj -Recurse -ErrorAction SilentlyContinue
+function Fabriquer($version, $couleur) {
+  $d = "$maj\app-$version"; New-Item -ItemType Directory -Force $d | Out-Null; $i = New-Object Drawing.Bitmap 256, 256; $x = [Drawing.Graphics]::FromImage($i); $x.Clear([Drawing.Color]::FromName($couleur)); $x.Dispose()
+  $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Png); $o = [Collections.Generic.List[byte]]::new(); $o.AddRange([byte[]](0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0)); $o.AddRange([BitConverter]::GetBytes([int]$m.Length)); $o.AddRange([BitConverter]::GetBytes(22)); $o.AddRange($m.ToArray()); [IO.File]::WriteAllBytes("$maj\i.ico", $o.ToArray())
+  Set-Content "$maj\e.cs" 'using System.Windows.Forms; static class P { static void Main() { Application.Run(new Form { Text = "Essai", StartPosition = FormStartPosition.Manual, Left = 200, Top = 600, Width = 300, Height = 200 }); } }'
+  & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/win32icon:$maj\i.ico" "/out:$d\EssaiMaj.exe" /r:System.Windows.Forms.dll "$maj\e.cs" | Out-Host }
+function Case-Essai { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like '*EssaiMaj.exe') { return $e } } } }
+function Couleur { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 700; $k = Case-Essai; if (-not $k) { return 'absente' }; $c = Center $k; $b = New-Object Drawing.Bitmap 1, 1; [Drawing.Graphics]::FromImage($b).CopyFromScreen([int]$c[0], [int]$c[1], 0, 0, $b.Size); $q = $b.GetPixel(0, 0); if ($q.R -gt 200 -and $q.B -lt 60) { 'rouge' } elseif ($q.B -gt 200 -and $q.R -lt 60) { 'bleue' } elseif ($q.G -gt 100 -and $q.R -lt 60) { 'verte' } else { "$q" } }
+function Voir-Couleur($quoi, $voulue) { $t0 = Get-Date; while (($v = Couleur) -ne $voulue -and ((Get-Date) - $t0).TotalSeconds -lt 50) { Start-Sleep 1 }; "Icône $v après $([int]((Get-Date) - $t0).TotalSeconds) s"; Check $quoi ($v -eq $voulue) }
+Fabriquer '1.0.1' 'Red'; $es = Start-Process "$maj\app-1.0.1\EssaiMaj.exe" -PassThru; Start-Sleep 5; Voir-Couleur 'une application rouge s''ouvre' 'rouge'
+$c = Center (Case-Essai); Click-At $c[0] $c[1] $true; Click-Row 'Garder dans le dock'; Start-Sleep 1; Stop-Process $es; Start-Sleep 2; Voir-Couleur 'elle reste, fermée' 'rouge'
+Fabriquer '1.0.2' 'Blue'; Voir-Couleur 'mise à jour dans un nouveau dossier : la nouvelle icône vient' 'bleue'; Check 'et la case mène au nouveau programme' ((Case-Essai).Current.AutomationId -like '*app-1.0.2*')
+Fabriquer '1.0.2' 'Green'; Voir-Couleur 'remplacée sur place : l''icône change aussi' 'verte'; $es = Start-Process "$maj\app-1.0.2\EssaiMaj.exe" -PassThru; Start-Sleep 4; Check 'ouverte, elle garde sa case' (@(@(Runs) -like '*EssaiMaj*').Count -eq 0 -and [bool](Case-Essai)); Stop-Process $es; Start-Sleep 2
+Remove-Item "$maj\app-1.0.2" -Recurse; Voir-Couleur 'dossier disparu : le programme est retrouvé à côté' 'rouge'
+$c = Center (Case-Essai); Click-At $c[0] $c[1] $true; Click-Row 'Retirer du dock'; Start-Sleep 1
 
 # Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
 Stop-Process $p; Start-Sleep 1

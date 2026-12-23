@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -24,7 +25,13 @@ namespace Docks
             if (string.IsNullOrEmpty(path)) return null;
             var key = size + "|" + path;
             if (!fresh && cache.TryGetValue(key, out var hit)) return hit;
+            var img = Load(path, size); if (img != null) cache[key] = img;
+            return img;
+        }
+        static BitmapSource Load(string path, int size)
+        {
             BitmapSource img = null;
+            if (size == 256 && Source(path) is string exe) { var s = Stamp(exe); if ((img = Own(exe)) != null) { stamps[path] = s; return img; } }
             try
             {
                 if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0)
@@ -37,9 +44,74 @@ namespace Docks
                     }
             }
             catch (Exception e) { Log.Write("Icône de " + path, e); }
-            if (img != null) cache[key] = img;
             return img;
         }
+
+        // ---- Une application mise à jour peut changer d'icône : Windows garde souvent l'ancienne, on lit donc celle du programme lui-même.
+        static readonly ConcurrentDictionary<string, string> stamps = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static string Stamp(string f) { try { var i = new FileInfo(f); return i.Exists ? i.LastWriteTimeUtc.Ticks + "|" + i.Length : null; } catch (Exception) { return null; } }
+        /// <summary>Le programme dont cet élément montre l'icône ; null si c'est à Windows de le savoir.</summary>
+        static string Source(string path)
+        {
+            bool Holds(string f) => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ico", StringComparison.OrdinalIgnoreCase); if (Holds(path) && System.IO.Path.IsPathRooted(path)) return path;
+            if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return null;
+            try
+            {
+                dynamic l = ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))).CreateShortcut(path); string at = l.IconLocation ?? ""; int cut = at.LastIndexOf(','); if (cut < 0) return null;
+                if (at.Substring(cut + 1).Trim() != "0") return null; string f = Environment.ExpandEnvironmentVariables(at.Substring(0, cut).Trim().Trim('"')); if (f == "") f = l.TargetPath;
+                return Holds(f) && File.Exists(f) ? f : null;
+            }
+            catch (Exception) { return null; }
+        }
+        /// <summary>Relit cette icône. Vrai si elle a changé.</summary>
+        public static bool Renew(string path)
+        {
+            var key = "256|" + path; if (!cache.TryGetValue(key, out var old)) return false;
+            if (stamps.TryGetValue(path, out var was)) { var exe = Source(path); var now = exe == null ? null : Stamp(exe); if (now == was || now == null) return false; } // en pleine mise à jour, le fichier manque un instant
+            var img = Load(path, 256); if (img == null || Same(old as BitmapSource, img)) return false;
+            foreach (var k in cache.Keys.Where(k => k.EndsWith("|" + path, StringComparison.OrdinalIgnoreCase)).ToList()) cache.TryRemove(k, out _); cache[key] = img; return true;
+        }
+        static bool Same(BitmapSource a, BitmapSource b)
+        {
+            if (a == null || a.PixelWidth != b.PixelWidth || a.PixelHeight != b.PixelHeight || a.Format != b.Format) return false;
+            int n = a.PixelWidth * 4; byte[] x = new byte[n * a.PixelHeight], y = new byte[x.Length]; a.CopyPixels(x, n, 0); b.CopyPixels(y, n, 0); return x.SequenceEqual(y);
+        }
+        /// <summary>L'icône principale d'un programme, lue dans son fichier. Null s'il n'en a pas de grande : Windows s'en sort mieux avec les petites.</summary>
+        static BitmapSource Own(string exe)
+        {
+            try
+            {
+                if (exe.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)) { var ico = File.ReadAllBytes(exe); int n = ico.Length < 6 ? 0 : ico[4] + 256 * ico[5]; return Enumerable.Range(0, n).Any(i => 6 + 16 * i < ico.Length && ico[6 + 16 * i] == 0) ? Pull(exe) : null; }
+                var m = LoadLibraryEx(exe, IntPtr.Zero, 0x22 /*données seulement*/); if (m == IntPtr.Zero) return null; bool big = false;
+                try
+                {
+                    EnumResourceNames(m, new IntPtr(14) /*groupe d'icônes*/, (mod, type, name, l) =>
+                    {
+                        var r = FindResource(m, name, type); if (r == IntPtr.Zero) return false; int size = SizeofResource(m, r); var p = LockResource(LoadResource(m, r)); if (p == IntPtr.Zero || size < 6) return false;
+                        int n = Marshal.ReadInt16(p, 4); for (int i = 0; i < n && 6 + 14 * i < size; i++) big |= Marshal.ReadByte(p, 6 + 14 * i) == 0; return false; // 0 : 256 pixels ; seule la première compte
+                    }, IntPtr.Zero);
+                }
+                finally { FreeLibrary(m); }
+                return big ? Pull(exe) : null;
+            }
+            catch (Exception e) { Log.Write("Icône dans " + exe, e); return null; }
+
+            BitmapSource Pull(string file)
+            {
+                if (PrivateExtractIcons(file, 0, 256, 256, out var h, out _, 1, 0) != 1 || h == IntPtr.Zero) return null;
+                try { var i = new FormatConvertedBitmap(Imaging.CreateBitmapSourceFromHIcon(h, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()), PixelFormats.Pbgra32, null, 0); i.Freeze(); return i; } finally { DestroyIcon(h); }
+            }
+        }
+        delegate bool EnumNames(IntPtr m, IntPtr type, IntPtr name, IntPtr l);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string f, IntPtr z, uint flags);
+        [DllImport("kernel32")] static extern bool FreeLibrary(IntPtr m);
+        [DllImport("kernel32", EntryPoint = "EnumResourceNamesW")] static extern bool EnumResourceNames(IntPtr m, IntPtr type, EnumNames cb, IntPtr l);
+        [DllImport("kernel32", EntryPoint = "FindResourceW")] static extern IntPtr FindResource(IntPtr m, IntPtr name, IntPtr type);
+        [DllImport("kernel32")] static extern int SizeofResource(IntPtr m, IntPtr r);
+        [DllImport("kernel32")] static extern IntPtr LoadResource(IntPtr m, IntPtr r);
+        [DllImport("kernel32")] static extern IntPtr LockResource(IntPtr d);
+        [DllImport("user32", CharSet = CharSet.Unicode, EntryPoint = "PrivateExtractIconsW")] static extern int PrivateExtractIcons(string f, int index, int cx, int cy, out IntPtr icon, out int id, int n, int flags);
+        [DllImport("user32")] static extern bool DestroyIcon(IntPtr h);
 
         static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff" };
         /// <summary>Aperçu d'un fichier comme dans l'Explorateur : l'image ou la vidéo elle-même, sinon son icône.</summary>
@@ -184,6 +256,36 @@ namespace Docks
             catch (Exception e) { Log.Write("Applications épinglées", e); }
             list.Add(new Favorite { Name = "Paramètres", Path = AppsFolder + "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", Aumid = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel" });
             return list;
+        }
+
+        /// <summary>Beaucoup d'applications (Discord, par exemple) changent de dossier à chaque version : retrouve le programme dans le plus récent. Null s'il n'a pas bougé.</summary>
+        public static string Moved(string exe)
+        {
+            try
+            {
+                if (exe == null || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !System.IO.Path.IsPathRooted(exe)) return null;
+                string rest = System.IO.Path.GetFileName(exe), dir = System.IO.Path.GetDirectoryName(exe);
+                if (File.Exists(exe))
+                {
+                    // « app-1.2.3 » : l'ancienne version reste un moment à côté de la nouvelle.
+                    Version V(string n) => n.StartsWith("app-", StringComparison.OrdinalIgnoreCase) && Version.TryParse(n.Substring(4), out var v) ? v : null; var mine = V(System.IO.Path.GetFileName(dir)); if (mine == null) return null;
+                    var next = new DirectoryInfo(System.IO.Path.GetDirectoryName(dir)).GetDirectories("app-*").Where(d => V(d.Name) > mine && File.Exists(System.IO.Path.Combine(d.FullName, rest))).OrderByDescending(d => V(d.Name)).FirstOrDefault();
+                    return next == null ? null : System.IO.Path.Combine(next.FullName, rest);
+                }
+                for (int up = 0; up < 3; up++)
+                {
+                    string name = System.IO.Path.GetFileName(dir), parent = System.IO.Path.GetDirectoryName(dir); if (string.IsNullOrEmpty(name) || parent == null) return null;
+                    if (name.Any(char.IsDigit) && Directory.Exists(parent))
+                    {
+                        var start = new string(name.TakeWhile(c => !char.IsDigit(c)).ToArray());
+                        var found = new DirectoryInfo(parent).GetDirectories(start + "*").Where(d => d.Name.Length > start.Length && char.IsDigit(d.Name[start.Length]) && File.Exists(System.IO.Path.Combine(d.FullName, rest))).OrderByDescending(d => d.LastWriteTimeUtc).FirstOrDefault();
+                        if (found != null) return System.IO.Path.Combine(found.FullName, rest);
+                    }
+                    rest = System.IO.Path.Combine(name, rest); dir = parent;
+                }
+            }
+            catch (Exception) { /* dossier interdit ou disque débranché */ }
+            return null;
         }
 
         public static string Describe(string exe)

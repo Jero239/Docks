@@ -77,6 +77,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.
 
+**Applis mises à jour** : quand une appli change d’icône ou de dossier en se mettant à jour, le dock suit dans la demi-minute.
+
 **Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourcis*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
 
 **Notifications**, en haut à droite, quatre à la fois au plus :

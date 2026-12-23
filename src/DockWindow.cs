@@ -300,7 +300,7 @@ namespace Docks
 
         public static async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
         {
-            t.Repaint = () => LoadIcon(t, path, fallback, plain);
+            t.Repaint = () => LoadIcon(t, path, fallback, plain); if (t.Kind == TileKind.App) t.From = new[] { path, fallback }.Where(x => !string.IsNullOrEmpty(x)).ToArray();
             var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && !plain && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
             t.Image = plate?.Draw() ?? img;
         }
@@ -480,9 +480,29 @@ namespace Docks
         public void CopyNumber(string n) { bool ok = Shots.Copy(n.Replace(" ", "")); Notify(() => Toast.Badge("\uE8EF", ok ? "Accent" : "Red"), n, ok ? "Résultat copié." : "Non copié : un autre programme utilise le presse-papiers.", keep: false); }
         void OpenSettings() { if (hiddenForGame) return; slideGoal = 0; Wake(); tiles.First(t => t.Id == "settings").Click(); }
 
+        int slows; bool renewing;
+        /// <summary>Toutes les 30 secondes : les applications mises à jour, qui ont changé d'icône ou de dossier.</summary>
+        async void RenewIcons()
+        {
+            if (renewing) return; renewing = true;
+            try
+            {
+                var apps = tiles.Concat(MainDocks.Tiles).Where(t => t.Kind == TileKind.App && !t.Leaving).ToList(); var paths = apps.SelectMany(t => t.From).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); var live = new HashSet<string>(tiles.Concat(MainDocks.Tiles).SelectMany(t => t.Windows).Select(w => w.Exe).Where(x => x != null), StringComparer.OrdinalIgnoreCase); var known = S.Favorites.Concat(S.MainPins ?? new List<Favorite>()).Concat(S.HiddenApps).ToList();
+                var (moved, changed) = await System.Threading.Tasks.Task.Run(() => (known.SelectMany(f => new[] { f.Path, f.Exe }).Where(p => p != null && !live.Contains(p)).Distinct().Select(p => (p, to: Apps.Moved(p))).Where(m => m.to != null).ToDictionary(m => m.p, m => m.to), new HashSet<string>(paths.Where(Icons.Renew), StringComparer.OrdinalIgnoreCase)));
+                if (moved.Count > 0)
+                {
+                    foreach (var f in known) { if (f.Path != null && moved.TryGetValue(f.Path, out var to)) f.Path = to; if (f.Exe != null && moved.TryGetValue(f.Exe, out to)) f.Exe = to; }
+                    if (S.Order != null) S.Order = S.Order.Select(o => o.StartsWith("fav:") && moved.TryGetValue(o.Substring(4), out var to) ? "fav:" + to : o).Distinct().ToList();
+                    Settings.Save(); ScanWindows(); BuildTiles(); Place(); MainDocks.Sync();
+                }
+                foreach (var t in apps.Where(t => t.From.Any(changed.Contains))) t.Repaint?.Invoke(); if (changed.Count + moved.Count > 0) Widgets.Redraw();
+            }
+            catch (Exception e) { Log.Write("Icônes des applications", e); }
+            finally { renewing = false; }
+        }
         async void Slow()
         {
-            CheckFiles();
+            CheckFiles(); if (slows++ % 8 == 0) RenewIcons();
             var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
             UpdateState();
             if (btOn != d.bt) { btOn = d.bt; if (btOn == true) await Docks.Bluetooth.Refresh(); }

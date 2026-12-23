@@ -55,6 +55,7 @@ namespace Docks
         public static void Rest() { foreach (var m in open) m.Rest(); }
         /// <summary>L'Explorateur a redémarré : il a oublié la place réservée.</summary>
         public static void Reserve() { foreach (var m in open) m.Forgotten(); }
+        public static IEnumerable<Tile> Tiles => open.SelectMany(m => m.tiles);
         public static void IconsChanged() { foreach (var m in open) m.IconsChanged(); }
         public static void Glass() { foreach (var m in open) m.Glass(); }
 
@@ -151,7 +152,7 @@ namespace Docks
         const double Pad = 7, Gap = 5, Edge = 7, SepSize = 15, Radius = 20, Above = 46;
         static Settings S => Settings.Current;
         public readonly string Device; readonly DockWindow dock;
-        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); readonly List<Tile> tiles = new List<Tile>();
+        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
         readonly Border glass = new Border { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) }, outer = new Border { CornerRadius = new CornerRadius(Radius + 1), BorderThickness = new Thickness(1), IsHitTestVisible = false };
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
         readonly Border bubble = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };

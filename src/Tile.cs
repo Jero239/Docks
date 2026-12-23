@@ -25,6 +25,7 @@ namespace Docks
         public Action<bool> Wheel;                 // vrai : vers le haut
         public Func<PanelWindow, UIElement> Menu;  // clic droit
         public Action Repaint;                     // redessine l'icône
+        public string[] From = new string[0];      // d'où vient l'icône d'une application
         public Favorite Fav;                       // null : appli ouverte non épinglée, ou contrôle
         public List<AppWindow> Windows = new List<AppWindow>();
 
