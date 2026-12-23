@@ -618,6 +618,8 @@ namespace Docks
             root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
+            root.Children.Add(Ui.Switch("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }));
+            root.Children.Add(Ui.Switch("Pas de doublon dans la barre Windows", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.ClearTaskbar(); }));
             root.Children.Add(Ui.Switch("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }));
             root.Children.Add(Ui.Switch("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }));
             root.Children.Add(Ui.Switch("Garder ce que je copie (Win + V)", S.Clips, v => { S.Clips = v; Settings.Save(); dock.KeepClips(); }));

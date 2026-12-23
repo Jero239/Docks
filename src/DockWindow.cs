@@ -87,7 +87,7 @@ namespace Docks
             DragOver += OnDragOver; Drop += OnDrop; DragLeave += (s, e) => Leave();
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
-            second.Tick += (s, e) => Tick();
+            second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
             second.Start(); Tick();
             Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => LookForUpdate(false));
         }
@@ -167,7 +167,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Shortcuts.Listen(false); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -362,7 +362,7 @@ namespace Docks
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); Shelf.Shown(!full); if (full) { panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); Shelf.Shown(!full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
                 }
             }
             Awake.Tick(); WindowsNotices();
@@ -608,6 +608,38 @@ namespace Docks
                 t.Windows = t.Fav != null ? (map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>()) : t.Id.StartsWith("run:") && loose.TryGetValue(t.Id.Substring(4), out l) ? l : new List<AppWindow>();
                 if (t.Dot != null) t.Dot.Visibility = t.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
             }
+            ClearTaskbar();
+        }
+        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd) : new IntPtr[0]);
+
+        // ---- Aperçu des fenêtres
+        Peek peek; Tile resting; double restSince, awaySince; readonly DispatcherTimer peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+        void EndPeek() { if (peek == null) return; peek.Dismiss(false); peek = null; if (!IsMouseOver) Leave(); }
+        /// <summary>Une fois la souris posée un instant sur une appli ouverte, ses fenêtres s'affichent ; elles restent tant qu'on est dessus.</summary>
+        void WatchPeek()
+        {
+            double now = clock.Elapsed.TotalSeconds; var t = IsMouseOver ? hover : null; bool can = S.Peek && t != null && t.Kind == TileKind.App && t.Windows.Count > 0 && panel == null && pressed == null && !hiddenForGame && !Snip.Open;
+            if (t != resting) { resting = t; restSince = now; }
+            if (peek != null)
+            {
+                Native.GetCursorPos(out var p);
+                if (panel != null || Snip.Open || t != null && !can) { EndPeek(); return; }
+                if (peek.Stale) { var of = peek.Tile; ScanWindows(); peek.Dismiss(false); peek = null; if (of.Windows.Count > 0 && !of.Leaving) ShowPeek(of); else Leave(); return; }
+                if (peek.Under(p) || t == peek.Tile) awaySince = now;
+                else if (can) ShowPeek(t);
+                else if (now - awaySince > .35) EndPeek(); // le temps de passer du dock à l'aperçu
+            }
+            else if (can && now - restSince > .45) ShowPeek(t);
+            else if (t == null) peeking.Stop();
+        }
+        void ShowPeek(Tile t)
+        {
+            peek?.Dismiss(false); peek = null; HideBubble(); awaySince = clock.Elapsed.TotalSeconds; Native.GetWindowRect(hwnd, out var r);
+            // À gauche de l'icône agrandie.
+            int right = r.Right - (int)((Edge + Pad + baseSize * S.Zoom + 14) * pxScale);
+            var open = t.Windows.Where(w => Native.IsWindowVisible(w.Hwnd)).ToList(); if (open.Count == 0) return;
+            try { peek = new Peek(t, open, right, r.Top + (int)((t.Top + t.Size / 2) * pxScale), Screen.WorkingArea, h => { EndPeek(); Running.Activate(h); }); }
+            catch (Exception e) { restSince = double.MaxValue; Log.Write("Aperçu des fenêtres", e); }
         }
         string ExpectedKey()
         {
@@ -647,14 +679,14 @@ namespace Docks
             if (dragging) { Drag(p); return; }
             main.ZoomGoal = 1;
             var t = Under(p);
-            if (t != hover) { hover = t; if (t == null || panel != null) HideBubble(); else ShowBubble(t); }
+            if (t != hover) { hover = t; if (t == null || panel != null) HideBubble(); else if (peek == null || t.Kind != TileKind.App || t.Windows.Count == 0) ShowBubble(t); peeking.Start(); }
             Wake();
         }
 
         void Leave()
         {
             main.ZoomGoal = 0; hover = null; if (noticeTile == null) HideBubble();
-            if (S.AutoHide && panel == null) slideGoal = 1;
+            if (S.AutoHide && panel == null && peek == null) slideGoal = 1;
             Wake();
         }
 
@@ -662,7 +694,7 @@ namespace Docks
         {
             pressAt = e.GetPosition(canvas); pressed = Under(pressAt);
             if (pressed == null) { panel?.Dismiss(); return; }
-            pressed.Opacity = .7; CaptureMouse();
+            EndPeek(); restSince = double.MaxValue; pressed.Opacity = .7; CaptureMouse();
         }
 
         void OnUp(object s, MouseButtonEventArgs e)

@@ -34,6 +34,10 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
+**Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
+
+**Barre de Windows sans doublon** : une appli montrée par le dock n'a plus de bouton dans la barre de Windows ; il y revient si l'appli quitte le dock ou si le dock se ferme. Une appli *épinglée* à la barre y garde son icône : clic droit › *Désépingler de la barre des tâches*. Les deux se coupent dans *Réglages*.
+
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.

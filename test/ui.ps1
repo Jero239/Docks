@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -416,6 +416,30 @@ if ($langues) {
   Check 'le texte de l''image est copié' ($CB::GetText() -match 'Bonjour tout le monde\r?\n.*1234'); Check 'et le dit aussi' ((Toast-Text) -like '*Texte copié*' -or (Toast-Text) -like "*$code*")
   Copy-Text 'avant'; Keys 0x5B 0x10 0x53; $c = Center (Tile 'snip-text'); Click-At $c[0] $c[1]; Click-At 700 500; Start-Sleep 3; "Lu dans le Bloc-notes : $($CB::GetText())"; Check 'le sélecteur lit le texte d''une fenêtre' ($CB::GetText() -match 'texte')
 } else { Check 'sans langue installée, il l''explique' ([bool](foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { if ($w.Current.Name -like '*Lecture du texte indisponible*') { $true } })) }
+}
+if ($Partie -in 0, 7) {
+# 11. Barre de Windows sans doublon, aperçu des fenêtres
+function By-Id($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { if ($w.Current.AutomationId -eq $id) { $w }; foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
+function Bar-Has($like) { $b = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'Shell_TrayWnd')); $script:noms = @($b.FindAll($T::Descendants, $t1) | % { $_.Current.Name }); [bool]($noms -like $like) }
+function Np-Tile { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
+function Hover-Np { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $c = Center (Np-Tile); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2 }
+Check 'le Bloc-notes est dans le dock' ([bool](Np-Tile)); $r = Bar-Has '*Notepad*'; "Barre de Windows : $($noms -join ' | ')"; Check 'il n''est plus dans la barre de Windows' (-not $r); Shot '71-barre-windows'
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Pas de doublon dans la barre Windows'; Start-Sleep 2; $r = Bar-Has '*Notepad*'; "Barre de Windows, réglage coupé : $($noms -join ' | ')"; Check 'réglage coupé : il y revient' $r
+Click-Named 'Pas de doublon dans la barre Windows'; Outside; Start-Sleep 2; Check 'réglage remis : il en repart' (-not (Bar-Has '*Notepad*'))
+$n1 = Start-Process notepad -PassThru; Start-Sleep 4; Check 'une nouvelle fenêtre n''y vient pas' (-not (Bar-Has '*Notepad*'))
+$h = (Get-Process -Id $n1.Id).MainWindowHandle; Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32")] public static extern bool IsIconic(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); }'
+[W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 3; Check 'ni après avoir été réduite puis rouverte' (-not (Bar-Has '*Notepad*'))
+
+Hover-Np; Shot '72-apercu'; $p1 = By-Id 'peek-window'; "Aperçus : $(@($p1 | % { $_.Current.Name }) -join ' | ')"; Check 'l''aperçu montre les deux fenêtres' ($p1.Count -eq 2)
+$c = Center $p1[0]; $bm = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($bm).CopyFromScreen([int]$c[0] - 30, [int]$c[1], 0, 0, (New-Object Drawing.Size 60, 40)); $blancs = 0; foreach ($x in 0..59) { foreach ($y in 0..39) { $q = $bm.GetPixel($x, $y); if ($q.R -gt 240 -and $q.G -gt 240 -and $q.B -gt 240) { $blancs++ } } }; "Points blancs dans l'aperçu : $blancs / 2400"; Check 'avec la vraie image de la fenêtre' ($blancs -gt 1500)
+[U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Check 'il reste quand la souris est dessus' ((By-Id 'peek-window').Count -eq 2); Shot '73-apercu-survol'
+[W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 1; Hover-Np; Shot '74-apercu-reduite'; $n1b = foreach ($e in By-Id 'peek-window') { $e }; Check 'la fenêtre réduite y est aussi' (@($n1b).Count -eq 2)
+foreach ($e in $n1b) { if (-not [W]::IsIconic($h)) { break }; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; if ([W]::IsIconic($h)) { Hover-Np } }; Check 'un clic ouvre la fenêtre choisie' (-not [W]::IsIconic($h) -and [W]::GetForegroundWindow() -eq $h); Check 'et ferme l''aperçu' ((By-Id 'peek-window').Count -eq 0)
+Hover-Np; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Fermer la fenêtre'))) { $e } }; $c = Center @($x)[0]; $k0 = @(Get-Process notepad).Count; Click-At $c[0] $c[1]; Start-Sleep 2; Check 'la croix ferme la fenêtre' (@(Get-Process notepad).Count -eq $k0 - 1); Check 'et l''aperçu se met à jour' ((By-Id 'peek-window').Count -le 1)
+[U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Check 'il part quand la souris s''en va' ((By-Id 'peek-window').Count -eq 0)
+# Quitter remet tout dans la barre de Windows
+$c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Start-Sleep 3; Check 'le dock est fermé' ($p.HasExited); $r = Bar-Has '*Notepad*'; "Barre de Windows, dock fermé : $($noms -join ' | ')"; Check 'dock fermé : le Bloc-notes revient dans la barre' $r
+$p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

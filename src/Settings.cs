@@ -41,6 +41,10 @@ namespace Docks
         [DataMember] public bool Captures = true;
         /// <summary>Garde ce qui est copié, d'un démarrage à l'autre ; Win + V ouvre la liste.</summary>
         [DataMember] public bool Clips = true;
+        /// <summary>Montre les fenêtres d'une application en petit quand la souris reste sur sa case.</summary>
+        [DataMember] public bool Peek = true;
+        /// <summary>Retire de la barre de Windows les applications déjà montrées par le dock.</summary>
+        [DataMember] public bool ClearTaskbar = true;
         /// <summary>Disques presque pleins déjà signalés.</summary>
         [DataMember] public List<string> LowDisks = new List<string>();
         /// <summary>Raccourci qui ouvre Paramètres (Ctrl + Alt + D au départ) ; touche 0 : aucun.</summary>
@@ -53,7 +57,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Plates = true; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Plates = true; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
         public static Settings Current;

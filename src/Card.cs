@@ -46,7 +46,7 @@ namespace Docks
             k = Native.GetDpiForWindow(hwnd) / 96.0; w = (int)Math.Ceiling(ActualWidth * k); High = (int)Math.Ceiling(ActualHeight * k);
             arrange(); placed = true; Put(); backdrop.Show(true);
             if (!Theme.Motion) return;
-            Slide(Away, 0, 280, EasingMode.EaseOut, null);
+            Slide(Slides ? Away : 0, 0, Slides ? 280 : 130, EasingMode.EaseOut, null);
         }
 
         public void MoveTo(int right, int top)
@@ -83,6 +83,8 @@ namespace Docks
             BeginAnimation(OpacityProperty, o); BeginAnimation(Shift, new DoubleAnimation(from, to, time) { EasingFunction = ease });
         }
 
+        /// <summary>Faux : elle apparaît sur place, en fondu.</summary>
+        protected virtual bool Slides => true;
         protected virtual void Gone() { }
         public void Dismiss(bool slide)
         {
