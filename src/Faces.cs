@@ -374,7 +374,7 @@ namespace Docks
         }
         static (UIElement, Action) Cells(bool big) => Live(() => string.Join("|", AllCells()), () =>
         {
-            var all = AllCells(); if (all.Count == 0) return Empty("\uE83F", "Aucune batterie"); var g = new UniformGrid { Rows = big ? 1 : 2, Columns = big ? 4 : 2 };
+            var all = AllCells(); if (all.Count == 0) return Empty("\uE83F", "Aucune batterie"); var g = new UniformGrid { Rows = big || all.Count < 3 ? 1 : 2, Columns = big ? Math.Max(2, Math.Min(4, all.Count)) : 2 };
             foreach (var (glyph, name, percent, charging) in all.Take(4))
             {
                 double size = big ? 60 : 44; var dial = new Dial { Thick = big ? 5.5 : 4.5 }; dial.Set(percent / 100.0, charging || percent > 30 ? "Green" : percent > 15 ? "Orange" : "Red");
