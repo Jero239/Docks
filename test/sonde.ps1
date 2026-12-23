@@ -1,7 +1,7 @@
 ﻿param([string]$Exe)
 $ErrorActionPreference = 'Continue'; New-Item -ItemType Directory -Force captures | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -ReferencedAssemblies System.Collections, System.Threading, System.Threading.Thread, System.Diagnostics.Process, System.ComponentModel.Primitives, System.Linq, System.Console @'
+Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Threading; using System.Runtime.InteropServices;
 public static class N {
   public struct R { public int L, T, D, B; public override string ToString() { return L + "," + T + "-" + D + "," + B; } }
@@ -20,8 +20,8 @@ public static class N {
   [DllImport("user32")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   public static string Class(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
   static string W(IntPtr h) { if (h == IntPtr.Zero) return "absente"; R r; GetWindowRect(h, out r); return (IsWindowVisible(h) ? "VISIBLE " : "cachee ") + r + ((GetWindowLong(h, -20) & 8) != 0 ? " dessus" : ""); }
-  static volatile bool stop; static readonly List<string> log = new List<string>(); static DateTime t0;
-  public static void Start() { t0 = DateTime.Now; new Thread(() => { string was = ""; while (!stop) { var w = new R(); SystemParametersInfo(48, 0, ref w, 0); var f = GetForegroundWindow(); var s = "barre " + W(FindWindow("Shell_TrayWnd", null)) + " | dock " + W(FindWindow(null, "Dock principal")) + " | place " + w.B + " | devant " + Class(f) + " " + W(f); if (s != was) { was = s; lock (log) log.Add((int)(DateTime.Now - t0).TotalMilliseconds + " ms : " + s); } Thread.Sleep(4); } }) { IsBackground = true }.Start(); }
+  static readonly List<string> log = new List<string>(); static DateTime t0;
+  public static void Start() { t0 = DateTime.Now; new Thread(() => { string was = ""; while (true) { var w = new R(); SystemParametersInfo(48, 0, ref w, 0); var f = GetForegroundWindow(); var s = "barre " + W(FindWindow("Shell_TrayWnd", null)) + " | dock " + W(FindWindow(null, "Dock principal")) + " | place " + w.B + " | devant " + Class(f) + " " + W(f); if (s != was) { was = s; lock (log) log.Add((int)(DateTime.Now - t0).TotalMilliseconds + " ms : " + s); } Thread.Sleep(4); } }) { IsBackground = true }.Start(); }
   public static string Flush() { lock (log) { var s = string.Join("\n", log); log.Clear(); return s; } }
 }
 '@
