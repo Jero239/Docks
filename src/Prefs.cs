@@ -239,7 +239,7 @@ namespace Docks
         {
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Width = 240, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(name, "Nom du mode"); name.TextChanged += (s, e) => { if (name.Text.Trim() == "") return; m.Name = name.Text.Trim(); Settings.Save(); renamed(); };
             var yes = new (bool?, string)[] { (null, "Ne pas changer"), (true, "Oui"), (false, "Non") };
-            var outs = Audio.Outputs().Select(o => (o.Id, o.Glyph, o.Name)).ToList(); if (m.Output != null && outs.All(o => o.Id != m.Output)) outs.Add((m.Output, "\uE767", m.OutputName + " (débranché)")); outs.Insert(0, (null, "\uE711", "Ne pas changer"));
+            var outs = Audio.Devices().Select(o => (o.Id, o.Glyph, o.Name)).ToList(); if (m.Output != null && outs.All(o => o.Id != m.Output)) outs.Add((m.Output, "\uE767", m.OutputName + " (débranché)")); outs.Insert(0, (null, "\uE711", "Ne pas changer"));
             return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v)),
                 Choose("Sortie du son", outs, () => m.Output, v => { m.Output = v; m.OutputName = outs.First(o => o.Id == v).Item3; Settings.Save(); }));
             UIElement Amount(string text, Func<int?> get, Action<int?> set)

@@ -96,7 +96,7 @@ namespace Docks
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); }));
-            second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
+            second.Tick += (s, e) => { Voicemeeter.Watch(); Tick(); }; peeking.Tick += (s, e) => WatchPeek();
         }
 
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
@@ -181,7 +181,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Voicemeeter.Leave(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };

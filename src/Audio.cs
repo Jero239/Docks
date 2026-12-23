@@ -30,25 +30,30 @@ namespace Docks
 
         static T Try<T>(Func<T> f, T def) { try { return f(); } catch (Exception e) when (e is COMException || e is NullReferenceException) { return def; } }
 
-        /// <summary>0 à 1, ou -1 s'il n'y a pas de sortie audio.</summary>
+        /// <summary>0 à 1, ou -1 s'il n'y a pas de sortie audio. Si Voicemeeter est ouvert, tout ceci agit sur lui.</summary>
         public static float Volume
         {
-            get => Try(() => { Endpoint(Render).GetMasterVolumeLevelScalar(out var v); return v; }, -1f);
-            set => Try(() => { var e = Endpoint(Render); var g = Guid.Empty; e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, value)), ref g); return 0; }, 0);
+            get => Voicemeeter.On ? Voicemeeter.Volume : Try(() => { Endpoint(Render).GetMasterVolumeLevelScalar(out var v); return v; }, -1f);
+            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Volume = value; return 0; } var e = Endpoint(Render); var g = Guid.Empty; e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, value)), ref g); return 0; }, 0);
         }
         public static bool Muted
         {
-            get => Try(() => { Endpoint(Render).GetMute(out var m); return m; }, false);
-            set => Try(() => { var g = Guid.Empty; Endpoint(Render).SetMute(value, ref g); return 0; }, 0);
+            get => Voicemeeter.On ? Voicemeeter.Muted : Try(() => { Endpoint(Render).GetMute(out var m); return m; }, false);
+            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Muted = value; return 0; } var g = Guid.Empty; Endpoint(Render).SetMute(value, ref g); return 0; }, 0);
         }
-        public static bool HasMic => Try(() => Endpoint(Capture) != null, false);
+        public static bool HasMic => Voicemeeter.On && Voicemeeter.HasMic || Try(() => Endpoint(Capture) != null, false);
         public static bool MicMuted
         {
-            get => Try(() => { Endpoint(Capture).GetMute(out var m); return m; }, false);
-            set => Try(() => { var g = Guid.Empty; Endpoint(Capture).SetMute(value, ref g); return 0; }, 0);
+            get => Voicemeeter.On && Voicemeeter.HasMic ? Voicemeeter.MicMuted : Try(() => { Endpoint(Capture).GetMute(out var m); return m; }, false);
+            set => Try(() => { if (Voicemeeter.On && Voicemeeter.HasMic) { Voicemeeter.MicMuted = value; return 0; } var g = Guid.Empty; Endpoint(Capture).SetMute(value, ref g); return 0; }, 0);
         }
 
-        public static List<AudioDevice> Outputs()
+        /// <summary>Les sorties que le curseur peut régler : celles de Voicemeeter s'il est ouvert, sinon celles de Windows.</summary>
+        public static List<AudioDevice> Outputs() => Voicemeeter.On ? Voicemeeter.Outs() : Devices();
+        public static void SetOutput(string id) { if (Voicemeeter.On) Voicemeeter.ChooseOut(id); else SetDevice(id); }
+
+        /// <summary>Les sorties de Windows.</summary>
+        public static List<AudioDevice> Devices()
         {
             var list = new List<AudioDevice>();
             return Try(() =>
@@ -119,7 +124,7 @@ namespace Docks
             foreach (var (e, v) in Sessions()) if (e == exe) Try(() => { v.SetMasterVolume(Math.Max(0, Math.Min(1, volume)), ref g); v.SetMute(muted, ref g); return 0; }, 0);
         }
 
-        public static void SetOutput(string id)
+        public static void SetDevice(string id)
         {
             try
             {
