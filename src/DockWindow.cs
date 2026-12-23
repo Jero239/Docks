@@ -405,8 +405,9 @@ namespace Docks
         {
             notices.Enqueue(() =>
             {
-                var wa = Screen.WorkingArea; double column = S.Reserve || S.AutoHide ? 0 : ColumnWidth + Edge; // ne jamais couvrir le dock
-                Toast.Show(icon(), title, text, wa.Right - (int)((column + 12) * pxScale), wa.Top + (int)(12 * pxScale), click);
+                var wa = Screen.WorkingArea; int right = wa.Right;
+                if (!S.AutoHide) right = Math.Min(right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale)); // ne jamais couvrir le dock
+                Toast.Show(icon(), title, text, right - (int)(12 * pxScale), wa.Top + (int)(12 * pxScale), click);
             });
             NextNotice();
         }

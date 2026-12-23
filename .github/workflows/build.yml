@@ -33,7 +33,7 @@ jobs:
   # Publie une version dès que son numéro (Version, dans Docks.csproj) est nouveau et que tous les essais ont réussi.
   publier:
     needs: windows
-    if: false && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:
       contents: write
