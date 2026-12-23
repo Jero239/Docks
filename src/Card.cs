@@ -41,6 +41,8 @@ namespace Docks
         POINT? grip; POINT last; bool pulling; double speed; int moved;
         /// <summary>Vrai : on peut la faire partir en la glissant vers la droite.</summary>
         protected virtual bool Swipes => false;
+        /// <summary>Renvoyée à la main.</summary>
+        protected virtual void Pushed() { }
         /// <summary>Le geste part finalement ailleurs que vers la droite.</summary>
         protected virtual void Turned() { }
 
@@ -67,7 +69,7 @@ namespace Docks
             Native.GetCursorPos(out var p); double x = p.X - (grip ?? p).X;
             pulling = false; grip = null; ReleaseMouseCapture(); if (closing) return; // lâcher la souris renvoie aussitôt un mouvement : la distance est mesurée avant
             if (Environment.TickCount - moved > 120) speed = 0;
-            if (x > w * .3 || x > 20 * k && speed > 700 * k) Dismiss(true); else Slide(0, 1, 220, EasingMode.EaseOut, null);
+            if (x > w * .3 || x > 20 * k && speed > 700 * k) { Pushed(); Dismiss(true); } else Slide(0, 1, 220, EasingMode.EaseOut, null);
         }
         readonly Border inner;
         protected UIElement Body { set => inner.Child = value; }

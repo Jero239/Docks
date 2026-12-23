@@ -440,6 +440,22 @@ namespace Docks
             void Out(string[] gone) { if (gone.Length == 0) return; Settings.Current.Tray.RemoveAll(gone.Contains); dock.TrayChanged(); Fill(); }
         }
 
+        /// <summary>Les dernières couleurs de la pipette ; un clic recopie le code.</summary>
+        public static UIElement Colors(PanelWindow w, DockWindow dock)
+        {
+            var root = new StackPanel { Width = 232 }; root.Children.Add(Ui.Title("Dernières couleurs")); var l = Settings.Current.Colors;
+            if (l.Count == 0) root.Children.Add(Ui.Wrap("Aucune couleur pour l'instant."));
+            var grid = new WrapPanel { ItemWidth = 77 }; root.Children.Add(grid);
+            foreach (var code in l)
+            {
+                var dot = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1), Margin = new Thickness(0, 3, 0, 5) }; dot.SetResourceReference(Border.BorderBrushProperty, "Stroke"); try { dot.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(code)); } catch (FormatException) { continue; }
+                var t = Ui.Text(code, 12); t.HorizontalAlignment = HorizontalAlignment.Center; var b = new Button { Content = Ui.Stack(dot, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(4, 4, 4, 6), HorizontalContentAlignment = HorizontalAlignment.Center };
+                AutomationProperties.SetName(b, code); AutomationProperties.SetAutomationId(b, "color"); b.Click += (s, e) => { w.Dismiss(); dock.CopyColor(code); }; grid.Children.Add(b);
+            }
+            if (l.Count > 0) { root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE74D", "Tout effacer", () => { l.Clear(); Settings.Save(); w.Dismiss(); })); }
+            return root;
+        }
+
         // ------------------------------------------------------------------ Presse-papiers
 
         /// <summary>Ce qui a été copié : les copies épinglées, puis de la plus récente à la plus ancienne. Un clic, ou Entrée, colle ; Suppr retire ; écrire cherche.</summary>
@@ -537,7 +553,7 @@ namespace Docks
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
-        static UIElement Notices(PanelWindow w, DockWindow dock)
+        public static UIElement Notices(PanelWindow w, DockWindow dock)
         {
             var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
             root.Children.Add(Ui.Title("Notifications"));

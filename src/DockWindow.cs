@@ -167,7 +167,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -183,10 +183,11 @@ namespace Docks
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("apps", "Applications"), ("mouse", "Batterie de la souris"),
+            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("mouse", "Batterie de la souris"),
             ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
+        UIElement Bell(PanelWindow w) => History.Panel(w, x => Panels.Notices(x, this), Bell);
         CoverFace Cover => tiles.FirstOrDefault(t => t.Id == "music" && !t.Leaving)?.Child as CoverFace;
         BatteryRing Ring => tiles.FirstOrDefault(t => t.Id == "mouse" && !t.Leaving)?.Child as BatteryRing;
         readonly Dictionary<string, ControlFace> faces = new Dictionary<string, ControlFace>();
@@ -204,6 +205,8 @@ namespace Docks
             // Applis ouvertes mais non épinglées
             foreach (var g in loose) Reuse("run:" + g.Key, () => LooseTile(g.Key, g.Value));
             Sep("s1");
+            if (Has("clock")) Reuse("clock", () => new Tile("clock", TileKind.Control, new ClockFace()) { LabelText = Day.Label }.With(t => t.Click = () => ShowPanel(t, Day.Panel)));
+            if (Has("bell")) Control("bell", "\uEA8F", () => "Notifications" + (History.Unseen > 0 ? $" ({History.Unseen})" : ""), Bell);
             if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
             {
                 t.Click = () => ShowPanel(t, Music.Player); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; };
@@ -212,7 +215,7 @@ namespace Docks
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
-            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => t.Click = PickColor));
+            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = PickColor; t.Menu = w => Panels.Colors(w, this); }));
             if (Has("tray")) { Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)); faces["tray"].Active(S.Tray.Count > 0 ? "Accent" : null); }
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, Icons.Get(Downloads))).With(t =>
             {
@@ -414,7 +417,12 @@ namespace Docks
         }
         ControlFace Face(string id) => faces.TryGetValue(id, out var f) ? f : null;
 
-        void UpdateState() => Face("settings")?.Active(dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
+        void UpdateState()
+        {
+            Face("settings")?.Active(dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
+            if (!S.Hidden.Contains("bell")) Face("bell")?.Active(History.Unseen > 0 ? "Red" : null);
+            if (!S.Hidden.Contains("clock")) { (tiles.FirstOrDefault(t => t.Id == "clock" && !t.Leaving)?.Child as ClockFace)?.Update(); _ = Weather.Refresh(); }
+        }
 
         void UpdateMouse() => Ring?.Update();
 
@@ -423,12 +431,11 @@ namespace Docks
 
         readonly Queue<Action> notices = new Queue<Action>();
         /// <summary>Quatre notifications à la fois au plus ; les suivantes attendent leur tour.</summary>
-        public void Notify(Func<UIElement> icon, string title, string text, Action click = null, string from = null)
+        /// <param name="keep">Faux : simple réponse à un geste, qui n'a rien à faire dans l'historique.</param>
+        public void Notify(Func<UIElement> icon, string title, string text, Action click = null, string from = null, string aumid = null, bool keep = true)
         {
-            notices.Enqueue(() =>
-            {
-                Toast.Show(icon(), title, text, Beside, Screen.WorkingArea.Top + (int)(12 * pxScale), click, from);
-            });
+            var past = keep ? History.Add(icon(), title, text, click, from, aumid) : null;
+            notices.Enqueue(() => Toast.Show(icon(), title, text, Beside, Screen.WorkingArea.Top + (int)(12 * pxScale), click, from, () => History.See(past)));
             NextNotice();
         }
         /// <summary>Bord droit de ce qui se pose à côté du dock, sans jamais le couvrir.</summary>
@@ -452,12 +459,16 @@ namespace Docks
                 if (got.Mode == SnipMode.Video) { Record(got); return; }
                 if (got.Mode == SnipMode.Color)
                 {
-                    var code = Snip.Code(got.Color); bool ok = Shots.Copy(code);
-                    Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(got.Color), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers."); return;
+                    var picked = Snip.Code(got.Color); S.Colors.Remove(picked); S.Colors.Insert(0, picked); if (S.Colors.Count > 12) S.Colors.RemoveRange(12, S.Colors.Count - 12); Settings.Save(); CopyColor(picked); return;
                 }
                 var img = got.Image; Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
             }, only);
             Listen(); // Échap doit marcher même si les raccourcis sont coupés
+        }
+        public void CopyColor(string code)
+        {
+            bool ok = Shots.Copy(code); var c = (Color)ColorConverter.ConvertFromString(code);
+            Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(c), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers.", keep: false);
         }
         async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
@@ -479,7 +490,7 @@ namespace Docks
         {
             string text; try { text = await Reader.Read(img); } catch (Exception e) { Log.Write("Lecture du texte", e); text = ""; }
             if (string.IsNullOrEmpty(text)) { Notify(() => Toast.Badge("\uE8D2", "Orange"), text == null ? "Lecture du texte indisponible" : "Aucun texte trouvé", text == null ? "Ajoute « Reconnaissance optique de caractères » à ta langue, dans les paramètres de langue de Windows." : "Essaie avec une zone plus grande ou un texte plus net."); return; }
-            bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.");
+            bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.", keep: false);
         }
         void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open) && !hiddenForGame); }
 
@@ -514,10 +525,10 @@ namespace Docks
                 if (!asked) { asked = true; await WindowsToasts.Ask(); }
                 foreach (var n in await WindowsToasts.New())
                 {
-                    if (hiddenForGame || dndOn) continue; // reste dans le centre de notifications de Windows
-                    WindowsToasts.CheckBanner();
-                    Notify(() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent"), n.Title, n.Text,
-                        () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }, n.App == n.Title ? null : n.App);
+                    UIElement Icon() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent");
+                    Action open = () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }; var from = n.App == n.Title ? null : n.App;
+                    if (hiddenForGame || dndOn) { History.Add(Icon(), n.Title, n.Text, open, from, n.Aumid); continue; } // pas montrée, mais à retrouver dans l'historique
+                    WindowsToasts.CheckBanner(); Notify(Icon, n.Title, n.Text, open, from, n.Aumid);
                 }
             }
             catch (Exception e) { Log.Write("Notifications de Windows", e); }
@@ -591,7 +602,7 @@ namespace Docks
                     told = Updater.Ready;
                     Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {told.ToString(3)} est " + (Updater.Online ? "disponible" : "dans tes téléchargements") + ". Clique pour l'installer.", InstallUpdate);
                 }
-                else if (!found && answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente trouvée.");
+                else if (!found && answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente trouvée.", keep: false);
             }));
         }
         async void InstallUpdate()

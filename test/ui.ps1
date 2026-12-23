@@ -144,8 +144,8 @@ function Glide($x0, $y0, $x1, $y1) {
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
   if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 }
-$all = 'apps', 'mouse', 'pick', 'tray', 'downloads', 'trash'
-$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
+$all = 'apps', 'clock', 'bell', 'mouse', 'pick', 'tray', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; clock = 'Heure et météo'; bell = 'Notifications'; mouse = 'Batterie de la souris'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
 if ($Partie -in 0, 1) {
 # 1. Panneau Paramètres, et le détail de chaque partie
@@ -255,6 +255,12 @@ Send 'Ancien modèle' 'Deuxième message' 'ToastText02'; Send 'Troisième' 'Enco
 $nb = @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif')))).Count; "Notifications affichées ensemble : $nb"; Check 'elles s''empilent' ($nb -ge 2)
 $r = Banner; if ($r) { Check 'la bannière de Windows est hors de l''écran' ($r.L -ge 1920) }
 Start-Sleep 12; Check 'elles partent' (-not (Toast-On))
+# L'historique : ce qui est passé, et ce qui arrive en « Ne pas déranger » sans s'afficher
+function Past { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'past'))) { $e.Current.Name } }) }
+"Case : $((Tile 'bell').Current.Name)"; Check 'la case annonce celles qu''on n''a pas ouvertes' ((Tile 'bell').Current.Name -eq 'Notifications (3)')
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5; Send 'Pendant ce temps' 'Un message en mode Ne pas déranger'; Start-Sleep 4; Check 'rien ne s''affiche en Ne pas déranger' (-not (Toast-On))
+Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '2B-historique'; $h = Past; "Historique : $($h -join ' / ')"; Check 'tout est dans l''historique, la dernière en haut' ($h.Count -eq 4 -and $h[0] -like 'Pendant ce temps*' -and $h[3] -like 'Camille*'); Outside; Start-Sleep 2; Check 'la case redevient calme' ((Tile 'bell').Current.Name -eq 'Notifications')
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
 Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 2; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
 if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
@@ -529,6 +535,47 @@ Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirs
 Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
+}
+if ($Partie -in 0, 10) {
+# 13. Heure, calendrier et météo ; dernières couleurs ; historique gardé
+Add-Type -AssemblyName System.Windows.Forms; $fr = [Globalization.CultureInfo]::GetCultureInfo('fr-FR'); $CB = [Windows.Forms.Clipboard]
+function By-Id($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
+function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
+function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; Check $quoi ([bool](& $test)) }
+# Un faux site de météo, pour toujours avoir le même temps
+$faux = "$env:TEMP\meteo.ps1"; Set-Content $faux -Encoding UTF8 @'
+$l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8099/'); $l.Start()
+while ($true) {
+  $c = $l.GetContext(); $u = $c.Request.RawUrl; Add-Content "$env:TEMP\meteo.txt" $u; $d = 0..5 | % { '"' + (Get-Date).AddDays($_).ToString('yyyy-MM-dd') + '"' }
+  $j = if ($u -like '/v1/search*') { '{"results":[{"id":1,"name":"Lyon","latitude":45.74846,"longitude":4.84671,"country":"France","admin1":"Auvergne-Rhône-Alpes"},{"id":2,"name":"Lyons","latitude":40.2,"longitude":-105.2,"country":"États-Unis","admin1":"Colorado"}]}' }
+  else { '{"latitude":45.74,"current":{"time":"x","temperature_2m":12.4,"weather_code":61,"is_day":1},"daily":{"time":[' + ($d -join ',') + '],"weather_code":[61,2,0,75,95,45],"temperature_2m_max":[14.2,11.6,9,1.2,8,7],"temperature_2m_min":[6.5,4,-0.3,-4.4,3,2]}}' }
+  $b = [Text.Encoding]::UTF8.GetBytes($j); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
+}
+'@
+Remove-Item "$env:TEMP\meteo.txt" -ErrorAction SilentlyContinue; $site = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux; $env:DOCKS_WEATHER = 'http://localhost:8099'
+function Relancer { Stop-Process $p; Start-Sleep 1; $script:p = Start-Process $Exe -PassThru; Start-Sleep 7; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
+. Relancer
+Check 'la case de l''heure dit le jour' ((Tile 'clock').Current.Name -like "*$((Get-Date).ToString('d MMMM', $fr))*"); Check 'sans ville, rien n''est demandé' (-not (Test-Path "$env:TEMP\meteo.txt"))
+Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J1-heure'; "Heure : $(Texte 'day-time'), mois : $(Texte 'cal-title')"; Check 'l''heure est juste' ((Texte 'day-time') -in (Get-Date).ToString('HH:mm'), (Get-Date).AddMinutes(-1).ToString('HH:mm'))
+$mois = { param($n) (Get-Date -Day 1).AddMonths($n).ToString('MMMM yyyy', $fr) }; Check 'le bon mois' ((Texte 'cal-title') -eq (& $mois 0))
+Click-Tile 'cal-next'; Check 'mois suivant' ((Texte 'cal-title') -eq (& $mois 1)); Click-Tile 'cal-prev'; Click-Tile 'cal-prev'; Check 'mois précédent' ((Texte 'cal-title') -eq (& $mois -1)); Click-Tile 'cal-today'; Check 'retour à aujourd''hui' ((Texte 'cal-title') -eq (& $mois 0))
+Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('lyon'); Attendre 'les villes trouvées' { (By-Id 'city-found').Count -eq 2 }; Shot 'J2-villes'; $c = Center (By-Id 'city-found')[0]; Click-At $c[0] $c[1]
+Attendre 'la météo s''affiche' { (Texte 'weather-temp') -eq '12°' }; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J3-meteo'; $q = Get-Content "$env:TEMP\meteo.txt"; "Demandes : $($q -join ' ; ')"; Check 'pour cette ville seulement' (@($q -like '*latitude=45.7485&longitude=4.8467&*').Count -eq 1)
+Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -like '*Lyon, 12°'); Set-ItemProperty $pers AppsUseLightTheme 1; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Click-Tile 'cc-dark'; Start-Sleep 1; Outside; Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J4-meteo-theme'; Outside
+# Une vraie réponse, pour information : le site peut être en panne sans que ce soit la faute du dock.
+try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
+
+# Deux couleurs, puis on recopie la première
+$codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Click-Tile 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
+[U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $c = Center (Tile 'pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
+$c = Center $l[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic la recopie' ($CB::GetText() -eq $codes[0]); Start-Sleep 9
+
+# Historique : une notification du dock, gardée après un redémarrage, puis effacée
+Check 'une couleur copiée n''y est pas notée' ((Tile 'bell').Current.Name -eq 'Notifications')
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'à revoir' ((Tile 'bell').Current.Name -eq 'Notifications (1)')
+Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarrage' ((Tile 'bell').Current.Name -eq 'Notifications (1)'); Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J6-historique'; Check 'elle est dans la liste' ((By-Id 'past').Count -eq 1)
+Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
+Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
