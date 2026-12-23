@@ -167,7 +167,7 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -440,10 +440,12 @@ namespace Docks
             Shelf.Read = ReadText; Shortcuts.Snip = async () =>
             {
                 if (Snip.Open) return;
+                if (Recorder.On) { Recorder.Stop(true); return; } // le même raccourci arrête la vidéo
                 panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
                 Snip.Begin(async got =>
                 {
                     if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
+                    if (got.Mode == SnipMode.Video) { Record(got); return; }
                     if (got.Mode == SnipMode.Color)
                     {
                         var code = Snip.Code(got.Color); bool ok = Shots.Copy(code);
@@ -453,10 +455,23 @@ namespace Docks
                 });
             };
             Snip.Ended = () => Shelf.Shown(!hiddenForGame);
-            Listen(); Shots.Watch(S.Captures ? Shelf.Add : (Action<string>)null); if (!S.Captures) Shelf.Clear();
+            Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
+        async void Record(Taken zone)
+        {
+            RecordBar bar = null;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(250); // l'écran assombri a le temps de disparaître
+                if (Recorder.On) return; bar = new RecordBar(zone.Area, zone.Screen);
+                var film = await Recorder.Start(zone.Area, e => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uE783", "Red"), "Vidéo non enregistrée", "Windows n'a pas pu filmer cette zone. Le détail est dans le journal du dock."))));
+                if (film != null) Shelf.Add(film.Path, film.Poster, $"{RecordBar.Length(film.Length)}  ·  {Math.Max(.1, new System.IO.FileInfo(film.Path).Length / 1e6):0.0} Mo");
+            }
+            catch (Exception e) { Log.Write("Vidéo de l'écran", e); }
+            finally { bar?.Dismiss(false); }
+        }
         async void ReadText(System.Windows.Media.Imaging.BitmapSource img)
         {
             string text; try { text = await Reader.Read(img); } catch (Exception e) { Log.Write("Lecture du texte", e); text = ""; }

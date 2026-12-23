@@ -20,6 +20,14 @@ namespace Docks
             return d.Activate(ref iid, 23, IntPtr.Zero, out var o) == 0 ? (IAudioEndpointVolume)o : null;
         }
 
+        /// <summary>Un IAudioClient neuf sur la sortie du moment, pour l'enregistrement de l'écran ; zéro s'il n'y a pas de sortie. À libérer.</summary>
+        public static IntPtr Client()
+        {
+            if (((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return IntPtr.Zero;
+            var iid = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"); if (d.Activate(ref iid, 23, IntPtr.Zero, out var o) != 0) return IntPtr.Zero;
+            var p = Marshal.GetIUnknownForObject(o); try { return Marshal.QueryInterface(p, ref iid, out var r) == 0 ? r : IntPtr.Zero; } finally { Marshal.Release(p); }
+        }
+
         static T Try<T>(Func<T> f, T def) { try { return f(); } catch (Exception e) when (e is COMException || e is NullReferenceException) { return def; } }
 
         /// <summary>0 à 1, ou -1 s'il n'y a pas de sortie audio.</summary>

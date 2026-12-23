@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 8 : modes et étagère ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 8 : modes et étagère ; 9 : vidéo ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -137,6 +137,7 @@ function Opacity($v) {
   (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
   Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
 }
+function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
 function Glide($x0, $y0, $x1, $y1) {
   [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
@@ -277,7 +278,6 @@ $v = { $sb.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Cu
 if ($Partie -in 0, 5) {
 # 8. Captures d'écran
 $cap = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'
-function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
 function Open-Last { $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $c = Center ($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Ouvrir'))); Click-At $c[0] $c[1] }
 function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
 function Size($f) { $i = [Drawing.Image]::FromFile($f.FullName); "$($i.Width)x$($i.Height)"; $i.Dispose() }
@@ -462,6 +462,29 @@ Check 'trois fichiers posés sur l''étagère' (@((Conf).Tray).Count -eq 3); Che
 Click-Tile 'tray'; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '86-etagere'; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer de l'étagère"))) { $e } }
 $c = Center @($x)[0]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'la croix en retire un' (@((Conf).Tray).Count -eq 2 -and (Test-Path "$dl\Un.txt"))
 $c = Center (Tile 'tray-all'); Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '87-glisser-ensemble'; Start-Sleep 3; Check 'les deux arrivent ensemble sur le bureau' ((Test-Path "$bur\Deux.txt") -and (Test-Path "$bur\Trois.txt")); Check 'et l''étagère se vide' (@((Conf).Tray | ? { $_ }).Count -eq 0); Shot '88-etagere-videe'; Outside
+}
+if ($Partie -in 0, 9) {
+# 14. Filmer une zone de l'écran
+$vid = [Environment]::GetFolderPath('MyVideos') + '\Enregistrements'
+function Movies { @(Get-ChildItem $vid -Filter *.mp4 -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
+function Has-Id($id) { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
+function Start-Video { $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row "Capture d'écran*"; Start-Sleep 2; Click-Tile 'snip-video'; Start-Sleep 1 }
+# Une fenêtre qui change de couleur chaque seconde (rouge, vert, bleu) et joue un son : on saura ce que la vidéo contient.
+$film = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.SetBounds(300, 200, 640, 360); $f.TopMost = $true; $script:i = 0; $k = [Drawing.Color]::Red, [Drawing.Color]::Lime, [Drawing.Color]::Blue; $f.BackColor = $k[0]; $t = New-Object Windows.Forms.Timer; $t.Interval = 1000; $t.add_Tick({ $script:i++; $f.BackColor = $k[$script:i % 3] }); $t.Start(); [Windows.Forms.Application]::Run($f)'
+Start-Sleep 5; Start-Video; Shot '90-video-choix'; Glide 320 220 920 540; Start-Sleep 2; [U]::SetCursorPos(1000, 800) | Out-Null; Check 'la vidéo démarre' (Has-Id 'record'); Shot '91-video-en-cours'; Start-Sleep 5
+$cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 3; "Processeur pendant la vidéo : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 3 * 100)) % d'un cœur"
+Click-Tile 'record-stop'; Start-Sleep 4; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '92-video-rangee'; $m = Movies; Check 'elle est enregistrée' ($m.Count -eq 1); Check 'la barre a disparu' (-not (Has-Id 'record')); Check 'elle est rangée en bas à droite' (Has-Id 'capture')
+if ($m.Count) {
+  "Vidéo : $($m[-1].Name), $([math]::Round($m[-1].Length / 1kb)) Ko"
+  # Relue avec un outil indépendant (Media Foundation par WPF) : taille, durée, couleurs à deux instants.
+  $lu = powershell -NoProfile -STA -Command "Add-Type -AssemblyName PresentationCore, WindowsBase; `$p = New-Object Windows.Media.MediaPlayer; `$p.ScrubbingEnabled = `$true; `$p.IsMuted = `$true; `$p.add_MediaFailed({ 'ERREUR ' + `$args[1].ErrorException.Message }); function W(`$s) { `$f = New-Object Windows.Threading.DispatcherFrame; `$t = New-Object Windows.Threading.DispatcherTimer; `$t.Interval = [TimeSpan]::FromSeconds(`$s); `$t.add_Tick({ `$t.Stop(); `$f.Continue = `$false }); `$t.Start(); [Windows.Threading.Dispatcher]::PushFrame(`$f) }; `$p.Open([Uri]'$($m[-1].FullName)'); W 3; `$p.Pause(); 'TAILLE ' + `$p.NaturalVideoWidth + 'x' + `$p.NaturalVideoHeight; 'DUREE ' + [int]`$p.NaturalDuration.TimeSpan.TotalSeconds; 'SON ' + `$p.HasAudio; foreach (`$s in 1.0, 2.0, 3.0, 4.0) { `$p.Position = [TimeSpan]::FromSeconds(`$s); W 1; `$v = New-Object Windows.Media.DrawingVisual; `$d = `$v.RenderOpen(); `$d.DrawVideo(`$p, (New-Object Windows.Rect 0, 0, 60, 32)); `$d.Close(); `$r = New-Object Windows.Media.Imaging.RenderTargetBitmap 60, 32, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); `$r.Render(`$v); `$b = New-Object byte[] (60 * 32 * 4); `$r.CopyPixels(`$b, 240, 0); `$o = 16 * 240 + 30 * 4; 'COULEUR ' + `$b[`$o + 2] + ',' + `$b[`$o + 1] + ',' + `$b[`$o] }"
+  $lu | % { "  $_" }; Check 'on peut la lire, à la bonne taille' ($lu -contains 'TAILLE 600x320'); $s = [int](("$($lu -like 'DUREE*')" -split ' ')[1]); Check 'et de la bonne durée' ($s -ge 9 -and $s -le 14)
+  $vives = @($lu -like 'COULEUR*' | % { $v = $_.Substring(8) -split ',' | % { [int]$_ }; if (($v | Measure-Object -Maximum).Maximum -gt 180 -and @($v | ? { $_ -lt 80 }).Count -eq 2) { $_ } } | Select-Object -Unique); Check 'les couleurs filmées sont justes, et l''image bouge' ($vives.Count -ge 2)
+}
+$bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture')[0]; $b = $w.Current.BoundingRectangle; Glide ([int]($b.X + $b.Width / 2)) ([int]($b.Y + 60)) 1200 960; Start-Sleep 4; Check 'glissée sur le bureau' (@(Get-ChildItem $bur -Filter *.mp4).Count -eq 1); Check 'puis elle s''en va' (-not (Has-Id 'capture'))
+# Annuler, puis tout l'écran arrêté par le raccourci
+Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Annuler l'enregistrement"))); $c = Center $x; Click-At $c[0] $c[1]; Start-Sleep 3; Check 'annulée : aucun fichier' ((Movies).Count -eq 1 -and -not (Has-Id 'capture') -and -not (Has-Id 'record'))
+Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
 }
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran

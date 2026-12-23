@@ -85,9 +85,9 @@ namespace Docks
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
     }
 
-    enum SnipMode { Image, Text, Color }
-    /// <summary>Ce qui a été choisi : une image (à garder ou à lire), ou la couleur d'un point.</summary>
-    class Taken { public SnipMode Mode; public BitmapSource Image; public Color Color; }
+    enum SnipMode { Image, Video, Text, Color }
+    /// <summary>Ce qui a été choisi : une image (à garder ou à lire), une zone de l'écran à filmer, ou la couleur d'un point.</summary>
+    class Taken { public SnipMode Mode; public BitmapSource Image; public RECT Area; public System.Drawing.Rectangle Screen; public Color Color; }
 
     /// <summary>Écran figé et assombri : on glisse pour choisir une zone, on clique pour prendre une fenêtre. En haut, ce qu'on veut en faire.</summary>
     class Snip : Window
@@ -112,8 +112,17 @@ namespace Docks
         }
         public static void Cancel() => End(null);
         /// <summary>Entrée : l'écran où se trouve la souris, en entier (ou la couleur sous la souris).</summary>
-        public static void Whole() { Native.GetCursorPos(out var p); var s = open.FirstOrDefault(o => o.screen.Bounds.Contains(p.X, p.Y)) ?? open.FirstOrDefault(); if (s == null) return; if (mode == SnipMode.Color) s.Pick(new Point((p.X - s.screen.Bounds.Left) / s.k, (p.Y - s.screen.Bounds.Top) / s.k)); else Take(s.image); }
-        static void Take(BitmapSource img) => End(new Taken { Mode = mode, Image = img });
+        public static void Whole() { Native.GetCursorPos(out var p); var s = open.FirstOrDefault(o => o.screen.Bounds.Contains(p.X, p.Y)) ?? open.FirstOrDefault(); if (s == null) return; if (mode == SnipMode.Color) s.Pick(new Point((p.X - s.screen.Bounds.Left) / s.k, (p.Y - s.screen.Bounds.Top) / s.k)); else s.Take(new Rect(0, 0, s.image.PixelWidth, s.image.PixelHeight)); }
+        void Take(Rect r)
+        {
+            if (mode == SnipMode.Video)
+            {
+                // Sous 64 pixels, l'encodeur ne sait pas faire.
+                var b = screen.Bounds; int w = Math.Max(64, (int)r.Width), h = Math.Max(64, (int)r.Height), x = Math.Min((int)r.X, b.Width - w), y = Math.Min((int)r.Y, b.Height - h);
+                End(new Taken { Mode = mode, Area = new RECT { Left = b.Left + x, Top = b.Top + y, Right = b.Left + x + w, Bottom = b.Top + y + h }, Screen = screen.WorkingArea }); return;
+            }
+            var c = new CroppedBitmap(image, new Int32Rect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)); c.Freeze(); End(new Taken { Mode = mode, Image = c });
+        }
         void Pick(Point p) => End(new Taken { Mode = mode, Color = At(p) });
         static void Switch(SnipMode m) { mode = m; foreach (var s in open) s.Mode(); }
 
@@ -141,6 +150,7 @@ namespace Docks
         static readonly (SnipMode mode, string glyph, string name, string hint)[] Modes =
         {
             (SnipMode.Image, "\uE722", "Image", "Glisse pour choisir une zone  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler"),
+            (SnipMode.Video, "\uE714", "Vidéo", "Glisse pour choisir la zone à filmer  ·  Clique sur une fenêtre  ·  Entrée : tout l'écran  ·  Échap : annuler"),
             (SnipMode.Text, "\uE8D2", "Texte", "Glisse sur le texte à copier  ·  Clique sur une fenêtre  ·  Échap : annuler"),
             (SnipMode.Color, "\uEF3C", "Couleur", "Clique sur une couleur pour copier son code  ·  Échap : annuler"),
         };
@@ -176,7 +186,7 @@ namespace Docks
                 if (from == null) return;
                 var p = e.GetPosition(this); var r = Target(p); ReleaseMouseCapture(); from = null; if (mode == SnipMode.Color) { Pick(p); return; }
                 if (r.Width < 2 || r.Height < 2) return;
-                var c = new CroppedBitmap(image, new Int32Rect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height)); c.Freeze(); Take(c);
+                Take(r);
             };
             MouseRightButtonUp += (a, e) => Cancel();
             MouseLeave += (a, e) => { if (from == null) Draw(null); };
@@ -278,6 +288,10 @@ namespace Docks
         public static bool Copy(string text)
         {
             try { Clipboard.SetDataObject(text, true); return true; } catch (Exception x) { Log.Write("Copie du texte", x); return false; }
+        }
+        public static void CopyFile(string path)
+        {
+            try { Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { path }); } catch (Exception x) { Log.Write("Copie du fichier", x); }
         }
         /// <summary>L'image du fichier, sans le garder ouvert.</summary>
         public static BitmapSource Load(string path, int width = 0)

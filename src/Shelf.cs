@@ -20,13 +20,14 @@ namespace Docks
         /// <summary>Copie le texte d'une image.</summary>
         public static Action<System.Windows.Media.Imaging.BitmapSource> Read;
 
-        public static void Add(string path)
+        /// <param name="poster">Pour une vidéo : sa première image, et « note » sa durée et sa taille.</param>
+        public static void Add(string path, System.Windows.Media.Imaging.BitmapSource poster = null, string note = null)
         {
             try
             {
                 foreach (var o in open.Where(o => o.path == path || !File.Exists(o.path)).ToList()) o.Dismiss(false);
                 while (open.Count >= 4 || open.Count > 0 && (open.Count + 1) * (open[0].High + 8) > System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(Corner().right - 1, Corner().bottom - 1)).WorkingArea.Height * .8) open[0].Dismiss(shown);
-                var s = new Shelf(path); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) s.Reveal(false);
+                var s = new Shelf(path, poster, note); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) s.Reveal(false);
             }
             catch (Exception e) { Log.Write("Capture illisible : " + path, e); }
         }
@@ -41,17 +42,25 @@ namespace Docks
 
         string path; Point? press; readonly Image thumb = new Image { Stretch = Stretch.Uniform, MaxWidth = 204, MaxHeight = 130 };
 
-        Shelf(string file) : base("capture", "Capture d'écran", new Thickness(8))
+        readonly bool film;
+        Shelf(string file, System.Windows.Media.Imaging.BitmapSource poster, string note) : base("capture", poster == null ? "Capture d'écran" : "Vidéo de l'écran", new Thickness(8))
         {
+            film = poster != null;
             RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
-            if (!Set(file)) throw new InvalidDataException(file);
-            var clip = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Width = 204, Height = 130, Child = thumb, Cursor = Cursors.Hand };
+            if (film) { thumb.Source = poster; path = file; } else if (!Set(file)) throw new InvalidDataException(file);
+            var clip = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Width = 204, Height = 130, Cursor = Cursors.Hand }; var over = new Grid(); over.Children.Add(thumb); clip.Child = over;
+            if (film)
+            {
+                Border Dark(UIElement c, double round, Thickness pad) => new Border { Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), CornerRadius = new CornerRadius(round), Padding = pad, Child = c };
+                over.Children.Add(Dark(Ui.Glyph("\uE768", 16).With(g => g.Foreground = Brushes.White), 20, new Thickness(12)).With(b => { b.HorizontalAlignment = HorizontalAlignment.Center; b.VerticalAlignment = VerticalAlignment.Center; }));
+                over.Children.Add(Dark(Ui.Text(note, 11, true).With(t => t.Foreground = Brushes.White), 7, new Thickness(7, 2, 7, 3)).With(b => { b.HorizontalAlignment = HorizontalAlignment.Right; b.VerticalAlignment = VerticalAlignment.Bottom; b.Margin = new Thickness(6); }));
+            }
             clip.SetResourceReference(Border.BackgroundProperty, "Fill");
             var edit = Ui.Pill("Ouvrir", Edit); edit.MinHeight = 28;
             Button Small(string g, string n, Action a) => Ui.Icon(g, n, a, 13).With(b => { b.Width = 28; b.MinHeight = 28; });
             var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false }; foot.Children.Add(edit);
-            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", "Copier l'image", () => { if (Alive()) Shots.Copy(Shots.Load(path)); }), Small("\uE8D2", "Copier le texte", () => { if (Alive()) Read(Shots.Load(path)); }) })
-            { DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
+            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", film ? "Copier la vidéo" : "Copier l'image", () => { if (!Alive()) return; if (film) Shots.CopyFile(path); else Shots.Copy(Shots.Load(path)); }), film ? null : Small("\uE8D2", "Copier le texte", () => { if (Alive()) Read(Shots.Load(path)); }) })
+            { if (b == null) continue; DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
             Body = Ui.Stack(clip, foot);
 
             clip.MouseLeftButtonDown += (s, e) => { press = e.GetPosition(this); clip.CaptureMouse(); };
@@ -63,7 +72,7 @@ namespace Docks
             try { thumb.Source = Shots.Load(file, 408); path = file; return true; } catch (Exception e) { Log.Write("Miniature de " + file, e); return false; }
         }
         bool Alive() { if (File.Exists(path)) return true; Dismiss(true); return false; }
-        void Edit() { if (Alive()) Editor.Open(path); }
+        void Edit() { if (!Alive()) return; if (film) Shell.Open(path); else Editor.Open(path); }
 
         /// <summary>Une fois déposée quelque part, elle s'en va par la droite ; lâchée dans le vide, elle reste.</summary>
         void Drag()
