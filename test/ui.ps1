@@ -415,7 +415,7 @@ $cap = "$env:USERPROFILE\Pictures\Screenshots"; New-Item -ItemType Directory -Fo
 if ($langues) {
   Check 'le texte de l''image est copié' ($CB::GetText() -match 'Bonjour tout le monde\r?\n.*1234'); Check 'et le dit aussi' ((Toast-Text) -like '*Texte copié*' -or (Toast-Text) -like "*$code*")
   Copy-Text 'avant'; Keys 0x5B 0x10 0x53; $c = Center (Tile 'snip-text'); Click-At $c[0] $c[1]; Click-At 700 500; Start-Sleep 3; "Lu dans le Bloc-notes : $($CB::GetText())"; Check 'le sélecteur lit le texte d''une fenêtre' ($CB::GetText() -match 'texte')
-} else { Check 'sans langue installée, il l''explique' ([bool](foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { if ($w.Current.Name -like '*Lecture du texte indisponible*') { $true } })) }
+} else { Check 'sans langue installée, il l''explique' ([bool]$(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { if ($w.Current.Name -like '*Lecture du texte indisponible*') { $true } })) }
 }
 if ($Partie -in 0, 7) {
 # 11. Barre de Windows sans doublon, aperçu des fenêtres
