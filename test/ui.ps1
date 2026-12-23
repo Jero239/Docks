@@ -9,6 +9,7 @@ public static class U {
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
   [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32")] public static extern bool SystemParametersInfo(int a, int b, IntPtr c, int d);
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
 }
 '@
@@ -35,9 +36,14 @@ $g.Dispose(); $bmp.Save($wp, [Drawing.Imaging.ImageFormat]::Bmp); [U]::SystemPar
 $pers = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 New-Item -Force $pers | Out-Null
 Set-ItemProperty $pers EnableTransparency 1; Set-ItemProperty $pers AppsUseLightTheme 0
+[U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) | Out-Null  # animations, coupées par défaut sur un serveur
 Remove-Item "$env:APPDATA\Docks" -Recurse -ErrorAction SilentlyContinue
 
 "--- Diagnostic"
+# TEMPORAIRE
+dotnet build test/verre -c Release -o verre-bin | Select-String error
+$v = Start-Process verre-bin/Verre.exe -PassThru -RedirectStandardOutput v.txt; Start-Sleep 3; Shot '00-verre'; $v.WaitForExit(); Get-Content v.txt
+# FIN TEMPORAIRE
 Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 

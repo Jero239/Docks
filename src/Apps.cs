@@ -28,7 +28,7 @@ namespace Docks
             try
             {
                 if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 &&
-                    ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, 4 /*ICONONLY*/ , out var hbm) == 0)
+                    ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, 0x104 /*ICONONLY | SCALEUP : sans cadre autour des petites icônes*/, out var hbm) == 0)
                 {
                     try { img = FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
                 }
