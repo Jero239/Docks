@@ -111,15 +111,16 @@ namespace Docks
     static class Apps
     {
         public const string AppsFolder = "shell:AppsFolder\\";
-        static Task<List<AppInfo>> all;
+        static Task<List<AppInfo>> all; static Thread reader;
 
         /// <summary>Toutes les applications du menu Démarrer, y compris celles du Store.</summary>
         public static Task<List<AppInfo>> All(bool refresh = false)
         {
-            if (all != null && !refresh) return all;
-            var t = new TaskCompletionSource<List<AppInfo>>();
+            if (all != null && (!refresh || !all.IsCompleted)) return all;
+            var before = reader; var known = all?.Result; var t = new TaskCompletionSource<List<AppInfo>>();
             var th = new Thread(() =>
             {
+                before?.Join(); // deux lectures à la fois se gênent : l'une finit en libérant ce que l'autre utilise
                 var list = new List<AppInfo>();
                 try
                 {
@@ -134,10 +135,10 @@ namespace Docks
                         list.Add(new AppInfo { Name = name, Path = AppsFolder + id, Exe = exe, Aumid = id });
                     }
                 }
-                catch (Exception e) { Log.Write("Liste des applications", e); }
+                catch (Exception e) { Log.Write("Liste des applications", e); if (known != null) list = known; }
                 t.SetResult(list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
             }) { IsBackground = true };
-            th.SetApartmentState(ApartmentState.STA); th.Start();
+            th.SetApartmentState(ApartmentState.STA); reader = th; th.Start();
             return all = t.Task;
         }
 

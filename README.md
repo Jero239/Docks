@@ -14,9 +14,11 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | --- | --- | --- |
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
+| Heure et météo | La date, la météo de ta ville sur six jours, le calendrier du mois | Molette sur le calendrier : changer de mois |
+| Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
-| Pipette | Un clic, puis un clic sur une couleur : son code est copié | |
+| Pipette | Un clic, puis un clic sur une couleur : son code est copié | Clic droit : les 12 dernières couleurs |
 | Étagère | Les fichiers que tu y as posés, à ressortir un par un ou tous ensemble. Ils restent dans leur dossier en attendant | Glisser des fichiers dessus : les poser |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
@@ -33,9 +35,15 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, presse-papiers, raccourci, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
+| Réglages | Taille, agrandissement, opacité du fond, flou, fond derrière les icônes, captures d'écran, presse-papiers, raccourcis, notifications, alléger Windows, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
+
+**Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Recherche*, et il est rendu aux jeux pendant une partie.
+
+**Capture qui défile** : `Win + Maj + S`, puis *Défiler*, puis la zone ou la fenêtre. La page descend toute seule et tout est réuni dans une seule grande image ; une conversation déjà en bas est prise en remontant. *Terminer*, ou bouger la souris, arrête en gardant ce qui est fait ; `Échap` annule.
+
+**Météo** : clic sur l'heure › *Choisir ma ville*. Elle vient d'Open-Meteo, gratuit et sans compte ; seule la position de la ville choisie lui est envoyée, et rien tant qu'aucune ville n'est choisie.
 
 **Filmer l'écran** : `Win + Maj + S`, puis *Vidéo*, puis la zone (ou une fenêtre, ou `Entrée` pour tout l'écran). Le son du PC est pris aussi, pas le micro. *Arrêter* (ou `Win + Maj + S`) range la vidéo en bas à droite, prête à glisser dans Discord ; elle est gardée dans *Vidéos › Enregistrements*.
 
@@ -47,7 +55,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.
 
-**Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourci*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
+**Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourci Paramètres*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
 
 **Notifications**, en haut à droite, quatre à la fois au plus :
 
@@ -58,7 +66,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
 
-**Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications…* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et restent dans le centre de notifications pendant un jeu. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
+**Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications…* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et celles arrivées pendant un jeu ou en *Ne pas déranger* se retrouvent derrière la cloche. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
 
 **Musique en cours** : *Réglages › Musique* la place dans le dock, dans Paramètres, aux deux endroits ou nulle part. Dans le dock, c'est la pochette du titre : un clic ouvre un petit lecteur, un clic molette met en pause, la molette règle le volume. Elle disparaît quand plus rien n'est ouvert.
 

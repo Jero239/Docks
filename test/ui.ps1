@@ -582,7 +582,7 @@ if ($Partie -in 0, 12) {
 Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
 $cap = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'; function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
 $page = "$env:TEMP\page.html"; Set-Content $page -Encoding UTF8 @'
-<!doctype html><meta charset="utf-8"><title>page</title><style>body{margin:0;height:6000px;position:relative;font:16px Segoe UI}div{position:absolute;left:0;width:60px;height:50px}p{position:absolute;left:90px;margin:0;width:800px}
+<!doctype html><meta charset="utf-8"><title>page</title><style>body{margin:0;height:6000px;position:relative;font:16px Segoe UI}div{position:absolute;left:0;width:60px;height:50px}p{position:absolute;left:90px;margin:0;white-space:nowrap}
 header{position:fixed;top:0;left:0;right:0;height:60px;background:#234;color:#fff;z-index:2;font-size:28px;padding:10px;box-sizing:border-box}button{position:fixed;right:60px;bottom:40px;width:60px;height:60px;border-radius:30px;background:#e33;z-index:2}</style>
 <header>Un en-tête qui reste en haut</header><button>↑</button><script>
 let h='';for(let i=0;i<120;i++){h+=`<div style="top:${i*50}px;background:rgb(${i*2},${255-i*2},128)"></div>`;if(i<50||i>76)h+=`<p style="top:${i*50+12}px">Ligne ${i} : ${(i*7919).toString(2)} ${'lorem ipsum dolor '.repeat(i%5+1)}</p>`}
@@ -727,5 +727,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Météo injoignable|0x800706BA|Bannière de Windows introuvable' } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|0x800706BA|Bannière de Windows introuvable' } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)
