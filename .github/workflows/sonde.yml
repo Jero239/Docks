@@ -1,0 +1,16 @@
+name: Sonde
+on:
+  push:
+    paths: [test/sonde.ps1]
+permissions:
+  contents: read
+jobs:
+  sonde:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { }
+          ./test/sonde.ps1
