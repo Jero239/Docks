@@ -513,8 +513,8 @@ namespace Docks
             root.Children.Add(Ui.Head("Agrandissement au survol")); root.Children.Add(Ui.Slider("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }));
             var op = Ui.Head(""); void Pct() => op.Text = $"Opacité du fond : {Math.Round(Theme.Opacity * 100)} %"; Pct();
             root.Children.Add(op); root.Children.Add(Ui.Slider("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Pct(); }));
-            var bl = Ui.Head(""); void Blur() => bl.Text = Theme.CanBlur ? $"Flou : {Math.Round(Theme.Blur * 100)} %" : "Flou : indisponible"; Blur();
-            root.Children.Add(bl); root.Children.Add(Ui.Slider("Flou", 0, 1, Theme.Blur, v => { S.Blur = Math.Round(v, 2); dock.SettingsChanged(); Blur(); }).With(x => { x.IsEnabled = Theme.CanBlur; x.Opacity = x.IsEnabled ? 1 : .4; }));
+            var bl = Ui.Head(""); void Blur() => bl.Text = Theme.CanBlur ? $"Flou : {Math.Round(S.Blur * 100)} %" : "Flou : indisponible"; Blur();
+            root.Children.Add(bl); root.Children.Add(Ui.Slider("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); dock.SettingsChanged(); Blur(); }).With(x => { x.IsEnabled = Theme.CanBlur; x.Opacity = x.IsEnabled ? 1 : .4; }));
             if (!Theme.CanBlur) root.Children.Add(Ui.Wrap(Theme.Transparency ? "La carte graphique de ce PC ne permet pas le flou." : "Active « Effets de transparence » dans Windows : Paramètres › Personnalisation › Couleurs."));
             root.Children.Add(Ui.Switch("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v));
             root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));

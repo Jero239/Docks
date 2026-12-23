@@ -122,7 +122,7 @@ namespace Docks
             int pw = (int)Math.Ceiling(w * pxScale);
             var r = new RECT { Left = scr.Bounds.Right - pw, Top = wa.Top, Right = scr.Bounds.Right, Bottom = wa.Bottom };
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
-            main.Drop.Place(r); main.Drop.SetOpacity(Theme.Blur);
+            main.Drop.Place(r); main.Drop.SetOpacity(S.Blur);
             // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
             if (placed) { settle.Stop(); settle.Start(); } else UpdateAppBar(scr);
             placed = true;
@@ -168,7 +168,7 @@ namespace Docks
         }
 
         public void Quit() { Toast.Clear(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); main.Drop.SetOpacity(Theme.Blur); }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); main.Drop.SetOpacity(S.Blur); }
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void SettingsChanged() { BuildTiles(); Place(); }
 
