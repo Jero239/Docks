@@ -39,11 +39,10 @@ namespace Docks
         {
             Dark = Read("AppsUseLightTheme", 1) == 0;
             Transparency = Read("EnableTransparency", 1) != 0 && !SystemParameters.HighContrast;
-            // Opacité du fond : verre flouté, translucide sans flou, ou opaque si les effets de transparence sont coupés.
-            string Glass(string blurred, string plain) => !Transparency ? "FF" : Backdrop.Current == Backdrop.Mode.None ? plain : blurred;
+            Glass();
             if (Dark)
             {
-                Set("Tint", "#" + Glass("8C", "D9") + "1C1C1E"); Set("PanelTint", "#" + Glass("B3", "F0") + "1C1C1E"); Set("Face", "#FF3A3A3C");
+                Set("Face", "#FF3A3A3C");
                 Set("Fg", "#FFFFFFFF"); Set("Fg2", "#B3FFFFFF");
                 Set("Fill", "#24FFFFFF"); Set("FillHover", "#33FFFFFF"); Set("Card", "#14FFFFFF");
                 Set("Track", "#33FFFFFF"); Set("Stroke", "#38FFFFFF"); Set("StrokeOuter", "#80000000"); Set("Sep", "#40FFFFFF");
@@ -52,13 +51,36 @@ namespace Docks
             }
             else
             {
-                Set("Tint", "#" + Glass("80", "D9") + "ECECF1"); Set("PanelTint", "#" + Glass("BF", "F0") + "F6F6F9"); Set("Face", "#FFFFFFFF");
+                Set("Face", "#FFFFFFFF");
                 Set("Fg", "#FF1D1D1F"); Set("Fg2", "#B31D1D1F");
                 Set("Fill", "#14000000"); Set("FillHover", "#21000000"); Set("Card", "#73FFFFFF");
                 Set("Track", "#26000000"); Set("Stroke", "#99FFFFFF"); Set("StrokeOuter", "#2E000000"); Set("Sep", "#30000000");
                 Set("Accent", "#FF007AFF"); Set("Red", "#FFD70015"); Set("Green", "#FF248A3D"); Set("Orange", "#FFC93400"); Set("Indigo", "#FF5856D6");
                 Set("Bubble", "#F5FFFFFF"); Set("Link", "#FF0064D2");
             }
+        }
+
+        /// <summary>
+        /// Opacité du fond du dock. Sans réglage : verre flouté, translucide s'il n'y a pas de flou, opaque si Windows coupe la transparence.
+        /// </summary>
+        public static double Opacity
+        {
+            get
+            {
+                var o = Settings.Current.Opacity;
+                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
+            }
+        }
+        /// <summary>Le flou s'efface avec le fond : à 0 %, le dock est vraiment transparent.</summary>
+        public static double Blur => Math.Min(1, Opacity / .3);
+
+        public static void Glass()
+        {
+            double o = Opacity, blur = Backdrop.Current == Backdrop.Mode.None || !Transparency ? .85 : .6;
+            // Jamais tout à fait nul : Windows laisserait passer les clics entre les cases.
+            Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
+            // Les panneaux et notifications portent du texte : ils restent toujours lisibles.
+            Set("PanelTint", $"#{(int)(Math.Max(blur, 1 - (1 - o) * .6) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
         }
 
         static void Set(string k, string c)

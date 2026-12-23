@@ -240,10 +240,19 @@ namespace Docks
             Native.SetForegroundWindow(h);
         }
 
-        /// <summary>Vrai quand un jeu ou une vidéo occupe tout l'écran donné.</summary>
-        public static bool FullScreenOn(System.Drawing.Rectangle m)
+        /// <summary>
+        /// Vrai quand un jeu (ou une vidéo) est en plein écran : sur n'importe quel écran s'il est au premier plan,
+        /// ou s'il couvre encore la place du dock pendant qu'on clique sur un autre écran.
+        /// </summary>
+        public static bool InGame(System.Drawing.Rectangle dockScreen, POINT dock, bool was)
         {
-            var h = Native.GetForegroundWindow();
+            if (Native.SHQueryUserNotificationState(out var state) == 0 && state == 3 /*jeu en plein écran exclusif*/) return true;
+            var fg = Native.GetForegroundWindow();
+            if (System.Windows.Forms.Screen.AllScreens.Any(s => Covers(fg, s.Bounds))) return true;
+            return was && Covers(Native.GetAncestor(Native.WindowFromPoint(dock), 2 /*fenêtre principale*/), dockScreen);
+        }
+        static bool Covers(IntPtr h, System.Drawing.Rectangle m)
+        {
             if (h == IntPtr.Zero) return false;
             Native.GetWindowThreadProcessId(h, out var pid);
             if (pid == self || !Native.GetWindowRect(h, out var r)) return false;

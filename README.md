@@ -29,11 +29,13 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Taille, agrandissement, démarrage avec Windows, éléments affichés… |
+| Réglages | Taille, agrandissement, opacité du fond, notifications, démarrage avec Windows, éléments affichés… |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
-Le dock se cache tout seul quand un jeu ou une vidéo est en plein écran.
+**Notifications** : une alerte en haut à droite quand la batterie de la souris passe à 20 %, puis à 10 %, et quand la charge est finie. Elle part seule après 8 secondes, ou d'un clic. Elle s'affiche même en mode *Ne pas déranger* ; pour la couper : *Réglages › Notifications de batterie*.
+
+Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 
 ## Batterie de la souris
 

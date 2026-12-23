@@ -120,7 +120,7 @@ namespace Docks
             int pw = (int)Math.Ceiling(w * pxScale);
             var r = new RECT { Left = scr.Bounds.Right - pw, Top = wa.Top, Right = scr.Bounds.Right, Bottom = wa.Bottom };
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
-            main.Drop.Place(r);
+            main.Drop.Place(r); main.Drop.SetOpacity(Theme.Blur);
             // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
             if (placed) { settle.Stop(); settle.Start(); } else UpdateAppBar(scr);
             placed = true;
@@ -165,8 +165,8 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); }
+        public void Quit() { Toast.Clear(); settle.Stop(); Settings.Save(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); main.Drop.SetOpacity(Theme.Blur); }
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void SettingsChanged() { BuildTiles(); Place(); }
 
@@ -342,20 +342,21 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
-        int ticks; bool? btOn; bool lowWarned, dndOn;
+        int ticks; bool? btOn; bool dndOn;
         void Tick()
         {
             if (placed)
             {
-                bool full = Running.FullScreenOn(Screen.Bounds);
+                bool full = InGame();
                 if (full != hiddenForGame)
                 {
                     hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); if (full) panel?.Dismiss();
+                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); if (full) { panel?.Dismiss(); Toast.Clear(); }
                 }
             }
             Awake.Tick();
             if (hiddenForGame) return;
+            CheckBattery();
             ScanWindows();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
             UpdateState();
@@ -378,12 +379,23 @@ namespace Docks
 
         void UpdateState() => Face("settings")?.Active(dndOn ? "Indigo" : Awake.Active ? "Orange" : null);
 
-        void UpdateMouse()
+        void UpdateMouse() => Ring?.Update();
+
+        // ---- Notifications : jamais en jeu ; ce qui arrive pendant une partie s'affiche à la sortie.
+        bool InGame() { var b = Screen.Bounds; return Running.InGame(b, new POINT { X = b.Right - (int)((Edge + ColumnWidth / 2) * pxScale), Y = b.Top + b.Height / 2 }, hiddenForGame); }
+
+        public void Notify(UIElement icon, string title, string text, Action click = null)
         {
-            Ring?.Update();
-            bool low = MouseBattery.Online && !MouseBattery.Charging && MouseBattery.Percent >= 0 && MouseBattery.Percent <= 15;
-            if (low && !lowWarned) { var t = tiles.FirstOrDefault(x => x.Id == "mouse"); if (t != null) Notice(t, 8); }
-            if (low || MouseBattery.Percent > 20) lowWarned = low;
+            var wa = Screen.WorkingArea; double column = S.Reserve || S.AutoHide ? 0 : ColumnWidth + Edge; // ne jamais couvrir le dock
+            Toast.Show(icon, title, text, wa.Right - (int)((column + 12) * pxScale), wa.Top + (int)(12 * pxScale), click);
+        }
+
+        readonly BatteryAlert alert = new BatteryAlert();
+        void CheckBattery()
+        {
+            if (!MouseBattery.Online || MouseBattery.Percent < 0) return;
+            var title = alert.Next(MouseBattery.Percent, MouseBattery.Charging, out var text);
+            if (title != null && S.Notify) Notify(new BatteryRing(46).With(x => x.Update()), title, text);
         }
 
         /// <summary>Rattache les fenêtres ouvertes aux favoris ; le reste forme les applis « ouvertes ».</summary>

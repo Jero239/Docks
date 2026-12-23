@@ -27,8 +27,8 @@ namespace Docks
 
         public static UIElement Build(PanelWindow w, DockWindow dock)
         {
-            bool Has(string id) => !Settings.Current.Hidden.Contains(id);
-            void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => Page(x, dock, page));
+            bool Has(string id) => !Docks.Settings.Current.Hidden.Contains(id);
+            void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => Page(x, "Paramètres", () => x.Navigate(y => Build(y, dock)), page));
             var root = new StackPanel { Width = Width };
 
             root.Children.Add(Top(w, Has, Go));
@@ -38,15 +38,17 @@ namespace Docks
             if (Has("perf")) root.Children.Add(Performance(w));
 
             var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, -4) };
-            var set = Link("\uE713", "Réglages", "cc-settings", () => Go(x => Panels.DockSettings(x, dock))); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
+            var set = Link("\uE713", "Réglages", "cc-settings", () => w.Navigate(x => Settings(x, dock))); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
             if (Has("power")) foot.Children.Add(Link("\uE7E8", "Veille et arrêt", "cc-power", () => Go(x => Panels.PowerMenu(x, dock.Handle))));
             root.Children.Add(foot);
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
-        static UIElement Page(PanelWindow w, DockWindow dock, Func<PanelWindow, UIElement> build)
+        public static UIElement Settings(PanelWindow w, DockWindow dock) => Page(w, "Paramètres", () => w.Navigate(x => Build(x, dock)), x => Panels.DockSettings(x, dock));
+
+        public static UIElement Page(PanelWindow w, string from, Action goBack, Func<PanelWindow, UIElement> build)
         {
-            var d = new DockPanel(); var back = Ui.Row("\uE76B", "Paramètres", () => w.Navigate(x => Build(x, dock)), null, "Accent"); back.Margin = new Thickness(0, 0, 0, 4);
+            var d = new DockPanel(); var back = Ui.Row("\uE76B", from, goBack, null, "Accent"); back.Margin = new Thickness(0, 0, 0, 4);
             AutomationProperties.SetAutomationId(back, "cc-back");
             DockPanel.SetDock(back, Dock.Top); d.Children.Add(back); d.Children.Add(build(w)); return d;
         }

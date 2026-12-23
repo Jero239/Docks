@@ -1,4 +1,4 @@
-# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
+﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
 # -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 0 : tout.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0)
 $ErrorActionPreference = 'Stop'
@@ -25,6 +25,11 @@ if (Valid '08 72 01 02 00 07 01 00 00 00' 64 $true) { throw 'Souris endormie pri
 if (Valid '08 72 00 02 00 07 01 00 00 00' 64 $true) { throw 'Réponse vide acceptée' }
 if (-not (Valid '08 04 00 00 00 02 50 00 0F A0' 17 $false)) { throw 'Ancien langage refusé' }
 'ok : trames de la batterie'
+# Alertes de batterie : une seule fois par palier, réarmées par la charge
+$ba = $mb.Assembly.GetType('Docks.BatteryAlert'); $al = [Activator]::CreateInstance($ba, $true)
+$got = foreach ($v in '45', '21', '20', '19', '21', '18', '10', '9', '12', '40c', '99c', '100c', '100c', '60', '20') { $x = @([int]($v -replace 'c'), ($v -like '*c'), $null); $m = $ba.GetMethod('Next').Invoke($al, $x); if ($m) { "$v=$m" } }
+if (($got -join '; ') -ne '20=Batterie de la souris faible; 10=Souris presque vide; 100c=Souris chargée; 20=Batterie de la souris faible') { throw "Alertes de batterie : $($got -join '; ')" }
+'ok : alertes de batterie'
 [U]::SetProcessDPIAware() | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Résolution inchangée : $_" }
 Start-Sleep 1
@@ -93,6 +98,9 @@ function Outside { Click-At 700 980 }
 function Check($what, $ok) { if (-not $ok) { Shot 'echec'; if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $what" }; "ok : $what" }
 function Panels-Open { @($A::RootElement.FindAll($T::Children, $c1)).Count - 1 }
 function State($id) { (Tile $id).Current.ItemStatus }
+$t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
+function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
+function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
 $all = 'apps', 'mouse', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
@@ -118,22 +126,44 @@ Check 'passage en clair' ((Get-ItemProperty $pers).AppsUseLightTheme -eq 1); Sho
 Outside
 
 # 3. Désactiver puis réactiver chaque élément : la case doit disparaître, puis revenir
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '11-reglages'
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '11-reglages'; Click-Row 'Éléments affichés*'; Start-Sleep 1
 foreach ($id in $all) {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
 }
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
-Click-Tile 'cc-back'; Start-Sleep 1; Shot '12-tout-masque'
+Click-Tile 'cc-back'; Click-Tile 'cc-back'; Start-Sleep 1; Shot '12-tout-masque'
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id masqué dans Paramètres" (-not (Tile "cc-$id")) }
-Click-Tile 'cc-settings'; Start-Sleep 1; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
-Click-Tile 'cc-back'; Start-Sleep 1
+Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Éléments affichés*'; Start-Sleep 1; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
+Click-Tile 'cc-back'; Click-Tile 'cc-back'; Start-Sleep 1
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id de retour dans Paramètres" ([bool](Tile "cc-$id")) }
 Outside; Start-Sleep 1
 
+# 4. Opacité du fond
+function Opacity($v) {
+  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Opacité du fond'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
+  (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
+  Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
+}
+Set-ItemProperty $pers AppsUseLightTheme 0
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1
+Opacity 0; Shot '17-opacite-0'; Opacity 1; Shot '18-opacite-100'; Opacity .53
+
+# 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
+$go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
+$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; while (-not (Test-Path '$go')) { Start-Sleep -Milliseconds 100 }; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$f.BackColor = 'DarkGreen'; `$f.TopMost = `$true; `$t = New-Object Windows.Forms.Timer; `$t.Interval = 200; `$t.Add_Tick({ if (-not (Test-Path '$go')) { `$f.Close() } }); `$t.Start(); [void]`$f.ShowDialog()"
+Start-Sleep 3
+Check 'pas de notification au départ' (-not (Toast-On))
+Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
+Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
+Set-Content $go 1; Start-Sleep 1; Click-At 700 500; Start-Sleep 1; Shot '21-en-jeu'
+Check 'en jeu : pas de notification' (-not (Toast-On)); Check 'en jeu : pas de dock' (-not (Tile 'settings'))
+Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](Tile 'settings'))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+
 }
 if ($Partie -ne 1) {
-# 4. Applications ouvertes et favoris
+# 6. Applications ouvertes et favoris
 Click-Tile 'mouse'; Start-Sleep 1; Shot '13-souris'; Outside
 Click-Tile 'apps'; Start-Sleep 4; $plus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) } ) | ? { $_.Current.Name -like 'Garder dans le dock*' } | Select-Object -First 1
 function Favs { ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Favorites | % Name) -join ', ' }
@@ -156,8 +186,6 @@ Check 'Explorateur retiré et ouvert : pas affiché' (-not ((Runs) -match 'explo
 $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '14-reglages-retirees'
-$t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
-function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
 Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Outside
 
 # Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
@@ -168,7 +196,7 @@ $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
 
 }
-# 5. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
+# 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
 Check 'le dock tourne toujours' (-not $p.HasExited)

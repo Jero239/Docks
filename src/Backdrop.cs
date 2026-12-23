@@ -103,6 +103,8 @@ namespace Docks
             shape.CornerRadius = new Vector2((float)radius);
         }
 
+        public void SetOpacity(double o) { if (visual != null) visual.Opacity = (float)o; }
+
         public void FadeIn(int ms)
         {
             if (visual == null) return;

@@ -431,6 +431,18 @@ namespace Docks
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 
+        static UIElement Items(PanelWindow w, DockWindow dock)
+        {
+            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
+            foreach (var (head, items) in new[] { ("Dans le dock", DockWindow.Optional), ("Dans Paramètres", ControlCenter.Optional) })
+            {
+                root.Children.Add(Ui.Head(head));
+                foreach (var (id, name) in items)
+                    root.Children.Add(Ui.Switch(name, !S.Hidden.Contains(id), v => { S.Hidden.Remove(id); if (!v) S.Hidden.Add(id); dock.SettingsChanged(); }));
+            }
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
         /// <summary>Les applis retirées du dock : un clic les laisse de nouveau s'y afficher quand elles sont ouvertes.</summary>
         static UIElement HiddenApps(PanelWindow w, DockWindow dock)
         {
@@ -453,11 +465,17 @@ namespace Docks
             root.Children.Add(Ui.Title("Réglages du dock"));
             root.Children.Add(Ui.Head("Taille")); root.Children.Add(Ui.Slider("Taille", 28, 80, S.IconSize, v => { S.IconSize = Math.Round(v); dock.SettingsChanged(); }));
             root.Children.Add(Ui.Head("Agrandissement au survol")); root.Children.Add(Ui.Slider("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }));
+            var op = Ui.Head(""); void Pct() => op.Text = $"Opacité du fond : {Math.Round(Theme.Opacity * 100)} %"; Pct();
+            root.Children.Add(op); root.Children.Add(Ui.Slider("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Pct(); }));
             root.Children.Add(Ui.Switch("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v));
             root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; dock.SettingsChanged(); }));
             root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
-            if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => w.Replace(HiddenApps(w, dock))));
+            if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
+            root.Children.Add(Ui.Switch("Notifications de batterie", S.Notify, v => { S.Notify = v; if (!v) Toast.Clear(); dock.SettingsChanged(); }));
+            root.Children.Add(Ui.Row("\uEA8F", "Voir un exemple de notification", () => dock.Notify(new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %.")));
+            root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
+            void Sub(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Réglages", () => x.Navigate(y => ControlCenter.Settings(y, dock)), page));
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)
             {
@@ -473,12 +491,6 @@ namespace Docks
                     }
                 }
                 Fill();
-            }
-            foreach (var (head, items) in new[] { ("Dans le dock", DockWindow.Optional), ("Dans Paramètres", ControlCenter.Optional) })
-            {
-            root.Children.Add(Ui.Head(head));
-            foreach (var (id, name) in items)
-                root.Children.Add(Ui.Switch(name, !S.Hidden.Contains(id), v => { S.Hidden.Remove(id); if (!v) S.Hidden.Add(id); dock.SettingsChanged(); }));
             }
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
