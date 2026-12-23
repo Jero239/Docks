@@ -103,7 +103,7 @@ namespace Docks
 
         static void End(BitmapSource result)
         {
-            Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke();
+            Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke(); Shots.Free();
             if (result != null) done?.Invoke(result);
         }
 
@@ -181,6 +181,9 @@ namespace Docks
     /// <summary>Les fichiers des captures : dans Images › Captures d'écran, comme celles de Windows.</summary>
     static class Shots
     {
+        /// <summary>Un écran entier pèse des dizaines de Mo : rendus peu après, sans attendre que .NET y pense.</summary>
+        public static async void Free() { await Task.Delay(3000); if (!Snip.Open) await Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }); }
+
         static string dir; static FileSystemWatcher watcher; static readonly HashSet<string> mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public static string Dir
         {

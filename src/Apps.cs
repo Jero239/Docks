@@ -41,16 +41,25 @@ namespace Docks
             return img;
         }
 
+        static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff" };
         /// <summary>Aperçu d'un fichier comme dans l'Explorateur : l'image ou la vidéo elle-même, sinon son icône.</summary>
         public static ImageSource Preview(string path, int size)
         {
-            try
+            // Miniature de Windows (photos remises droites, vidéos). Si elles sont coupées dans Windows, l'image est lue directement ; sinon, l'icône.
+            var r = From(8); if (r != null) return r;
+            if (Pictures.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant())) try { return Shots.Load(path, size); } catch { }
+            return From(0) ?? Get(path, size);
+
+            ImageSource From(int how)
             {
-                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 && ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, 0 /*ajusté à la taille*/, out var hbm) == 0)
-                    try { return FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
+                try
+                {
+                    if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 && ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, how, out var hbm) == 0)
+                        try { return FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
+                }
+                catch (Exception e) { Log.Write("Aperçu de " + path, e); }
+                return null;
             }
-            catch (Exception e) { Log.Write("Aperçu de " + path, e); }
-            return Get(path, size);
         }
 
         /// <summary>Vrai si l'image a un liseré de même couleur sur ses quatre bords et du vide juste à l'intérieur.</summary>

@@ -117,7 +117,7 @@ namespace Docks
         {
             var e = open.FirstOrDefault(x => x.path == path); if (e != null) { if (e.WindowState == WindowState.Minimized) e.WindowState = WindowState.Normal; e.Activate(); return; }
             try { e = new Editor(path); } catch (Exception x) { Log.Write("Ouverture de " + path, x); return; }
-            open.Add(e); e.Closed += (s, a) => open.Remove(e); e.Start();
+            open.Add(e); e.Closed += (s, a) => { open.Remove(e); Shots.Free(); }; e.Start();
         }
 
         const string Suffix = " (modifié)";

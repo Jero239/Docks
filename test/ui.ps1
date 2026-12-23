@@ -302,8 +302,7 @@ Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Sh
 
 # Liste des applications : le rond de la barre de défilement
 Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
-# Téléchargements : grandes vignettes, à glisser. Windows Server coupe les miniatures par défaut, pas Windows 11.
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' IconsOnly 0; Add-Type 'using System; using System.Runtime.InteropServices; public static class Sh { [DllImport("shell32")] public static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b); }'; [Sh]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+# Téléchargements : grandes vignettes, à glisser.
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
 Copy-Item $f1.FullName "$dl\photo.png"; Set-Content "$dl\Guide du jeu avec un nom assez long.txt" 'x'; Compress-Archive "$dl\photo.png" "$dl\base.zip" -Force; New-Item -ItemType Directory -Force "$dl\Dossier" | Out-Null; 1..9 | % { Copy-Item $wp "$dl\fond $_.bmp"; (Get-Item "$dl\fond $_.bmp").LastWriteTime = (Get-Date).AddDays(-[int]($_ / 3)) }
 Click-Tile 'downloads'; Start-Sleep 4; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep -Milliseconds 500; Shot '51-telechargements'
