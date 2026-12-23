@@ -3,14 +3,18 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Reflection;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
 using System.Threading;
 
 namespace Docks
 {
     /// <summary>
-    /// Mise à jour : une version plus récente trouvée dans Téléchargements (Docks.zip ou Docks.exe) remplace celle-ci, sur un clic.
-    /// Le dock ne télécharge rien lui-même.
+    /// Mise à jour, toujours sur un clic : une version plus récente publiée sur GitHub (si le dépôt est public),
+    /// ou déjà présente dans Téléchargements (Docks.zip ou Docks.exe), remplace celle-ci.
     /// </summary>
     static class Updater
     {
@@ -18,7 +22,9 @@ namespace Docks
         public static readonly Version Current = Assembly.GetExecutingAssembly().GetName().Version;
         /// <summary>La version prête à être installée, ou null.</summary>
         public static Version Ready { get; private set; }
-        static string readyFile;
+        /// <summary>Vrai si cette version reste à télécharger.</summary>
+        public static bool Online => link != null;
+        static string readyFile, link, digest;
 
         public static bool Concerns(string path)
         {
@@ -41,7 +47,58 @@ namespace Docks
                 }
             }
             catch (Exception e) { Log.Write("Recherche d'une mise à jour", e); }
-            readyFile = file; Ready = best; return best != null;
+            readyFile = file; Ready = best; link = digest = null; return best != null;
+        }
+
+        // ---- Versions publiées sur GitHub
+        const string Repo = "jero239/docks";
+        [DataContract] class Release { [DataMember] public string tag_name = null; [DataMember] public Asset[] assets = null; }
+        [DataContract] class Asset { [DataMember] public string name = null, browser_download_url = null, digest = null; }
+
+        /// <summary>Lit la réponse de GitHub. Vrai si elle annonce une version plus récente que « than », avec son empreinte.</summary>
+        static bool Parse(Stream json, Version than, out Version v, out string url, out string sha)
+        {
+            v = null; url = sha = null;
+            var r = (Release)new DataContractJsonSerializer(typeof(Release)).ReadObject(json);
+            var a = r?.assets?.FirstOrDefault(x => x.name == "Docks.zip");
+            if (a?.digest == null || !a.digest.StartsWith("sha256:") || !Version.TryParse((r.tag_name ?? "").TrimStart('v') + ".0", out v) || v <= than) return false;
+            if (a.browser_download_url?.StartsWith("https://github.com/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase) != true) return false;
+            url = a.browser_download_url; sha = a.digest.Substring(7); return true;
+        }
+
+        /// <summary>À appeler après Find. Sans internet, ou tant que le dépôt est privé, ne trouve simplement rien.</summary>
+        public static bool FindOnline()
+        {
+            try
+            {
+                var q = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Repo + "/releases/latest"); q.UserAgent = "Docks"; q.Timeout = 15000;
+                using (var a = q.GetResponse()) using (var s = a.GetResponseStream())
+                    if (Parse(s, Ready ?? Current, out var v, out var url, out var sha)) { Ready = v; link = url; digest = sha; }
+            }
+            catch (WebException) { }
+            catch (Exception e) { Log.Write("Recherche d'une version en ligne", e); }
+            return Ready != null;
+        }
+
+        /// <summary>Télécharge la version annoncée si besoin, et vérifie que c'est bien elle.</summary>
+        public static bool Fetch()
+        {
+            if (link == null) return readyFile != null;
+            try
+            {
+                Directory.CreateDirectory(Temp); string zip = Path.Combine(Temp, "Docks.zip"), exe = Path.Combine(Temp, "Docks.exe");
+                Download(link, digest, zip);
+                if (!Extract(zip, exe)) return false;
+                var a = AssemblyName.GetAssemblyName(exe); if (a.Name != "Docks" || a.Version != Ready) throw new InvalidDataException("Version inattendue : " + a.FullName);
+                readyFile = exe; link = null; return true;
+            }
+            catch (Exception e) { Log.Write("Téléchargement de la mise à jour", e); return false; }
+        }
+        static void Download(string url, string sha256, string to)
+        {
+            using (var c = new WebClient()) { c.Headers.Add("User-Agent", "Docks"); c.DownloadFile(url, to); }
+            using (var f = File.OpenRead(to)) using (var h = SHA256.Create())
+                if (!BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").Equals(sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Empreinte incorrecte");
         }
 
         static bool Extract(string from, string to)

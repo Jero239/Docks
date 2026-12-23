@@ -31,10 +31,24 @@ if (-not (Valid '08 04 00 00 00 02 50 00 0F A0' 17 $false)) { throw 'Ancien lang
 $ba = $mb.Assembly.GetType('Docks.BatteryAlert'); $al = [Activator]::CreateInstance($ba, $true)
 $got = foreach ($v in '45', '21', '20', '19', '21', '18', '10', '9', '12', '40c', '99c', '100c', '100c', '60', '20') { $m = $ba.GetMethod('Next').Invoke($al, @([int]($v -replace 'c'), ($v -like '*c'))); if ($m) { "$v=$m" } }
 if (($got -join ' ') -ne '20=20 10=10 100c=100 20=20') { throw "Alertes de batterie : $($got -join ' ')" }
-$di = $mb.Assembly.GetType('Docks.Disks').GetMethod('Low'); $known = New-Object 'Collections.Generic.List[string]'
-$got = foreach ($v in 200, 14, 13, 17, 12, 30, 9) { [int]$di.Invoke($null, @('C:', [long]($v * 1GB), [long](500GB), $known)) }
+$di = $mb.Assembly.GetType('Docks.Disks').GetMethod('Low'); $known = [Collections.Generic.List[string]]::new()
+$got = foreach ($v in 200, 14, 13, 17, 12, 30, 9) { [int]$di.Invoke($null, [object[]]@('C:', [long]($v * 1GB), [long](500GB), $known.PSObject.BaseObject)) }
 if (($got -join '') -ne '0100001') { throw "Alertes de disque : $($got -join '')" }
 'ok : alertes de batterie et de disque'
+# Versions en ligne : réponse de GitHub, et empreinte du fichier
+$up = $mb.Assembly.GetType('Docks.Updater'); $np_ = [Reflection.BindingFlags]'NonPublic,Static'
+function Online($tag, $url, $sha) {
+  $j = '{"tag_name":"' + $tag + '","assets":[{"name":"autre.txt"},{"name":"Docks.zip","browser_download_url":"' + $url + '","digest":"' + $sha + '"}]}'
+  $x = [object[]]@([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($j)).PSObject.BaseObject, [Version]'1.1.0.0', $null, $null, $null); [int]$up.GetMethod('Parse', $np_).Invoke($null, $x)
+}
+$u0 = 'https://github.com/jero239/docks/releases/download/v1.2.0/Docks.zip'; $s0 = 'sha256:' + '0' * 64
+$got = (Online 'v1.2.0' $u0 $s0), (Online 'v1.1.0' $u0 $s0), (Online 'v1.2.0' 'https://exemple.com/Docks.zip' $s0), (Online 'v1.2.0' $u0 ''), (Online 'nightly' $u0 $s0)
+if (($got -join '') -ne '10000') { throw "Versions en ligne : $($got -join '')" }
+$src = "$env:TEMP\source.zip"; Set-Content $src 'essai'; $h = (Get-FileHash $src).Hash; $dn = $up.GetMethod('Download', $np_)
+$dn.Invoke($null, [object[]]@("file:///$($src -replace '\\', '/')", $h, "$env:TEMP\recu.zip")); $bad = $false
+try { $dn.Invoke($null, [object[]]@("file:///$($src -replace '\\', '/')", ('0' * 64), "$env:TEMP\recu.zip")) } catch { $bad = $true }
+if (-not $bad) { throw 'Fichier modifié accepté' }
+'ok : versions en ligne'
 [U]::SetProcessDPIAware() | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Résolution inchangée : $_" }
 Start-Sleep 1

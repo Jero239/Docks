@@ -45,7 +45,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
 
-**Mise à jour** : télécharge le nouveau `Docks.zip`. Le dock le repère dans Téléchargements et propose de l'installer ; un clic sur la notification suffit. Aussi dans *Réglages › Mise à jour…*. N'accepte que si tu viens de télécharger cette version toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où vient le fichier.
+**Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour…*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
 Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 

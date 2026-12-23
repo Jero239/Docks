@@ -358,6 +358,7 @@ namespace Docks
             }
             Awake.Tick();
             if (hiddenForGame) return;
+            if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
             ScanWindows();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
@@ -458,21 +459,26 @@ namespace Docks
             finally { checking = false; }
         }
 
-        /// <summary>Cherche une nouvelle version dans Téléchargements et propose de l'installer. À appeler hors du fil d'affichage.</summary>
+        Version told;
+        /// <summary>Cherche une nouvelle version (Téléchargements, puis GitHub) et propose de l'installer. À appeler hors du fil d'affichage.</summary>
         public void LookForUpdate(bool answer)
         {
-            bool found = Updater.Find(Downloads);
+            Updater.Find(Downloads); bool found = Updater.FindOnline();
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (found) Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {Updater.Ready.ToString(3)} est dans tes téléchargements. Clique pour l'installer.", InstallUpdate);
-                else if (answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente dans tes téléchargements.");
+                if (found && (answer || told != Updater.Ready))
+                {
+                    told = Updater.Ready;
+                    Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {told.ToString(3)} est " + (Updater.Online ? "disponible" : "dans tes téléchargements") + ". Clique pour l'installer.", InstallUpdate);
+                }
+                else if (!found && answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente trouvée.");
             }));
         }
-        void InstallUpdate()
+        async void InstallUpdate()
         {
             Settings.Save();
-            if (Updater.Install()) Quit();
-            else Notify(() => Toast.Badge("\uE783", "Red"), "Mise à jour impossible", "Remplace Docks.exe à la main avec celui du zip.");
+            if (await System.Threading.Tasks.Task.Run(Updater.Fetch) && Updater.Install()) Quit();
+            else { told = null; Notify(() => Toast.Badge("\uE783", "Red"), "Mise à jour impossible", "Réessaie dans Réglages, ou remplace Docks.exe à la main."); }
         }
 
         /// <summary>Rattache les fenêtres ouvertes aux favoris ; le reste forme les applis « ouvertes ».</summary>
