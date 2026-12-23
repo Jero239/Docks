@@ -307,7 +307,7 @@ Glide $x0 $y0 ($x0 + 130) ($y0 + 8) '5A-pousser'; Start-Sleep 1; "Poussée : jus
 $q = (Derniere).Current.BoundingRectangle; $avant = @(Get-ChildItem $bur -Filter *.png).Count; [U]::SetCursorPos([int]($q.X + 60), [int]($q.Y + 60)) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); foreach ($d in 10, 20, 30, 40) { [U]::SetCursorPos([int]($q.X + 60 + $d), [int]($q.Y + 60)) | Out-Null; Start-Sleep -Milliseconds 40 }
 1..25 | % { [U]::SetCursorPos([int]($q.X + 100 + (1250 - $q.X - 100) * $_ / 25), [int]($q.Y + 60 + (930 - $q.Y - 60) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 200; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2
 Check 'partie à droite puis ramenée vers le bureau : le fichier est déposé' (@(Get-ChildItem $bur -Filter *.png).Count -eq $avant + 1 -and @(Win 'capture').Count -eq 1)
-foreach ($n in 'Impr ecran 2', 'Impr ecran 3') { Copy-Item $f1.FullName "$cap\$n.png"; Start-Sleep 3 }; Check 'de nouveau trois captures' (@(Win 'capture').Count -eq 3)
+Remove-Item "$cap\Impr ecran.png"; Start-Sleep 1; foreach ($n in 'Autre', 'Impr ecran') { Copy-Item $f1.FullName "$cap\$n.png"; Start-Sleep 3 }; Check 'de nouveau trois captures' (@(Win 'capture').Count -eq 3)
 
 # L'ouvrir et l'annoter
 Open-Last; Start-Sleep 2; $ed = @(Win 'editor')[0]; Check 'l''éditeur s''ouvre' ([bool]$ed); $z = $ed.Current.BoundingRectangle; "Éditeur : $z"
