@@ -16,7 +16,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | --- | --- | --- |
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
-| Heure | L'heure en grand, les minutes dessous, puis la date et la météo si une ville est choisie ; un clic montre la météo des prochains jours et le calendrier | Molette sur le calendrier : changer de mois |
+| Heure (quand elle n'est pas déjà dans un dock du bas) | L'heure en grand, les minutes dessous, puis la date et la météo si une ville est choisie ; un clic montre la météo des prochains jours et le calendrier | Molette sur le calendrier : changer de mois |
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
@@ -66,7 +66,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
 
-**Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées, celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure et la date.
+**Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées (écran principal seulement), celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure, la date et la météo.
 - *Applications* : clic pour ouvrir, passer devant ou réduire ; clic droit pour garder, retirer ou fermer ; glisser pour ranger, ou loin vers le haut pour retirer. Un point orange : elle demande ton attention. Un programme ou un raccourci glissé dessus s'épingle ; un fichier tenu un instant sur une application la fait passer devant.
 - La *flèche* (écran principal) ouvre la petite fenêtre des icônes de Windows (applis en arrière-plan), sans faire revenir la barre.
 - Il s'efface devant un jeu ou une vidéo en plein écran, sur l'écran concerné seulement.

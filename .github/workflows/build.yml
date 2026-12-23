@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [99]
+        partie: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@v4
       - name: Compiler
@@ -21,7 +21,7 @@ jobs:
         run: dotnet build src/Docks.csproj -c Release -p:Version=99.0.0 -o maj
       - name: Essayer sur un vrai bureau Windows
         shell: pwsh
-        run: ./test/sonde.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe"
+        run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie ${{ matrix.partie }} ${{ matrix.partie == 3 && '-Maj maj/Docks.exe' || '' }}
       - name: Captures dans le journal, celles d'un échec, ou toutes si le message du commit contient « [captures] »
         if: always()
         shell: pwsh
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Docks-99
+          name: Docks-1
           path: essai
       - name: Publier si le numéro est nouveau
         run: |

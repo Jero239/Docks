@@ -43,7 +43,7 @@ namespace Docks
             if (!On) return; On = false;
             foreach (var m in open) m.Close(); open.Clear(); WindowsBar.Show();
         }
-        public static void Set(bool on) { S.MainDocks = on; Settings.Save(); Sync(); Prefs.Again("main"); }
+        public static void Set(bool on) { S.MainDocks = on; Settings.Save(); dock.SettingsChanged(); Prefs.Again("main"); }
 
         /// <summary>Chaque seconde : les fenêtres ouvertes, l'heure, le réseau et le son.</summary>
         public static void Scan(List<AppWindow> windows)
@@ -76,7 +76,16 @@ namespace Docks
         public static bool Lent { get; private set; }
 
         static IEnumerable<IntPtr> All() { foreach (var c in classes) for (var h = IntPtr.Zero; (h = Native.FindWindowEx(IntPtr.Zero, h, c, null)) != IntPtr.Zero;) yield return h; }
-        static void Cover(IntPtr h) { if (Native.IsWindowVisible(h) && classes.Contains(Native.Class(h))) Native.ShowWindowAsync(h, Native.SW_HIDE); }
+        static void Cover(IntPtr h) { if (Native.IsWindowVisible(h) && classes.Contains(Native.Class(h))) { Ghost(h, true); Native.ShowWindowAsync(h, Native.SW_HIDE); } }
+        /// <summary>Transparente et traversée par la souris : si Windows la remontre (plein écran, écran rebranché), on ne la voit pas pour autant.</summary>
+        static void Ghost(IntPtr h, bool on)
+        {
+            int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE); bool layered = (ex & Native.WS_EX_LAYERED) != 0;
+            if (on) { if (layered && GetLayeredWindowAttributes(h, out _, out byte a, out uint f) && a == 0 && (f & 2) != 0) return; if (!layered) Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
+            else if (layered) { Native.SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex & ~Native.WS_EX_LAYERED); }
+        }
+
+        [DllImport("user32")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
 
         static int State { get { var d = Data(); return (int)Native.SHAppBarMessage(4, ref d); } set { var d = Data(); d.lParam = new IntPtr(value); Native.SHAppBarMessage(10, ref d); } }
         static Native.APPBARDATA Data() => new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = Native.FindWindow("Shell_TrayWnd", null) };
@@ -98,9 +107,9 @@ namespace Docks
             if (now != thread)
             {
                 if (hook != IntPtr.Zero) { Native.UnhookWinEvent(hook); System.Threading.Tasks.Task.Run(() => State = (S.BarState ?? 0) | 1); MainDocks.Reserve(); }
-                thread = now; hook = Native.SetWinEventHook(0x8002 /*fenêtre montrée*/, 0x8002, IntPtr.Zero, shown, pid, now, 0);
+                thread = now; hook = Native.SetWinEventHook(0x8002 /*fenêtre montrée*/, 0x8002, IntPtr.Zero, shown, pid, 0, 0); // toutes celles de l'Explorateur : la barre d'un autre écran peut avoir son propre fil
             }
-            if (!Lent) foreach (var h in All()) Cover(h);
+            if (!Lent) foreach (var h in All()) { Ghost(h, true); Cover(h); }
         }
         public static void Show()
         {
@@ -110,7 +119,7 @@ namespace Docks
         }
         /// <summary>Au lancement : rend la barre si la dernière fois s'est mal finie.</summary>
         public static void Mend() { if (S.BarState != null) Show(); }
-        static void GiveBack(int state) { Untuck(); State = state; foreach (var h in All()) Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); }
+        static void GiveBack(int state) { Untuck(); State = state; foreach (var h in All()) { Ghost(h, false); Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); } }
 
         /// <summary>Docks.exe --garde : attend la fin de Docks, puis rend la barre.</summary>
         public static void Guard(string[] a)
@@ -132,11 +141,11 @@ namespace Docks
             try
             {
                 ok = await System.Threading.Tasks.Task.Run(() => { if (Tuck()) System.Threading.Thread.Sleep(400); return arrow != null && Pop(x, bottom); });
-                // La flèche de Windows ne se trouve que sur une barre affichée : la première fois, elle l'est un instant, entièrement transparente.
+                // La flèche de Windows ne se trouve que sur une barre affichée : la première fois, elle l'est un instant, toujours transparente.
                 if (!ok && Native.FindWindow("Shell_TrayWnd", null) is var tray && tray != IntPtr.Zero)
                 {
                     Lent = true; int was = S.BarState ?? 0;
-                    try { ok = await System.Threading.Tasks.Task.Run(() => { using (Veil(tray)) try { State = was & ~1; Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); return Find(tray) && Pop(x, bottom); } finally { Native.ShowWindow(tray, Native.SW_HIDE); if (MainDocks.On) State = was | 1; } }); }
+                    try { ok = await System.Threading.Tasks.Task.Run(() => { try { State = was & ~1; Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); return Find(tray) && Pop(x, bottom); } finally { Native.ShowWindow(tray, Native.SW_HIDE); if (MainDocks.On) State = was | 1; } }); }
                     finally { Lent = false; Keep(); }
                 }
             }
@@ -196,7 +205,7 @@ namespace Docks
             try
             {
                 // Réglée pour se masquer, elle resterait glissée sous le bord de l'écran.
-                int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was & ~1); Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); Native.SetForegroundWindow(tray);
+                int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was & ~1); Ghost(tray, false); Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); Native.SetForegroundWindow(tray);
                 for (int idle = -10; idle < 5 && MainDocks.On;)
                 {
                     await System.Threading.Tasks.Task.Delay(200); Native.GetCursorPos(out var p); Native.GetWindowRect(tray, out var r);
@@ -204,7 +213,7 @@ namespace Docks
                     idle = used ? 0 : idle + 1;
                 }
             }
-            finally { if (MainDocks.On) { foreach (var h in All()) Cover(h); int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was | 1); } Lent = false; Keep(); MainDocks.Rest(); }
+            finally { if (MainDocks.On) { foreach (var h in All()) { Ghost(h, true); Cover(h); } int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was | 1); } Lent = false; Keep(); MainDocks.Rest(); }
         }
     }
 
@@ -245,6 +254,7 @@ namespace Docks
                 HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
                 {
                     if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(() => { if (!WindowsBar.Lent) Place(); }));
+                    if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(dock.FullScreen));
                     if (m == ShellMsg && w.ToInt32() == 0x8006 /*HSHELL_FLASH*/ && calling.Add(l)) Dispatcher.BeginInvoke(new Action(() => Call(l)));
                     if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                     return IntPtr.Zero;
@@ -311,22 +321,25 @@ namespace Docks
 
         // ------------------------------------------------------------------ Cases
 
+        /// <summary>Le dock de l'écran principal a les applications épinglées ; les autres écrans, seulement celles qui y sont ouvertes.</summary>
+        bool Chief => Screen.Primary && Environment.GetEnvironmentVariable("DOCKS_ECRAN2") == null; // la variable sert aux essais
+        List<Favorite> Pins => Chief ? S.MainPins : new List<Favorite>();
         List<(string key, List<AppWindow> windows)> loose = new List<(string, List<AppWindow>)>(); string shape;
         public void Scan(List<AppWindow> windows, HashSet<IntPtr> aside)
         {
             all = windows; calling.RemoveWhere(h => !Native.IsWindowVisible(h));
-            var here = windows.Where(w => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Device).ToList(); var map = S.MainPins.ToDictionary(f => f, f => new List<AppWindow>()); var others = new List<(string key, List<AppWindow> windows)>();
+            var here = windows.Where(w => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Device).ToList(); bool chief = Chief; var map = Pins.ToDictionary(f => f, f => new List<AppWindow>()); var others = new List<(string key, List<AppWindow> windows)>();
             foreach (var w in here)
             {
-                var f = Pin(w); if (f != null) { map[f].Add(w); continue; }
+                var f = chief ? Pin(w) : null; if (f != null) { map[f].Add(w); continue; }
                 var key = w.Aumid ?? w.Exe; if (key == null || aside.Contains(w.Hwnd)) continue; // déjà dans le dock de droite
                 int i = others.FindIndex(o => string.Equals(o.key, key, StringComparison.OrdinalIgnoreCase)); if (i < 0) others.Add((key, new List<AppWindow> { w })); else others[i].windows.Add(w);
             }
             // L'ordre d'apparition est gardé : sinon les cases sauteraient quand on change de fenêtre.
             loose = loose.Where(l => others.Any(o => o.key == l.key)).Select(l => others.First(o => o.key == l.key)).Concat(others.Where(o => loose.All(l => l.key != o.key)).Reverse()).ToList();
-            var now = string.Join("|", S.MainPins.Select(f => f.Path).Concat(loose.Select(l => l.key))) + Screen.Primary; if (now != shape) { shape = now; Build(); if (placed) { double was = size; Fit(ActualWidth); if (was != size) Wake(); } }
+            var now = string.Join("|", Pins.Select(f => f.Path).Concat(loose.Select(l => l.key))) + Screen.Primary + chief; if (now != shape) { shape = now; Build(); if (placed) { double was = size; Fit(ActualWidth); if (was != size) Wake(); } }
             foreach (var t in tiles.Where(t => t.Kind == TileKind.App && !t.Leaving)) t.Windows = t.Fav != null ? map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>() : loose.FirstOrDefault(o => "win:" + o.key == t.Id).windows ?? new List<AppWindow>();
-            Dots(); time.Update(); state.Update(); CheckGame();
+            Dots(); time.Update(); if (tiles.FirstOrDefault(t => t.Id == "main-time") is Tile day && day.Long != TimeFace.Wide) { day.Long = TimeFace.Wide; Wake(); } state.Update(); CheckGame();
         }
         static Favorite Pin(AppWindow w) => S.MainPins.FirstOrDefault(x => Running.SameId(x, w)) ?? S.MainPins.FirstOrDefault(x => Running.SameExe(x, w));
         void Dots()
@@ -343,12 +356,12 @@ namespace Docks
             var order = new List<Tile>(); Tile Reuse(string id, Func<Tile> make) { var t = tiles.FirstOrDefault(x => x.Id == id && !x.Leaving) ?? make(); order.Add(t); return t; }
             Reuse("main-start", () => new Tile("main-start", TileKind.Control, new StartFace()) { LabelText = () => "Démarrer" }.With(t => t.Click = StartMenu));
             Reuse("main-find", () => new Tile("main-find", TileKind.Control, new ControlFace("\uE721")) { LabelText = () => "Rechercher" }.With(t => t.Click = dock.Find));
-            foreach (var f in S.MainPins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
+            foreach (var f in Pins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
             foreach (var (key, ws) in loose) Reuse("win:" + key, () => { var w = ws[0]; var shell = w.Aumid != null ? Apps.AppsFolder + w.Aumid : null; var name = (shell != null ? Icons.DisplayName(shell) : null) ?? (w.Exe != null ? Apps.Describe(w.Exe) : null) ?? w.Title; return App("win:" + key, () => name, shell ?? w.Exe, w.Exe); });
             Reuse("main-sep", () => new Tile("main-sep", TileKind.Separator, null).With(t => { t.Width = 1; t.Height = Tile.Design; }));
             if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = () => { dock.ClosePanel(); Hush(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
             Reuse("main-state", () => new Tile("main-state", TileKind.Control, state) { Long = 1.5, LabelText = () => clock.Elapsed.TotalSeconds < soundUntil ? Sound() : "Paramètres" }.With(t => { t.Click = () => Open(t, w => ControlCenter.Build(w, dock)); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; Volume(t); }; }));
-            Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = 1.85, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
+            Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = TimeFace.Wide, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
 
             foreach (var t in tiles.Where(t => !order.Contains(t))) { t.Leaving = true; if (t.Dot != null) t.Dot.Visibility = Visibility.Hidden; }
             foreach (var t in order.Where(t => !tiles.Contains(t))) { canvas.Children.Add(t); if (t.Dot != null) canvas.Children.Add(t.Dot); }
@@ -380,7 +393,7 @@ namespace Docks
             var items = new List<(string, Action)>(); foreach (var win in t.Windows.Take(10)) { var h = win.Hwnd; items.Add((win.Title, () => Running.Activate(h))); }
             if (items.Count > 0) items.Add((null, null)); items.Add((t.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", () => Launch(t)));
             if (t.Fav is Favorite f) items.Add(("Retirer du dock", () => MainDocks.Unpin(f)));
-            else if (t.Windows.FirstOrDefault() is AppWindow o) { var shell = o.Aumid != null ? Apps.AppsFolder + o.Aumid : null; if (shell != null && Icons.DisplayName(shell) == null) shell = null; if (shell != null || o.Exe != null) items.Add(("Garder dans le dock", () => MainDocks.Pin(new Favorite { Name = t.Label, Path = shell ?? o.Exe, Exe = o.Exe, Aumid = o.Aumid }))); }
+            else if (t.Windows.FirstOrDefault() is AppWindow o) { var shell = o.Aumid != null ? Apps.AppsFolder + o.Aumid : null; if (shell != null && Icons.DisplayName(shell) == null) shell = null; if ((shell != null || o.Exe != null) && Pin(o) == null) items.Add((Chief ? "Garder dans le dock" : "Garder dans le dock principal", () => MainDocks.Pin(new Favorite { Name = t.Label, Path = shell ?? o.Exe, Exe = o.Exe, Aumid = o.Aumid }))); }
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
             return Ui.Menu(w, items.ToArray());
         }
@@ -435,7 +448,7 @@ namespace Docks
             e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; zoomGoal = 0; Wake(); var t = Under(p); double now = clock.Elapsed.TotalSeconds; if (t != aim) { aim = t; aimSince = now; }
             else if (t != null && now - aimSince > .6 && t.Windows.Count > 0) { aimSince = double.MaxValue; Running.Activate(t.Windows[0].Hwnd); }
             bool app = Programs(e.Data).Length > 0; e.Effects = !app ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
-            if (app) { bubbleText.Text = "Ajouter au dock"; PlaceBubble(p.X, ActualHeight - Edge - Thick - 12); Fade(1); }
+            if (app) { bubbleText.Text = Chief ? "Ajouter au dock" : "Ajouter au dock principal"; PlaceBubble(p.X, ActualHeight - Edge - Thick - 12); Fade(1); }
         }
         static string[] Programs(IDataObject d) => (d.GetDataPresent(DataFormats.FileDrop) ? d.GetData(DataFormats.FileDrop) as string[] ?? new string[0] : new string[0]).Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ToArray();
         void Dropped(object s, DragEventArgs e)
@@ -540,12 +553,20 @@ namespace Docks
         }
     }
 
-    /// <summary>L'heure sur une ligne, la date dessous.</summary>
+    /// <summary>L'heure sur une ligne, la date dessous ; la météo à côté si une ville est choisie.</summary>
     class TimeFace : StackPanel
     {
+        public static double Wide => Weather.Now == null ? 1.85 : 2.75;
+        readonly StackPanel sky = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Visibility = Visibility.Collapsed }; string seen;
         readonly TextBlock hour = Ui.Text("", 25, true), date = Ui.Text("", 17);
-        public TimeFace() { VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(hour); Children.Add(date); Update(); }
-        public void Update() { var n = DateTime.Now; Anim.Say(hour, n.ToString("HH:mm")); date.Text = n.ToString("ddd d MMM", Day.French); }
+        public TimeFace() { Orientation = Orientation.Horizontal; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(sky); Children.Add(Ui.Stack(hour, date)); Update(); }
+        public void Update()
+        {
+            var n = DateTime.Now; Anim.Say(hour, n.ToString("HH:mm")); date.Text = n.ToString("ddd d MMM", Day.French);
+            _ = Weather.Refresh(); var w = Weather.Now; var k = w == null ? null : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == seen) return; seen = k;
+            sky.Children.Clear(); sky.Visibility = w == null ? Visibility.Collapsed : Visibility.Visible; if (w == null) return;
+            sky.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 24)); sky.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 17, true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 2, 0, 0); }));
+        }
     }
 
     /// <summary>Le réseau et le son, d'un coup d'oeil.</summary>

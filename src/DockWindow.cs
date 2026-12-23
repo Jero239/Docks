@@ -115,6 +115,7 @@ namespace Docks
             HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
+                if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
                 if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
@@ -220,7 +221,7 @@ namespace Docks
             // Applis ouvertes mais non épinglées
             foreach (var g in loose) Reuse("run:" + g.Key, () => LooseTile(g.Key, g.Value));
             Sep("s1");
-            if (Has("clock")) Reuse("clock", () => new Tile("clock", TileKind.Control, new ClockFace()) { LabelText = Day.Label, Tall = ClockFace.Tall }.With(t => t.Click = () => ShowPanel(t, Day.Panel)));
+            if (Has("clock") && !MainDocks.Wanted) Reuse("clock", () => new Tile("clock", TileKind.Control, new ClockFace()) { LabelText = Day.Label, Tall = ClockFace.Tall }.With(t => t.Click = () => ShowPanel(t, Day.Panel)));
             if (Has("bell")) Control("bell", "\uEA8F", () => "Notifications" + (History.Unseen > 0 ? $" ({History.Unseen})" : ""), Bell);
             if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
             {
@@ -417,6 +418,8 @@ namespace Docks
         /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si la souris est dessus.</summary>
         bool called; bool InPlay => hiddenForGame || called;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
+        /// <summary>Windows signale qu'une application passe en plein écran, ou en sort : les docks suivent aussitôt.</summary>
+        public void FullScreen() { if (!placed) return; CheckGame(); MainDocks.Front(); }
         void CheckGame()
         {
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;

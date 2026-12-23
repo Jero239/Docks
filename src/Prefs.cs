@@ -210,7 +210,7 @@ namespace Docks
         UIElement Items()
         {
             UIElement List(string head, (string id, string name)[] all) => Group(head, all.Select(x => (UIElement)Toggle(x.name, !S.Hidden.Contains(x.id), v => { S.Hidden.Remove(x.id); if (!v) S.Hidden.Add(x.id); dock.SettingsChanged(); })).ToArray());
-            return Twin(List("Dans le dock", DockWindow.Optional), List("Dans Paramètres", ControlCenter.Optional));
+            return Twin(List("Dans le dock", DockWindow.Optional.Where(x => x.id != "clock" || !MainDocks.Wanted).ToArray()), List("Dans Paramètres", ControlCenter.Optional));
         }
 
         UIElement Town()
