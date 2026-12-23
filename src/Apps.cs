@@ -169,6 +169,18 @@ namespace Docks
         }
     }
 
+    /// <summary>Suit la taille d'une fenêtre en plein écran : Windows ne prévient que tard quand elle en sort.</summary>
+    class Follow
+    {
+        readonly Native.WinEventProc proc; IntPtr hook, on;
+        public Follow(Action moved) { var d = System.Windows.Threading.Dispatcher.CurrentDispatcher; proc = (k, ev, h, obj, c, th, t) => { if (obj == 0 && h == on) d.BeginInvoke(moved); }; }
+        public void On(IntPtr h)
+        {
+            if (h == on) return; on = h; if (hook != IntPtr.Zero) { Native.UnhookWinEvent(hook); hook = IntPtr.Zero; }
+            if (h != IntPtr.Zero) { var thread = Native.GetWindowThreadProcessId(h, out var pid); hook = Native.SetWinEventHook(0x800B /*place*/, 0x800B, IntPtr.Zero, proc, pid, thread, 0); }
+        }
+    }
+
     class AppInfo
     {
         public string Name { get; set; }

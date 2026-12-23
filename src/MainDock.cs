@@ -305,17 +305,19 @@ namespace Docks
         {
             settle.Stop(); peeking.Stop(); peek?.Dismiss(false); DeregisterShellHookWindow(hwnd); if (rendering) CompositionTarget.Rendering -= Frame;
             if (bar) { var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = hwnd }; Native.SHAppBarMessage(1, ref d); }
-            drop.Dispose(); base.OnClosed(e);
+            follow?.On(IntPtr.Zero); drop.Dispose(); base.OnClosed(e);
         }
 
         /// <summary>Il s'efface devant un jeu ou une vidéo en plein écran sur son écran, et revient avec le menu Démarrer.</summary>
         public void CheckGame()
         {
             if (!placed) return; var fg = Native.GetForegroundWindow(); if (calling.Remove(fg)) Dots(); var b = Screen.Bounds;
-            bool full = !Running.InStart(fg) && (Running.Covers(fg, b) || hidden && Running.Covers(Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2), b)); if (full == hidden) return;
+            var by = Running.InStart(fg) ? IntPtr.Zero : Running.Covers(fg, b) ? fg : hidden && Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2) is IntPtr under && Running.Covers(under, b) ? under : IntPtr.Zero; bool full = by != IntPtr.Zero;
+            (follow = follow ?? new Follow(dock.FullScreen)).On(by); if (full == hidden) return;
             hidden = full; if (full) EndPeek(); Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); drop.Show(!full);
             if (!full) { Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Rest(); }
         }
+        Follow follow;
         public void Glass() { drop.Show(!hidden); }
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
 
