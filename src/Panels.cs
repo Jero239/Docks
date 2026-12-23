@@ -373,14 +373,14 @@ namespace Docks
             return Ui.Menu(w, items.ToArray());
         }
 
-        /// <summary>Les huit téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
+        /// <summary>Les douze téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
         {
             const int Side = 104; var root = new StackPanel { Width = 4 * Side }; var shown = new List<(Image img, string path)>();
             root.Children.Add(Ui.Title("Téléchargements"));
             try
             {
-                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(8).ToList();
+                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(12).ToList();
                 var grid = new WrapPanel { ItemWidth = Side }; root.Children.Add(grid); foreach (var f in files) grid.Children.Add(Card(f));
                 if (files.Count == 0) root.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
             }
@@ -557,7 +557,7 @@ namespace Docks
             var op = Ui.Head(""); void Pct() => op.Text = $"Opacité du fond : {Math.Round(Theme.Opacity * 100)} %"; Pct();
             root.Children.Add(op); root.Children.Add(Ui.Slider("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Pct(); }));
             var bl = Ui.Head(""); void Blur() => bl.Text = Theme.CanBlur ? $"Flou : {Math.Round(S.Blur * 100)} %" : "Flou : indisponible"; Blur();
-            root.Children.Add(bl); root.Children.Add(Ui.Slider("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); dock.SettingsChanged(); Blur(); }).With(x => { x.IsEnabled = Theme.CanBlur; x.Opacity = x.IsEnabled ? 1 : .4; }));
+            root.Children.Add(bl); root.Children.Add(Ui.Slider("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Blur(); }).With(x => { x.IsEnabled = Theme.CanBlur; x.Opacity = x.IsEnabled ? 1 : .4; }));
             if (!Theme.CanBlur) root.Children.Add(Ui.Wrap(Theme.Transparency ? "La carte graphique de ce PC ne permet pas le flou." : "Active « Effets de transparence » dans Windows : Paramètres › Personnalisation › Couleurs."));
             root.Children.Add(Ui.Switch("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v));
             root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));

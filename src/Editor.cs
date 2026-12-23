@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -12,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Path = System.IO.Path;
 
@@ -136,10 +138,10 @@ namespace Docks
         Editor(string file)
         {
             path = file; paper = new Paper(Shots.Load(file)); Rename();
-            MinWidth = 820; MinHeight = 420; ShowActivated = true; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, "editor");
-            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(BackgroundProperty, "Desk"); SetResourceReference(ForegroundProperty, "Fg");
+            Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; MinWidth = 860; MinHeight = 440; ShowActivated = true; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, "editor");
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
 
-            var bar = new Border { Padding = new Thickness(12, 8, 12, 8), BorderThickness = new Thickness(0, 0, 0, 1) }; bar.SetResourceReference(Border.BackgroundProperty, "Page"); bar.SetResourceReference(Border.BorderBrushProperty, "Sep");
+            var bar = new Border { Padding = new Thickness(12, 2, 12, 8), BorderThickness = new Thickness(0, 0, 0, 1) }; bar.SetResourceReference(Border.BorderBrushProperty, "Sep");
             var line = new DockPanel { LastChildFill = true }; bar.Child = line;
             Button Act(string glyph, string name, Action a) => Ui.Icon(glyph, name, a).With(b => b.Focusable = false);
 
@@ -170,7 +172,18 @@ namespace Docks
 
             stage.Background = Brushes.Transparent; paper.HorizontalAlignment = HorizontalAlignment.Center; paper.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(paper, "paper");
             stage.Children.Add(paper); stage.Children.Add(over); stage.Children.Add(ask); stage.SizeChanged += (s, e) => { Commit(); Fit(); }; stage.ClipToBounds = true;
-            var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(stage); Content = root;
+            var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(stage); 
+            // Barre de titre et bord : le même verre que le dock.
+            var top = new Grid { Height = Head }; name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(150, 0, 150, 0); top.Children.Add(name);
+            var win = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }; top.Children.Add(win);
+            foreach (var (glyph, what, act) in new (string, string, Action)[] { ("\uE921", "Réduire", () => WindowState = WindowState.Minimized), ("\uE922", "Agrandir", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), ("\uE8BB", "Fermer", Close) })
+            { var b = Ui.Icon(glyph, what, act, 10); b.Focusable = false; b.MinHeight = 26; b.Width = 38; WindowChrome.SetIsHitTestVisibleInChrome(b, true); win.Children.Add(b); }
+            DockPanel.SetDock(top, Dock.Top); root.Children.Insert(0, top);
+            inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PanelTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
+            StateChanged += (s, e) => { bool full = WindowState == WindowState.Maximized; outer.CornerRadius = new CornerRadius(full ? 0 : Round + 1); inner.CornerRadius = new CornerRadius(full ? 0 : Round); Under(); };
+            Closed += (s, e) => { drop?.Show(false); drop?.Dispose(); drop = null; };
+
 
             // On peut commencer un trait un peu en dehors de l'image : il s'arrête au bord.
             stage.MouseLeftButtonDown += Down; stage.MouseMove += Moving; stage.MouseLeftButtonUp += Up; stage.LostMouseCapture += (s, e) => { paper.Draft = null; paper.Select = null; paper.InvalidateVisual(); };
@@ -178,14 +191,45 @@ namespace Docks
             Marked();
         }
 
-        void Rename() => Title = Path.GetFileNameWithoutExtension(path);
+        const double Head = 34, Round = 14;
+        readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) };
+        Backdrop drop; IntPtr hwnd; bool moving;
+
+        void Rename() => name.Text = Title = Path.GetFileNameWithoutExtension(path);
+
+        /// <summary>Garde le flou juste sous la fenêtre, quand elle bouge, change de taille ou passe devant une autre.</summary>
+        void Under()
+        {
+            if (drop == null || moving) return;
+            moving = true;
+            try
+            {
+                bool seen = IsVisible && WindowState != WindowState.Minimized; drop.Show(seen); if (!seen) return;
+                Native.GetWindowRect(hwnd, out var r); double k = Native.GetDpiForWindow(hwnd) / 96.0, edge = WindowState == WindowState.Maximized ? 0 : k;
+                drop.Place(r); drop.SetShape(edge, edge, r.Width - 2 * edge, r.Height - 2 * edge, edge == 0 ? 0 : Round * k);
+            }
+            finally { moving = false; }
+        }
+        IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
+        {
+            if (m == 0x47 /*WM_WINDOWPOSCHANGED*/) Under();
+            if (m == 0x24 /*WM_GETMINMAXINFO*/)
+            {
+                // Sans bordure de Windows, une fenêtre agrandie couvrirait la barre des tâches et le dock.
+                var s = System.Windows.Forms.Screen.FromHandle(h); int[] v = { s.WorkingArea.Width, s.WorkingArea.Height, s.WorkingArea.Left - s.Bounds.Left, s.WorkingArea.Top - s.Bounds.Top };
+                for (int i = 0; i < 4; i++) Marshal.WriteInt32(l, 8 + 4 * i, v[i]);
+            }
+            return IntPtr.Zero;
+        }
+
         void Start()
         {
-            var h = new WindowInteropHelper(this).EnsureHandle(); int dark = Theme.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20 /*barre de titre sombre*/, ref dark, 4);
+            var h = hwnd = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(h, 33 /*coins : les nôtres*/, ref square, 4); HwndSource.FromHwnd(h).AddHook(Hook);
+            drop = new Backdrop(h); new WindowInteropHelper(this).Owner = drop.Hwnd;
             Native.GetCursorPos(out var p); var wa = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).WorkingArea;
             Native.SetWindowPos(h, IntPtr.Zero, wa.Left + 60, wa.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(h) / 96.0;
             int w = (int)Math.Min(wa.Width * .86, Math.Max(980 * k, paper.Image.PixelWidth + 80 * k)), hh = (int)Math.Min(wa.Height * .88, Math.Max(560 * k, paper.Image.PixelHeight + 150 * k));
-            Native.SetWindowPos(h, IntPtr.Zero, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - hh) / 2, w, hh, Native.SWP_NOACTIVATE | 4); Show(); Native.SetForegroundWindow(h); Activate(); Focus();
+            Native.SetWindowPos(h, IntPtr.Zero, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - hh) / 2, w, hh, Native.SWP_NOACTIVATE | 4); Show(); Under(); Native.SetForegroundWindow(h); Activate(); Focus();
         }
 
         void Fit()
@@ -199,8 +243,8 @@ namespace Docks
         void Pick(string id) { Commit(); tool = id; Marked(); }
         void Marked()
         {
-            foreach (var t in tools) { bool on = t.Key == tool; t.Value.SetResourceReference(BackgroundProperty, on ? "Accent" : "Page"); var g = (TextBlock)t.Value.Content; if (on) g.Foreground = Brushes.White; else g.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); AutomationProperties.SetItemStatus(t.Value, on ? "choisi" : ""); }
-            foreach (var d in dots) d.Value.SetResourceReference(Border.BorderBrushProperty, d.Key == color ? "Accent" : "Page");
+            foreach (var t in tools) { bool on = t.Key == tool; if (on) t.Value.SetResourceReference(BackgroundProperty, "Accent"); else t.Value.ClearValue(BackgroundProperty); var g = (TextBlock)t.Value.Content; if (on) g.Foreground = Brushes.White; else g.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); AutomationProperties.SetItemStatus(t.Value, on ? "choisi" : ""); }
+            foreach (var d in dots) if (d.Key == color) d.Value.SetResourceReference(Border.BorderBrushProperty, "Accent"); else d.Value.BorderBrush = Brushes.Transparent;
             undo.IsEnabled = paper.Marks.Count > 0; redo.IsEnabled = paper.Undone.Count > 0; stage.Cursor = tool == "text" ? Cursors.IBeam : Cursors.Cross;
         }
 

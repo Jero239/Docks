@@ -56,7 +56,18 @@ namespace Docks
             Log.Write("Flou non disponible sur ce PC : fond translucide simple");
         }
 
-        public Backdrop() : this(Current) { }
+        // Tous les verres suivent le réglage « Flou » ; « level » est leur propre fondu, par-dessus.
+        static readonly System.Collections.Generic.List<Backdrop> live = new System.Collections.Generic.List<Backdrop>(); double level = 1;
+        static double Strength => Settings.Current?.Blur ?? 1;
+        public static void Follow() { foreach (var b in live) b.SetOpacity(b.level); }
+
+        /// <param name="under">Fenêtre ordinaire sous laquelle le verre reste ; sinon il est au premier plan, comme le dock.</param>
+        public Backdrop(IntPtr under = default) : this(Current)
+        {
+            this.under = under; live.Add(this); SetOpacity(1);
+            if (under != IntPtr.Zero) Native.SetWindowPos(Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 2 /*NOMOVE*/);
+        }
+        readonly IntPtr under;
 
         Backdrop(Mode m)
         {
@@ -96,27 +107,27 @@ namespace Docks
         {
             if (visual == null) return;
             if (mode == Mode.Tight)
-                Native.SetWindowPos(Hwnd, IntPtr.Zero, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | 4 /*NOZORDER*/);
+                Native.SetWindowPos(Hwnd, under, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | (under == IntPtr.Zero ? 4u /*NOZORDER*/ : 0));
             else visual.Offset = new Vector3((float)x, (float)y, 0);
             var size = new Vector2((float)Math.Max(0, w), (float)Math.Max(0, h));
             visual.Size = size; shape.Size = size;
             shape.CornerRadius = new Vector2((float)radius);
         }
 
-        public void SetOpacity(double o) { if (visual != null) visual.Opacity = (float)o; }
+        public void SetOpacity(double o) { level = o; if (visual != null) visual.Opacity = (float)(o * Strength); }
 
         public void FadeIn(int ms)
         {
             if (visual == null) return;
             var a = compositor.CreateScalarKeyFrameAnimation();
-            a.InsertKeyFrame(0, 0); a.InsertKeyFrame(1, 1); a.Duration = TimeSpan.FromMilliseconds(ms);
+            a.InsertKeyFrame(0, 0); a.InsertKeyFrame(1, (float)Strength); a.Duration = TimeSpan.FromMilliseconds(ms);
             visual.StartAnimation("Opacity", a);
         }
 
         public void Place(RECT r)
         {
             area = r;
-            if (mode != Mode.Tight) Native.SetWindowPos(Hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
+            if (mode != Mode.Tight) Native.SetWindowPos(Hwnd, under == IntPtr.Zero ? Native.HWND_TOPMOST : under, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         }
 
         public void Show(bool on, bool force = false)
@@ -127,7 +138,7 @@ namespace Docks
 
         public void Dispose()
         {
-            target?.Dispose();
+            live.Remove(this); target?.Dispose();
             Native.DestroyWindow(Hwnd);
         }
 

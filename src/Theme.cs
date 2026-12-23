@@ -42,7 +42,7 @@ namespace Docks
             Glass();
             if (Dark)
             {
-                Set("Face", "#FF3A3A3C"); Set("Page", "#FF1C1C1E"); Set("Desk", "#FF2C2C2E");
+                Set("Face", "#FF3A3A3C"); Set("Page", "#FF1C1C1E");
                 Set("Fg", "#FFFFFFFF"); Set("Fg2", "#B3FFFFFF");
                 Set("Fill", "#24FFFFFF"); Set("FillHover", "#33FFFFFF"); Set("Card", "#14FFFFFF");
                 Set("Track", "#33FFFFFF"); Set("Stroke", "#38FFFFFF"); Set("StrokeOuter", "#80000000"); Set("Sep", "#40FFFFFF");
@@ -51,7 +51,7 @@ namespace Docks
             }
             else
             {
-                Set("Face", "#FFFFFFFF"); Set("Page", "#FFF6F6F9"); Set("Desk", "#FFE5E5EA");
+                Set("Face", "#FFFFFFFF"); Set("Page", "#FFF6F6F9");
                 Set("Fg", "#FF1D1D1F"); Set("Fg2", "#B31D1D1F");
                 Set("Fill", "#14000000"); Set("FillHover", "#21000000"); Set("Card", "#73FFFFFF");
                 Set("Track", "#26000000"); Set("Stroke", "#99FFFFFF"); Set("StrokeOuter", "#2E000000"); Set("Sep", "#30000000");
@@ -76,11 +76,11 @@ namespace Docks
 
         public static void Glass()
         {
-            double o = Opacity, blur = Backdrop.Current == Backdrop.Mode.None || !Transparency ? .85 : .6;
+            // Même opacité partout. Là où il y a du texte, un minimum pour qu'il se lise : plus le flou est fort, plus ça peut être transparent.
+            double o = Opacity, least = CanBlur ? .7 - .25 * Settings.Current.Blur : .7;
             // Jamais tout à fait nul : Windows laisserait passer les clics entre les cases.
             Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
-            // Les panneaux et notifications portent du texte : ils restent toujours lisibles.
-            Set("PanelTint", $"#{(int)(Math.Max(blur, 1 - (1 - o) * .6) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
+            Set("PanelTint", $"#{(int)(Math.Max(least, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
         }
 
         static void Set(string k, string c)

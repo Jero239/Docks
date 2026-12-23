@@ -132,6 +132,11 @@ function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Wi
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
 function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
+function Opacity($v) {
+  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Opacité du fond'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
+  (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
+  Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
+}
 $all = 'apps', 'mouse', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
@@ -171,11 +176,6 @@ foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power')
 Outside; Start-Sleep 1
 
 # 4. Opacité du fond
-function Opacity($v) {
-  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Opacité du fond'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
-  (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
-  Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
-}
 Set-ItemProperty $pers AppsUseLightTheme 0
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1
 # Cette machine n'a pas de carte graphique : le réglage du flou doit y être grisé, avec son explication
@@ -298,7 +298,13 @@ Click-Tile 'tool-text'; Click-At ($cx - 330) ($cy + 160); [Windows.Forms.SendKey
 Keys 0x11 0x53; Start-Sleep 2; $m = "$cap\Impr ecran (modifié).png"; Check 'version modifiée enregistrée' (Test-Path $m); Check 'même taille que l''original' ((Size (Get-Item $m)) -eq '400x300')
 $i0 = [Drawing.Bitmap]::FromFile($f1.FullName); $i1 = [Drawing.Bitmap]::FromFile($m); $diff = 0; $jump0 = 0; $jump1 = 0
 foreach ($y in 0..29) { foreach ($x in 0..39) { if ($i0.GetPixel($x * 10, $y * 10) -ne $i1.GetPixel($x * 10, $y * 10)) { $diff++ } } }; "Points changés : $diff / 1200"; $i0.Dispose(); $i1.Dispose(); Check 'les annotations sont dans le fichier' ($diff -gt 60)
-Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Shot '47-recadre'; Keys 0x1B; Start-Sleep 1; Shot '48-fermer'; Check 'il demande avant de perdre les changements' ([bool]@(Win 'editor')[0]); Click-Row 'Ne pas enregistrer'; Start-Sleep 1; Check 'il se ferme' (@(Win 'editor').Count -eq 0)
+Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Shot '47-recadre'
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Z { [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h, int c); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); public static bool Glass(IntPtr h) { IntPtr o = GetWindow(h, 4), n = GetWindow(h, 2); while (n != IntPtr.Zero && n != o && !IsWindowVisible(n)) n = GetWindow(n, 2); return o != IntPtr.Zero && n == o; } }'
+$eh = [IntPtr]$ed.Current.NativeWindowHandle; Check 'le verre est juste sous l''éditeur' ([Z]::Glass($eh)); Click-At 600 170; Click-At ([int]$z.X + 60) ([int]$z.Y + 16); Check 'et le reste quand on y revient' ([Z]::Glass($eh))
+Click-Row 'Agrandir'; Start-Sleep 1; $g = @(Win 'editor')[0].Current.BoundingRectangle; $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "Agrandi : $g ; place libre : $wa"; Check 'agrandi sans couvrir le dock' ($g.X -eq $wa.X -and $g.Y -eq $wa.Y -and $g.Width -eq $wa.Width -and $g.Height -eq $wa.Height); Shot '56-editeur-agrandi'
+Click-Row 'Agrandir'; Start-Sleep 1; Check 'puis remis à sa taille' (@(Win 'editor')[0].Current.BoundingRectangle -eq $z)
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Opacity 0; Shot '57-opacite-reglages'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '58-opacite-0-partout'; Click-At ([int]$z.X + 60) ([int]$z.Y + 16)
+Keys 0x1B; Start-Sleep 1; Shot '48-fermer'; Check 'il demande avant de perdre les changements' ([bool]@(Win 'editor')[0]); Click-Row 'Ne pas enregistrer'; Start-Sleep 1; Check 'il se ferme' (@(Win 'editor').Count -eq 0)
 
 # Liste des applications : le rond de la barre de défilement
 Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
@@ -307,7 +313,7 @@ $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Ou
 Copy-Item $f1.FullName "$dl\photo.png"; Set-Content "$dl\Guide du jeu avec un nom assez long.txt" 'x'; Compress-Archive "$dl\photo.png" "$dl\base.zip" -Force; New-Item -ItemType Directory -Force "$dl\Dossier" | Out-Null; 1..9 | % { Copy-Item $wp "$dl\fond $_.bmp"; (Get-Item "$dl\fond $_.bmp").LastWriteTime = (Get-Date).AddDays(-[int]($_ / 3)) }
 Click-Tile 'downloads'; Start-Sleep 4; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep -Milliseconds 500; Shot '51-telechargements'
 $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'photo.png')) }; $e = @(@($e) -ne $null)[0]; Check 'l''image est dans la liste' ([bool]$e)
-$noms = @(Get-ChildItem $dl | % Name); $vus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) | % { $_.Current.Name } | ? { $_ -in $noms } }); "Téléchargements affichés : $($vus -join ', ')"; Check 'seulement les 8 plus récents' ($vus.Count -eq 8); $c = Center $e
+$noms = @(Get-ChildItem $dl | % Name); $vus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) | % { $_.Current.Name } | ? { $_ -in $noms } }); "Téléchargements affichés : $($vus -join ', ')"; Check 'seulement les 12 plus récents' ($vus.Count -eq 12); $c = Center $e
 Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '52-glisser-telechargement'; Start-Sleep 2; Check 'fichier déposé sur le bureau' (Test-Path "$bur\photo.png"); Outside
 # Icônes sans fond
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
