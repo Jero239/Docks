@@ -13,6 +13,17 @@ public static class U {
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(int a, int b, string c, int d);
 }
 '@
+# Batterie de la souris : trames de référence, dans les deux langages (aucune souris ici)
+$mb = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe).Path).GetType('Docks.MouseBattery')
+function Frame($hex, $len) { $f = New-Object byte[] $len; $i = 0; foreach ($h in $hex -split ' ') { $f[$i++] = [Convert]::ToByte($h, 16) }; , $f }
+function Valid($hex, $len, $new) { $mb.GetMethod('IsValidReply').Invoke($null, @([byte[]](Frame $hex $len), [int]$len, [bool]$new)) }
+$q = [BitConverter]::ToString($mb.GetMethod('BuildQuery').Invoke($null, @($true)), 0, 8)
+if ($q -ne '08-7D-72-02-00-01-07-01') { throw "Trame A9 Pro Max incorrecte : $q" }
+if (-not (Valid '08 72 00 02 00 07 01 5B CB 10' 64 $true)) { throw 'Réponse 91 % / 4299 mV refusée' }
+if (Valid '08 72 01 02 00 07 01 00 00 00' 64 $true) { throw 'Souris endormie prise pour une réponse' }
+if (Valid '08 72 00 02 00 07 01 00 00 00' 64 $true) { throw 'Réponse vide acceptée' }
+if (-not (Valid '08 04 00 00 00 02 50 00 0F A0' 17 $false)) { throw 'Ancien langage refusé' }
+'ok : trames de la batterie'
 [U]::SetProcessDPIAware() | Out-Null
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Résolution inchangée : $_" }
 Start-Sleep 1

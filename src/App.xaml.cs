@@ -59,8 +59,9 @@ namespace Docks
             Try("Applications", () => Apps.All().Result.Count);
             Try("Fenêtres ouvertes", () => string.Join(" | ", Running.Windows().Select(w => w.Title)));
             Try("Corbeille", () => Trash.Count());
-            Try("Requête batterie", () => BitConverter.ToString(MouseBattery.BuildQuery()));
+            Try("Requête batterie", () => BitConverter.ToString(MouseBattery.BuildQuery(false)) + " / " + BitConverter.ToString(MouseBattery.BuildQuery(true), 0, 8));
             Try("Batterie souris", () => { MouseBattery.PollOnce(); return $"{MouseBattery.Name} {MouseBattery.Percent} % en ligne={MouseBattery.Online} charge={MouseBattery.Charging} {MouseBattery.Millivolts} mV"; });
+            Try("Échanges avec la souris", () => MouseBattery.Trace);
             o.AppendLine("\r\nPériphériques HID (la souris doit y figurer) :");
             foreach (var d in MouseBattery.Enumerate())
                 o.AppendLine($"  {d.Vid:X4}:{d.Pid:X4} page {d.UsagePage:X4} usage {d.Usage:X4} entrée {d.InLen} sortie {d.OutLen} {d.Product}{(d.IsBatteryInterface ? "  <- interrogé" : "")}");

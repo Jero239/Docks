@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -9,8 +10,10 @@ namespace Docks
 {
     /// <summary>
     /// Batterie des souris ATK / VXE, lue directement sur le récepteur USB (ou le câble), sans logiciel ATK.
-    /// Protocole « Compx » : rapport 0x08 de 17 octets, commande 0x04 ; la réponse contient le % à l'octet 6,
-    /// l'état de charge à l'octet 7 et la tension en mV aux octets 8-9.
+    /// Deux langages selon le modèle :
+    /// - ancien (« Compx ») : rapport 0x08 de 17 octets, commande 0x04 ; % à l'octet 6, charge à l'octet 7, mV aux octets 8-9 ;
+    /// - nouveau (A9 Pro Max 2.0, dongles 8K et NANO) : page FF05, trame 0x72 de 64 octets, commande 0x07 ;
+    ///   % à l'octet 7, mV aux octets 8-9 (octet faible d'abord).
     /// </summary>
     static class MouseBattery
     {
@@ -18,6 +21,8 @@ namespace Docks
         public static bool Charging, Online;
         public static int Millivolts;
         public static string Name = "Souris";
+        /// <summary>Dernier échange avec chaque récepteur, pour le diagnostic.</summary>
+        public static string Trace = "";
         public static event Action Changed;
 
         static readonly AutoResetEvent wake = new AutoResetEvent(false);
@@ -40,15 +45,22 @@ namespace Docks
 
         static void Poll()
         {
-            foreach (var d in Enumerate())
+            var trace = new StringBuilder();
+            try
             {
-                if (!d.IsBatteryInterface) continue;
-                var r = Query(d);
-                if (r == null) continue;
-                Percent = r[6]; Charging = r[7] != 0; Millivolts = r[8] << 8 | r[9]; Online = true;
-                Name = string.IsNullOrWhiteSpace(d.Product) ? "Souris ATK" : d.Product;
-                return;
+                foreach (var d in Enumerate())
+                {
+                    if (!d.IsBatteryInterface) continue;
+                    trace.Append($"\r\n  {d.Vid:X4}:{d.Pid:X4} {d.UsagePage:X4} : ");
+                    var r = Query(d, trace);
+                    if (r == null) continue;
+                    if (d.IsNew) { Percent = r[7]; Millivolts = r[8] | r[9] << 8; Charging = d.IsCable; }
+                    else { Percent = r[6]; Millivolts = r[8] << 8 | r[9]; Charging = r[7] != 0; }
+                    Online = true; Name = d.IsCable && !string.IsNullOrWhiteSpace(d.Product) ? d.Product : "Souris ATK";
+                    return;
+                }
             }
+            finally { Trace = trace.Length > 0 ? trace.ToString() : "aucun récepteur ATK trouvé"; }
             // Pas de réponse : souris endormie ou éteinte. On garde la dernière valeur, affichée en grisé.
             Online = false;
             var bt = Bluetooth.Devices;
@@ -56,36 +68,47 @@ namespace Docks
                 if (b.Battery >= 0 && b.IsMouse) { Percent = b.Battery; Online = b.Connected; Charging = false; Millivolts = 0; Name = b.Name; }
         }
 
-        public static byte[] BuildQuery()
+        /// <summary>La question « quelle batterie ? », dans l'un des deux langages.</summary>
+        public static byte[] BuildQuery(bool isNew)
         {
+            int sum = 0;
+            if (isNew)
+            {
+                var n = new byte[64]; new byte[] { 0x08, 0, 0x72, 0x02, 0x00, 0x01, 0x07, 0x01 }.CopyTo(n, 0);
+                for (int i = 2; i < n.Length; i++) sum += n[i];
+                n[1] = (byte)sum;
+                return n;
+            }
             var q = new byte[17]; q[0] = 8; q[1] = 4;
-            int sum = 0; for (int i = 0; i < 16; i++) sum += q[i];
+            for (int i = 0; i < 16; i++) sum += q[i];
             q[16] = (byte)(0x55 - sum);
             return q;
         }
 
-        /// <summary>Une réponse valide porte la même commande, un % plausible et une tension (nulle = souris endormie).</summary>
-        public static bool IsValidReply(byte[] r, int n) =>
-            n >= 10 && r[0] == 8 && r[1] == 4 && r[6] <= 100 && (r[8] | r[9]) != 0;
+        /// <summary>Une réponse valide reprend la commande et porte un % plausible (souris endormie : état non nul, ou zéros).</summary>
+        public static bool IsValidReply(byte[] r, int n, bool isNew) => n >= 10 && r[0] == 8 && (isNew
+            ? r[1] == 0x72 && r[2] == 0 && r[5] == 7 && r[7] > 0 && r[7] <= 100
+            : r[1] == 4 && r[6] <= 100 && (r[8] | r[9]) != 0);
 
-        static byte[] Query(Hid d)
+        static byte[] Query(Hid d, StringBuilder trace)
         {
             var h = CreateFile(d.Path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000 /*OVERLAPPED*/, IntPtr.Zero);
-            if (h == new IntPtr(-1)) return null;
+            if (h == new IntPtr(-1)) { trace.Append("accès refusé"); return null; }
             try
             {
                 // Windows exige des tampons de la taille annoncée par l'appareil.
-                var q = BuildQuery(); Array.Resize(ref q, d.OutLen); var r = new byte[d.InLen];
+                var q = BuildQuery(d.IsNew); Array.Resize(ref q, d.OutLen); var r = new byte[d.InLen];
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
-                    if (Io(h, q, true, 300) <= 0 && !HidD_SetOutputReport(h, q, q.Length)) continue;
+                    if (Io(h, q, true, 300) <= 0 && !HidD_SetOutputReport(h, q, q.Length)) { trace.Append("[envoi refusé] "); continue; }
                     var end = Environment.TickCount + 400;
                     int left;
                     while ((left = end - Environment.TickCount) > 0)
                     {
                         var n = Io(h, r, false, left);
-                        if (n <= 0) break;
-                        if (IsValidReply(r, n)) return r;
+                        if (n <= 0) { trace.Append("[pas de réponse] "); break; }
+                        if (trace.Length < 4000) trace.Append(BitConverter.ToString(r, 0, Math.Min(n, 17))).Append("  ");
+                        if (IsValidReply(r, n, d.IsNew)) return r;
                     }
                 }
                 return null;
@@ -113,6 +136,9 @@ namespace Docks
             public string Path, Product; public ushort Vid, Pid, UsagePage, Usage, InLen, OutLen;
             // 373B : ATK ; 3554 : Compx (VXE, VGN et certains récepteurs ATK). On n'écrit à aucun autre appareil.
             public bool IsBatteryInterface => (Vid == 0x373B || Vid == 0x3554) && OutLen >= 17 && OutLen <= 65 && InLen >= 17 && InLen <= 65 && UsagePage >= 0xFF00;
+            public bool IsNew => UsagePage == 0xFF05 && OutLen >= 64;
+            // Le nouveau langage est lu sans son état de charge : souris branchée par le câble = en charge.
+            public bool IsCable => Pid != 0x11DC && Pid != 0x1216 && !new[] { "dongle", "receiver", "wireless" }.Any(w => (Product ?? "").ToLowerInvariant().Contains(w));
         }
 
         public static List<Hid> Enumerate()

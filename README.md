@@ -37,7 +37,7 @@ Le dock se cache tout seul quand un jeu ou une vidéo est en plein écran.
 
 ## Batterie de la souris
 
-Le dock lit la batterie des souris ATK et VXE directement sur le récepteur USB ou le câble. Les autres souris sont lues par Bluetooth si Windows connaît leur niveau.
+Le dock lit la batterie des souris ATK et VXE directement sur le récepteur USB ou le câble. Les deux générations sont prises en charge, dont l'A9 Pro Max 2.0 et ses dongles 8K et NANO. Les autres souris sont lues par Bluetooth si Windows connaît leur niveau.
 
 Si la batterie n'apparaît pas : clic sur la case › **Diagnostic…**. Un fichier texte s'ouvre avec les périphériques détectés.
 
