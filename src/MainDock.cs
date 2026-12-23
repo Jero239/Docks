@@ -228,18 +228,23 @@ namespace Docks
 
     class MainDock : Window
     {
-        const double Pad = 7, Gap = 5, Edge = 7, SepSize = 15, Radius = 20, Above = 46;
+        const double Gap = 5, SepSize = 15, Above = 46;
+        /// <summary>L'espace entre les cases et le bord du dock suit leur taille ; celui entre le dock et l'écran se règle.</summary>
+        static double Margin_(double size) => Math.Round(size / 6);
+        /// <summary>L'épaisseur du dock pour cette taille de cases.</summary>
+        public static double High(double size) => size + 2 * Margin_(size);
+        double Pad => Margin_(size); static double Edge => S.MainGap; double Radius => Math.Min(20, Math.Round(Thick * .36));
         static Settings S => Settings.Current;
         public readonly string Device; readonly DockWindow dock;
         readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
-        readonly Border glass = new Border { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) }, outer = new Border { CornerRadius = new CornerRadius(Radius + 1), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        readonly Border glass = new Border { BorderThickness = new Thickness(1) }, outer = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
         readonly Border bubble = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
         readonly Stopwatch clock = Stopwatch.StartNew();
         IntPtr hwnd; double px = 1, size = 42, zoom, zoomGoal, slide, slideGoal, mouseX, lastFrame; bool rendering, placed, hidden, dragging, tearing; Tile hover, pressed, notice; double noticeEnd; Point pressAt, dragAt;
         List<AppWindow> all = new List<AppWindow>(); readonly HashSet<IntPtr> calling = new HashSet<IntPtr>(); static readonly int ShellMsg = RegisterWindowMessage("SHELLHOOK");
-        double Thick => size + 2 * Pad;
+        double Thick => High(size);
 
         public MainDock(DockWindow dock, string device)
         {
@@ -297,7 +302,7 @@ namespace Docks
         {
             var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = hwnd, msg = AppBarMsg, edge = 3 };
             if (S.MainHide) { if (bar) { Native.SHAppBarMessage(1, ref d); bar = false; barKey = null; } return; }
-            var b = Screen.Bounds; int high = (int)Math.Round((Pad * 2 + S.MainSize + 2 * Edge) * px); if (!bar) { Native.SHAppBarMessage(0, ref d); bar = true; }
+            var b = Screen.Bounds; int high = (int)Math.Round((High(S.MainSize) + 2 * Edge) * px); if (!bar) { Native.SHAppBarMessage(0, ref d); bar = true; }
             d.rc = new RECT { Left = b.Left, Top = b.Bottom - high, Right = b.Right, Bottom = b.Bottom }; Native.SHAppBarMessage(2, ref d);
             // Windows garde parfois la place de sa barre, même cachée, et pousse celle du dock au-dessus : la hauteur se compte depuis le bas de l'écran.
             d.rc.Top = Math.Min(b.Bottom - high, d.rc.Bottom - 1);
@@ -539,6 +544,7 @@ namespace Docks
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design); Canvas.SetLeft(t, x + (full - sz) * t.Long / 2); Canvas.SetTop(t, y); if (t.Leaving) t.Opacity = Math.Min(t.Opacity, a);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, anchor + left[i] + t.Offset + big[i] / 2 - t.Dot.Width / 2); Canvas.SetTop(t.Dot, bottom + Pad / 2 - t.Dot.Height / 2); }
             }
+            if (glass.CornerRadius.TopLeft != Radius) { glass.CornerRadius = new CornerRadius(Radius); outer.CornerRadius = new CornerRadius(Radius + 1); }
             double gx = anchor - Pad, gy = bottom + Pad - Thick, gw = sum - Gap + 2 * Pad; Put(glass, gx, gy, gw, Thick); Put(outer, gx - 1, gy - 1, gw + 2, Thick + 2); drop.SetShape(gx * px, gy * px, gw * px, Thick * px, Radius * px);
             // Jusqu'au bord de l'écran : on vise une case en poussant la souris à fond vers le bas.
             double e = slide > .5 ? 2 : Edge; Put(hotEdge, gx, ActualHeight - e, gw, e); hotEdge.Visibility = WindowsBar.Lent ? Visibility.Hidden : Visibility.Visible;
@@ -565,16 +571,20 @@ namespace Docks
     /// <summary>L'heure sur une ligne, la date dessous ; la météo à côté si une ville est choisie.</summary>
     class TimeFace : StackPanel
     {
-        public static double Wide => Weather.Now == null ? 1.85 : 2.75;
+        /// <summary>Dans un dock fin, tout tient sur une ligne, écrit plus gros : sinon la date serait illisible.</summary>
+        static bool Slim => Settings.Current.MainSize < 36;
+        public static double Wide => Slim ? Weather.Now == null ? 4.2 : 5.8 : Weather.Now == null ? 1.85 : 2.75;
         readonly StackPanel sky = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Visibility = Visibility.Collapsed }; string seen;
         readonly TextBlock hour = Ui.Text("", 25, true), date = Ui.Text("", 17);
-        public TimeFace() { Orientation = Orientation.Horizontal; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(sky); Children.Add(Ui.Stack(hour, date)); Update(); }
+        public TimeFace() { Orientation = Orientation.Horizontal; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(sky); Children.Add(both); both.Children.Add(hour); both.Children.Add(date); Update(); }
+        readonly StackPanel both = new StackPanel(); bool? thin;
         public void Update()
         {
+            if (thin != Slim) { thin = Slim; both.Orientation = sky.Orientation = Slim ? Orientation.Horizontal : Orientation.Vertical; hour.FontSize = Slim ? 33 : 25; date.FontSize = Slim ? 28 : 17; date.Margin = new Thickness(Slim ? 14 : 0, 0, 0, 0); seen = ""; }
             var n = DateTime.Now; Anim.Say(hour, n.ToString("HH:mm")); date.Text = n.ToString("ddd d MMM", Day.French);
-            _ = Weather.Refresh(); var w = Weather.Now; var k = w == null ? null : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == seen) return; seen = k;
+            _ = Weather.Refresh(); var w = Weather.Now; var k = w == null ? null : Slim + "|" + Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == seen) return; seen = k;
             sky.Children.Clear(); sky.Visibility = w == null ? Visibility.Collapsed : Visibility.Visible; if (w == null) return;
-            sky.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 24)); sky.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 17, true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 2, 0, 0); }));
+            sky.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, Slim ? 32 : 24)); sky.Children.Add(Ui.Text(Weather.Degrees(w.Temp), Slim ? 28 : 17, true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = Slim ? new Thickness(8, 0, 0, 0) : new Thickness(0, 2, 0, 0); }));
         }
     }
 

@@ -153,7 +153,8 @@ namespace Docks
         UIElement Mains() => Ui.Stack(
             Group(null, Toggle("Remplacer la barre de Windows", MainDocks.Wanted, MainDocks.Set), !MainDocks.Wanted ? null : Toggle("Menu Démarrer façon Apple", S.AppleStart, v => { S.AppleStart = v; Settings.Save(); dock.Listen(); })),
             !MainDocks.Wanted ? null : Group(null,
-                Slide("Taille des icônes", 28, 80, S.MainSize, v => { S.MainSize = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => S.MainSize + " px"),
+                Slide("Hauteur de la barre", 24, 80, S.MainSize, v => { S.MainSize = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => MainDock.High(S.MainSize) + " px"),
+                Slide("Espace autour", 0, 16, S.MainGap, v => { S.MainGap = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => S.MainGap + " px"),
                 Toggle("Masquer automatiquement", S.MainHide, v => { S.MainHide = v; Settings.Save(); MainDocks.Sync(); MainDocks.Rest(); })),
             !MainDocks.Wanted || !(S.MainPins?.Count > 0) ? null : Group("Applications épinglées", S.MainPins.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Retirer", () => { MainDocks.Unpin(f); Go("main"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Retirer " + f.Name); }))).ToArray()));
 

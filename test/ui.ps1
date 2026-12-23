@@ -142,9 +142,12 @@ function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Wi
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
 function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
-function Opacity($v) {
-  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Opacité du fond'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
+function Regler($nom, $v) {
+  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
   (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
+}
+function Opacity($v) {
+  Regler 'Opacité du fond' $v
   Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
 }
 function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
@@ -1047,6 +1050,7 @@ Start-Sleep 6; Click-At 700 500; Attendre 'en jeu : pas de dock principal' { -no
 # Réglages : rendre la barre, la remplacer à nouveau
 Ouvrir 'main'; Shot 'D8-reglages'; Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage coupé : la barre de Windows revient' { (Barre) -and @(Win 'main').Count -eq 0 }; Start-Sleep 2; "Bas : $(Bas)"; Shot 'D8-barre-rendue'; Check 'avec sa place' ((Bas) -eq 1032); Check 'et ses icônes' ((Promues) -eq $pr); $c = [Pe]::Point(1500, 1060); "Couleur de la barre : $('{0:X6}' -f $c)"; Check 'et on la voit' (($c -band 0xFF) -gt 200 -and (($c -shr 8) -band 0xFF) -gt 200); Check 'l''heure revient dans le dock de droite' ([bool](Tile 'clock'))
 Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage remis : le dock revient' { -not (Barre) -and @(Win 'main').Count -eq 1 }
+Regler 'Hauteur de la barre' 24; Regler 'Espace autour' 0; Start-Sleep 2; Shot 'D8-barre-fine'; "Bas, barre fine : $(Bas)"; Check 'une barre fine prend 32 pixels' ((Bas) -eq 1048); Regler 'Hauteur de la barre' 32; Regler 'Espace autour' 4; Start-Sleep 2; Shot 'D8-barre-moyenne'; Regler 'Hauteur de la barre' 42; Regler 'Espace autour' 7; Start-Sleep 2; Check 'et revient à sa hauteur' ((Bas) -eq 1010)
 Click-Named 'Masquer automatiquement'; Fermer; Repos; Start-Sleep 2; "Bas, masqué : $(Bas)"; Shot 'D9-masque'; Check 'masqué : toute la hauteur est libre' ((Bas) -ge 1078); [U]::SetCursorPos(960, 1079) | Out-Null; Start-Sleep 2; Shot 'D9-revenu'; Ouvrir 'main'; Click-Named 'Masquer automatiquement'; Fermer; Start-Sleep 1
 
 # Arrêt brutal : le gardien rend la barre. Puis un arrêt normal.

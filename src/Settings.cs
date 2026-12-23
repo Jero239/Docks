@@ -46,7 +46,7 @@ namespace Docks
         /// <summary>Retire de la barre de Windows les applications déjà montrées par le dock.</summary>
         [DataMember] public bool ClearTaskbar = true;
         /// <summary>Un dock en bas de chaque écran remplace la barre de Windows (null : oui) ; ses applications épinglées, sa taille, et s'il se masque.</summary>
-        [DataMember] public bool? MainDocks; [DataMember] public List<Favorite> MainPins; [DataMember] public double MainSize = 42; [DataMember] public bool MainHide;
+        [DataMember] public bool? MainDocks; [DataMember] public List<Favorite> MainPins; [DataMember] public double MainSize = 42, MainGap = 7; [DataMember] public bool MainHide;
         /// <summary>Réglage de la barre de Windows avant qu'elle soit cachée ; null : elle est à sa place.</summary>
         [DataMember] public int? BarState;
         /// <summary>Disques presque pleins déjà signalés.</summary>
@@ -83,7 +83,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { AppleStart = true; MainSize = 42; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;
@@ -108,7 +108,8 @@ namespace Docks
                 }
             Current = Current ?? new Settings();
             Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
-            Current.MainSize = Math.Min(80, Math.Max(28, Current.MainSize));
+            Current.MainSize = Math.Min(80, Math.Max(24, Current.MainSize));
+            Current.MainGap = Math.Min(16, Math.Max(0, Current.MainGap));
             Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
             Current.Opacity = Current.Opacity < 0 ? -1 : Math.Min(1, Current.Opacity);
             Current.Blur = Current.Blur < 0 ? 1 : Math.Min(1, Current.Blur); // la 1.2.0 écrivait -1 pour « suit l'opacité »
