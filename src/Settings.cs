@@ -65,6 +65,8 @@ namespace Docks
         [DataMember] public City City;
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
+        /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
+        [DataMember] public bool TrayLoose, TrayShown; [DataMember] public Spot TrayAt;
         /// <summary>Widgets posés sur le bureau.</summary>
         [DataMember] public List<Spot> Widgets = new List<Spot>();
         /// <summary>Faux dans les réglages d'avant la case Outils : elle remplace alors les cases Pipette et Étagère.</summary>

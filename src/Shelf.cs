@@ -36,7 +36,7 @@ namespace Docks
 
         public static bool Any => open.Count > 0;
         public static void Clear() { foreach (var s in open.ToArray()) s.Dismiss(false); }
-        public static void Shown(bool on) { shown = on; foreach (var s in open) s.Reveal(on); }
+        public static void Shown(bool on) { shown = on; Loose.Reveal(on); foreach (var s in open) s.Reveal(on); }
         public static void Arrange() { if (open.Count == 0) return; var (right, bottom) = Corner(); int y = bottom; for (int i = open.Count - 1; i >= 0; i--) { y -= open[i].High; open[i].MoveTo(right, y); y -= (int)(8 * open[i].k); } }
         protected override bool Swipes => true;
         /// <summary>Poussée vers la droite puis emmenée ailleurs : c'est le fichier qu'on voulait glisser.</summary>

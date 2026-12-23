@@ -396,7 +396,7 @@ namespace Docks
             var title = Path.GetFileName(path.TrimEnd('\\')); if (title == "") title = path;
             var name = Ui.Text(title, 12).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxHeight = 34; });
             var b = new Button { Content = Ui.Stack(img, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 4, 6, 6), VerticalAlignment = VerticalAlignment.Top, ToolTip = title }; AutomationProperties.SetName(b, title);
-            b.Click += (s, e) => { w.Dismiss(); Shell.Open(path); };
+            b.Click += (s, e) => { w?.Dismiss(); Shell.Open(path); };
             Draggable(w, b, () => new[] { path }, () => img.Source, dropped); Show(); return b;
             async void Show() => img.Source = await Task.Run(() => Icons.Preview(path, 160));
         }
@@ -410,7 +410,7 @@ namespace Docks
                 if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - press.Value).Length < 6) return;
                 press = null; b.ReleaseMouseCapture(); e.Handled = true; var done = DragDropEffects.None;
                 // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
-                w.Hold = true; try { done = Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move); dropped(done); } finally { w.Hold = false; }
+                if (w != null) w.Hold = true; try { done = Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move); dropped(done); } finally { if (w != null) w.Hold = false; }
             };
         }
 
@@ -419,6 +419,7 @@ namespace Docks
         {
             const int Side = 100; var S = Settings.Current; var root = new StackPanel { Width = 3 * Side }; var grid = new WrapPanel { ItemWidth = Side };
             void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Outils", () => x.Navigate(y => Tools(y, dock)), page));
+            void Shelf_() => Go(x => Tray(x, dock));
             Button Add(string id, string glyph, string name, Action click, bool lit = false)
             {
                 var dot = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BackgroundProperty, lit ? "Accent" : "Fill");
@@ -429,11 +430,11 @@ namespace Docks
             }
             Add("pick", "\uEF3C", "Pipette", () => { w.Dismiss(); dock.PickColor(); }).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
-            Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => Go(x => Tray(x, dock)), S.Tray.Count > 0);
+            Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("widgets", "\uF246", "Widgets", () => Go(Widgets.Gallery));
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
-            root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => Go(x => Tray(x, dock))); if (S.Colors.Count == 0) return catcher;
+            root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => { if (S.TrayLoose) { w.Dismiss(); Loose.Open(); } else Shelf_(); }); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
             foreach (var code in S.Colors)
             {
@@ -520,12 +521,26 @@ namespace Docks
         /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>
         public static UIElement Tray(PanelWindow w, DockWindow dock)
         {
-            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; Fill(); return Catch(w, root, dock, Fill);
+            var title = Ui.Title("Étagère"); var off = Ui.Icon("\uE8A7", "Détacher du dock", () => { w.Dismiss(); Loose.Open(); }, 13); off.Width = 30; off.MinHeight = 28; off.Margin = new Thickness(0, -4, 0, 0); AutomationProperties.SetAutomationId(off, "tray-off"); DockPanel.SetDock(off, Dock.Right);
+            var head = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; head.Children.Add(off); head.Children.Add(title); Point? press = null;
+            head.MouseLeftButtonDown += (s, e) => press = e.GetPosition(head); head.MouseLeftButtonUp += (s, e) => press = null;
+            head.MouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(head) - press.Value).Length < 10) return; press = null; w.Dismiss(); Loose.Pull(); };
+            var (body, fill) = Shelved(w, dock, 4); return Catch(w, Ui.Stack(head, body), dock, fill);
+        }
+
+        /// <summary>Ce qui est sur l'étagère, dans son panneau ou dans sa fenêtre détachée (« w » est alors nul), et de quoi le remettre à jour.</summary>
+        public static (UIElement body, Action fill) Shelved(PanelWindow w, DockWindow dock, int columns)
+        {
+            const int Side = 104; var root = new StackPanel { Width = columns * Side }; Fill(); return (root, Fill);
             bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
             void Fill()
             {
-                root.Children.Clear(); root.Children.Add(Ui.Title("Étagère")); var l = Settings.Current.Tray; if (l.RemoveAll(p => !Exists(p)) > 0) dock.TrayChanged();
-                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers ici, ou sur la case " + (Settings.Current.Hidden.Contains("tray") ? "Outils" : "Étagère") + " du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
+                root.Children.Clear(); var l = Settings.Current.Tray; if (l.RemoveAll(p => !Exists(p)) > 0) { Settings.Save(); dock.TrayFaces(); }
+                if (l.Count == 0)
+                {
+                    var zone = new System.Windows.Shapes.Rectangle { RadiusX = 12, RadiusY = 12, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } }; zone.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Fg2");
+                    var g = new Grid { Height = 132, Margin = new Thickness(4, 0, 4, 2), Opacity = .6 }; g.Children.Add(zone); g.Children.Add(Ui.Glyph("\uE7B8", 30, "Fg2").With(x => { x.HorizontalAlignment = HorizontalAlignment.Center; x.VerticalAlignment = VerticalAlignment.Center; })); root.Children.Add(g); return;
+                }
                 var grid = new WrapPanel { ItemWidth = Side };
                 foreach (var p in l)
                 {
@@ -540,7 +555,7 @@ namespace Docks
                 }
                 root.Children.Add(Ui.Row("\uE74D", "Vider l'étagère", () => Out(l.ToArray())));
             }
-            void Out(string[] gone) { if (gone.Length == 0) return; Settings.Current.Tray.RemoveAll(gone.Contains); dock.TrayChanged(); Fill(); }
+            void Out(string[] gone) { if (gone.Length == 0) return; Settings.Current.Tray.RemoveAll(gone.Contains); dock.TrayChanged(); if (w != null) Fill(); }
         }
 
         /// <summary>Les dernières couleurs de la pipette ; un clic recopie le code.</summary>

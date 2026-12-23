@@ -95,14 +95,14 @@ namespace Docks
                 dragOut.Stop(); if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); Widgets.Place(); }));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); Widgets.Place(); Loose.Place(); }));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
         }
 
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
         void Rest()
         {
-            Captures(); KeepClips(); Widgets.Start(this); second.Start(); Tick();
+            Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 
@@ -187,8 +187,8 @@ namespace Docks
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
         public void SettingsChanged() { BuildTiles(); Place(); }
-        public void TrayChanged() { Settings.Save(); TrayFaces(); }
-        void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
+        public void TrayChanged() { Settings.Save(); TrayFaces(); Loose.Refresh(); }
+        public void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
 
         // ------------------------------------------------------------------ Contenu
 
@@ -232,7 +232,7 @@ namespace Docks
             Sep("s2");
             if (Has("tools")) Control("tools", "\uE90F", () => "Outils" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tools(w, this));
             if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => PickColor(); t.Menu = w => Panels.Colors(w, this); }));
-            if (Has("tray")) Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this));
+            if (Has("tray")) Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)).With(t => t.Click = () => { if (S.TrayLoose) Loose.Toggle(); else ShowPanel(t, w => Panels.Tray(w, this)); });
             TrayFaces();
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, null).With(t => LoadIcon(t, Downloads, plain: true))).With(t =>
             {
@@ -531,7 +531,7 @@ namespace Docks
         async void StartSnip(SnipMode? only)
         {
             if (Snip.Open || Scroller.On) return;
-            panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
+            panel?.Dismiss(); if (Shelf.Any || Loose.On) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
             Snip.Begin(got =>
             {
                 if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
@@ -909,7 +909,7 @@ namespace Docks
         void OnDrop(object s, DragEventArgs e)
         {
             e.Handled = true; dragOut.Stop(); var t = Under(e.GetPosition(canvas));
-            if (t?.Id == "tray" || t?.Id == "tools") { if (Shelve(e)) Notice(t, 1.6); Leave(); return; }
+            if (t?.Id == "tray" || t?.Id == "tools") { if (Shelve(e)) { Notice(t, 1.6); if (S.TrayLoose) Loose.Open(); } Leave(); return; }
             if (!(e.Data.GetData(DataFormats.FileDrop) is string[] files)) { e.Effects = DragDropEffects.None; Leave(); return; }
             // L'effet « None » empêche l'Explorateur de supprimer l'original lui-même.
             e.Effects = DragDropEffects.None;
