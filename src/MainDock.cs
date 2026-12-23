@@ -128,7 +128,8 @@ namespace Docks
             Lent = true; MainDocks.Rest();
             try
             {
-                Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); Native.SetForegroundWindow(tray);
+                // Réglée pour se masquer, elle resterait glissée sous le bord de l'écran.
+                int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was & ~1); Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); Native.SetForegroundWindow(tray);
                 for (int idle = -10; idle < 5 && MainDocks.On;)
                 {
                     await System.Threading.Tasks.Task.Delay(200); Native.GetCursorPos(out var p); Native.GetWindowRect(tray, out var r);
@@ -136,7 +137,7 @@ namespace Docks
                     idle = used ? 0 : idle + 1;
                 }
             }
-            finally { Lent = false; Keep(); MainDocks.Rest(); }
+            finally { if (MainDocks.On) { foreach (var h in All()) Cover(h); int was = S.BarState ?? 0; await System.Threading.Tasks.Task.Run(() => State = was | 1); } Lent = false; Keep(); MainDocks.Rest(); }
         }
     }
 
@@ -176,7 +177,7 @@ namespace Docks
                 hwnd = new WindowInteropHelper(this).Handle; Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW); RegisterShellHookWindow(hwnd);
                 HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
                 {
-                    if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
+                    if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(() => { if (!WindowsBar.Lent) Place(); }));
                     if (m == ShellMsg && w.ToInt32() == 0x8006 /*HSHELL_FLASH*/ && calling.Add(l)) Dispatcher.BeginInvoke(new Action(() => Call(l)));
                     if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                     return IntPtr.Zero;
@@ -427,7 +428,7 @@ namespace Docks
             double start = (ActualWidth - (total - Gap)) / 2, reach = 2.7 * (size + Gap), mx = Math.Max(start, Math.Min(start + total - Gap, mouseX)), sum = 0, anchor = start; bool found = false; var big = new double[n]; var left = new double[n];
             for (int i = 0; i < n; i++)
             {
-                var t = tiles[i]; double r0 = start + rest[i], b = t.IsSeparator ? SepSize : size, slot = Slot(t, b), d = Math.Abs(mx - (r0 + b * t.Long / 2)), f = t.IsSeparator || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
+                var t = tiles[i]; double r0 = start + rest[i], b = t.IsSeparator ? SepSize : size, slot = Slot(t, b), d = Math.Abs(mx - (r0 + b * t.Long / 2)), f = t.IsSeparator || t.Id == "main-time" || t.Id == "main-state" || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
                 big[i] = b * (1 + (S.Zoom - 1) * zoom * f); double wide = Slot(t, big[i]);
                 if (!found && (mx < r0 + slot || i == n - 1)) { found = true; double k = slot > 0 ? Math.Max(0, Math.Min(1, (mx - r0) / slot)) : 0; anchor = mx - (sum + k * wide); }
                 left[i] = sum; sum += wide;
@@ -441,7 +442,7 @@ namespace Docks
                 {
                     double el = now - t.BounceStart; bool done = el > (t.Windows.Count > 0 ? .55 : 6) || !Theme.Motion; if (done) t.BounceStart = -1; else { jump = Math.Abs(Math.Sin(el / .6 * Math.PI)) * size * .42 * (el > 3 ? .5 : 1) * (1 - slide); busy = true; }
                 }
-                double y = bottom - big[i] / 2 - sz / 2 - jump; if (t == pressed && dragging) { x = dragAt.X - sz / 2; y = Math.Min(y, dragAt.Y - sz / 2); }
+                double y = bottom - big[i] / 2 - sz / 2 - jump; if (t == pressed && dragging) { x = dragAt.X - sz / 2; y = Math.Max(bubble.DesiredSize.Height + 6, Math.Min(y, dragAt.Y - sz / 2)); }
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design); Canvas.SetLeft(t, x); Canvas.SetTop(t, y);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, anchor + left[i] + t.Offset + big[i] / 2 - t.Dot.Width / 2); Canvas.SetTop(t.Dot, bottom + Pad / 2 - t.Dot.Height / 2); }
             }
