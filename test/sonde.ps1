@@ -1,3 +1,4 @@
+$ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -30,9 +31,17 @@ Set-Content "$env:TEMP\t.ps1" $t -Encoding UTF8
 "--- 2. autorisé pour cette machine de test"
 foreach ($r in 'HKCU:', 'HKLM:') { try { New-Item "$r\$cs" -Force | Out-Null; Set-ItemProperty "$r\$cs" Value Allow; New-Item "$r\$cs\NonPackaged" -Force | Out-Null; Set-ItemProperty "$r\$cs\NonPackaged" Value Allow } catch { "$r $_" } }
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\t.ps1"; Start-Sleep 3; [S]::All(); State
-"--- 3. silence"
-Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ErrorAction SilentlyContinue | % { "$($_.PSChildName) : $($_.Property | % { "$_=" + (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue) } )" } | Select-Object -First 8
-Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current' -ErrorAction SilentlyContinue | ? PSChildName -match 'quiet' | % PSChildName
+"--- 3. sans Ne pas déranger"
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+[ComImport, Guid("F53321FA-34F8-4B7F-B9A3-361877CB94CF")] class QHS { }
+[ComImport, Guid("6BFF4732-81EC-4FFB-AE67-B6C1BC29631F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IQHS { void Get([MarshalAs(UnmanagedType.LPWStr)] out string id); void Set([MarshalAs(UnmanagedType.LPWStr)] string id); }
+public static class Q { public static string Get() { string s; ((IQHS)new QHS()).Get(out s); return s; } public static void Off() { ((IQHS)new QHS()).Set("Microsoft.QuietHoursProfile.Unrestricted"); } }
+"@
+try { "avant : " + [Q]::Get(); [Q]::Off(); "après : " + [Q]::Get() } catch { "$_" }
+State; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\t.ps1"
+foreach ($i in 1..4) { Start-Sleep 1; "t+$i"; [S]::All() }
 Get-Process ShellExperienceHost, ShellHost, Widgets*, SearchHost, StartMenu* -ErrorAction SilentlyContinue | % { "$($_.ProcessName) $([int]($_.WorkingSet64 / 1MB)) Mo" }
 $b = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $c = New-Object Drawing.Bitmap 560, 1080; $w = [Windows.Forms.Screen]::PrimaryScreen.Bounds; "écran $w"; [Drawing.Graphics]::FromImage($c).DrawImage($b, (560 - $w.Width), 0); $m = New-Object IO.MemoryStream; $c.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "IMG sonde " + [Convert]::ToBase64String($m.ToArray())
 "--- 4. barre"

@@ -138,17 +138,26 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
-    <!-- Barre de défilement fine -->
+    <!-- Barre de défilement : un rail fin et un rond à attraper. ViewportSize=NaN garde le rond à sa taille. -->
     <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Width" Value="18"/><Setter Property="MinWidth" Value="18"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
-        <Track x:Name="PART_Track" IsDirectionReversed="True">
-          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
-          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
-          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
-            <Border CornerRadius="3" Background="{DynamicResource Fg2}" Opacity="0.5" Margin="1,0"/>
-          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-        </Track>
+        <Grid Background="Transparent">
+          <Border Width="6" CornerRadius="3" Background="{DynamicResource Track}"/>
+          <Track x:Name="PART_Track" IsDirectionReversed="True" ViewportSize="NaN">
+            <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+            <Track.Thumb><Thumb Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb">
+              <Grid Height="18" Background="Transparent">
+                <Ellipse x:Name="Dot" Width="14" Height="14" Fill="White" Stroke="#40000000" StrokeThickness="0.5"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Width" Value="18"/><Setter TargetName="Dot" Property="Height" Value="18"/></Trigger>
+                <Trigger Property="IsDragging" Value="True"><Setter TargetName="Dot" Property="Width" Value="18"/><Setter TargetName="Dot" Property="Height" Value="18"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          </Track>
+        </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
