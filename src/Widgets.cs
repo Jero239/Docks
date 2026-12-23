@@ -21,16 +21,25 @@ namespace Docks
     static class Widgets
     {
         public const double Small = 156, Gap = 12, Large = 2 * Small + Gap;
-        static readonly (string id, string name, bool small, bool big)[] kinds =
+        static readonly (string cat, string id, string name, bool small, bool big)[] kinds =
         {
-            ("clock", "Heure", true, true), ("weather", "Météo", true, true), ("calendar", "Calendrier", true, true),
-            ("perf", "Performances", true, true), ("battery", "Batterie de la souris", true, false), ("music", "Musique", false, true),
+            ("Temps", "clock", "Heure", true, true), ("Temps", "analog", "Horloge à aiguilles", true, false), ("Temps", "world", "Heures du monde", true, true), ("Temps", "calendar", "Calendrier", true, true), ("Temps", "date", "Date", true, false), ("Temps", "timer", "Minuteur", true, false), ("Temps", "watch", "Chronomètre", true, false),
+            ("Temps", "countdown", "Compte à rebours", true, false), ("Temps", "progress", "Temps écoulé", true, false), ("Temps", "holiday", "Jour férié", true, false),
+            ("Météo", "weather", "Météo", true, true), ("Météo", "hours", "Heure par heure", false, true), ("Météo", "air", "Vent et humidité", true, false), ("Météo", "sun", "Lever et coucher", true, false), ("Météo", "moon", "Lune", true, false),
+            ("Mon PC", "perf", "Performances", true, true), ("Mon PC", "cpu", "Processeur", true, false), ("Mon PC", "gpu", "Carte graphique", true, false), ("Mon PC", "ram", "Mémoire", true, false), ("Mon PC", "disks", "Disques", true, true), ("Mon PC", "net", "Débit internet", true, true),
+            ("Mon PC", "battery", "Batterie de la souris", true, false), ("Mon PC", "batteries", "Toutes les batteries", true, true), ("Mon PC", "uptime", "PC allumé depuis", true, false),
+            ("Commandes", "music", "Musique", true, true), ("Commandes", "volume", "Volume", true, false), ("Commandes", "bright", "Luminosité", true, false), ("Commandes", "quick", "Boutons rapides", true, true), ("Commandes", "modes", "Modes", true, false), ("Commandes", "calc", "Calculatrice", false, true),
+            ("Fichiers", "apps", "Applis favorites", true, true), ("Fichiers", "downloads", "Téléchargements", false, true), ("Fichiers", "shots", "Captures", false, true), ("Fichiers", "tray", "Étagère", false, true), ("Fichiers", "clips", "Copies récentes", false, true), ("Fichiers", "trash", "Corbeille", true, false),
+            ("Perso", "photo", "Photo", true, true), ("Perso", "note", "Note", true, true), ("Perso", "todo", "À faire", true, true), ("Perso", "notifs", "Notifications", false, true), ("Perso", "colors", "Couleurs", true, false), ("Perso", "water", "Verres d'eau", true, false), ("Perso", "proverb", "Proverbe", false, true), ("Perso", "dice", "Dé", true, false),
         };
-        static readonly List<Widget> open = new List<Widget>(); static DockWindow dock;
+        static readonly List<Widget> open = new List<Widget>(); static DockWindow dock; public static DockWindow Host => dock;
         static List<Spot> Spots => Settings.Current.Widgets;
         public static string Name(string id) => kinds.First(k => k.id == id).name;
         public static bool Both(string id) => kinds.Any(k => k.id == id && k.small && k.big);
-        public static bool Shown(string kind) => open.Any(w => w.Spot.Kind == kind && !dock.Covers(w.Area));
+        /// <summary>Un widget montre l'activité du PC, ou on est en train d'en choisir un.</summary>
+        public static bool Busy => open.Any(w => (w.Spot.Kind == "perf" || w.Spot.Kind == "cpu" || w.Spot.Kind == "gpu" || w.Spot.Kind == "ram") && !dock.Covers(w.Area));
+        /// <summary>Ouvre une page à côté du widget posé de ce genre.</summary>
+        public static void Beside(string kind, Func<PanelWindow, UIElement> page) { if (open.FirstOrDefault(w => w.Spot.Kind == kind) is Widget w) dock.OpenBeside(page, w.Area, w.K); }
 
         public static void Start(DockWindow d)
         {
@@ -38,7 +47,7 @@ namespace Docks
             foreach (var s in Spots) Open(s, false);
         }
         static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); Uncover(); }
-        public static void Tick() { if (open.Count == 0) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
+        public static void Tick() { Chrono.Tick(dock); if (open.Count == 0) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
         public static void Redraw() { foreach (var w in open) w.Redraw(); }
         /// <summary>L'écran a changé : chacun reprend sa place, ou la plus proche qui se voit.</summary>
         public static void Place() { foreach (var w in open) w.Put(); }
@@ -122,28 +131,33 @@ namespace Docks
 
         // ------------------------------------------------------------------ Le choix
 
-        /// <summary>Tous les widgets en petit ; un clic pose celui qu'on veut, ou le retire.</summary>
+        static string cat = "Temps";
+        /// <summary>Tous les widgets en petit, par thème ; un clic pose celui qu'on veut, ou le retire.</summary>
         public static UIElement Gallery(PanelWindow w)
         {
-            const double Scale = .44; var root = new StackPanel { Width = 350 }; root.Children.Add(Ui.Title("Widgets")); var rows = new StackPanel { Margin = new Thickness(0, 0, 6, 0) }; var beats = new List<Action>();
-            foreach (var (id, name, small, big) in kinds)
-            {
-                var line = new DockPanel { Margin = new Thickness(8, 0, 0, 4), LastChildFill = true }; var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; DockPanel.SetDock(pair, Dock.Right); line.Children.Add(pair);
-                if (small) pair.Children.Add(Sample(id, false, name + (big ? ", petit" : ""))); if (big) pair.Children.Add(Sample(id, true, name + (small ? ", grand" : "")));
-                line.Children.Add(Ui.Text(name, 13, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; })); rows.Children.Add(line);
-            }
-            root.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 220) });
-            root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE7F4", "Voir le bureau", () => { w.Dismiss(); ShowDesktop(); }));
-            w.Refresh += () => beats.ForEach(b => b()); return root;
+            const double Scale = .62; var root = new StackPanel(); var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) }; var page = new WrapPanel { Margin = new Thickness(-8, 0, -8, 0) }; var beats = new List<Action>(); int n = 0;
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) }; foot.Children.Add(Ui.Pill("Voir le bureau", ShowDesktop)); Button none = null; none = Ui.Pill("Tout retirer", () => { foreach (var o in open.ToList()) Remove(o); Fill(); }); none.Margin = new Thickness(8, 0, 0, 0); foot.Children.Add(none);
+            root.Children.Add(tabs); root.Children.Add(page); root.Children.Add(foot); Fill(); w.Refresh += () => { if (++n % 2 != 0) return; if (n % 4 == 0) Perf.Sample(); beats.ForEach(b => b()); }; return root;
 
+            void Fill()
+            {
+                tabs.Children.Clear(); page.Children.Clear(); beats.Clear(); none.IsEnabled = open.Count > 0;
+                foreach (var c in kinds.Select(k => k.cat).Distinct()) tabs.Children.Add(Ui.Pill(c, () => { cat = c; Fill(); }, c == cat ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(16, 5, 16, 5); AutomationProperties.SetAutomationId(b, "widgets-" + c); }));
+                foreach (var k in kinds.Where(k => k.cat == cat))
+                {
+                    var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; if (k.small) pair.Children.Add(Sample(k.id, false, k.name + (k.big ? ", petit" : ""))); if (k.big) pair.Children.Add(Sample(k.id, true, k.name + (k.small ? ", grand" : "")));
+                    page.Children.Add(Ui.Stack(pair, Ui.Text(k.name, 13, true).With(t => t.Margin = new Thickness(9, 2, 4, 0))).With(s => s.Margin = new Thickness(0, 0, 6, 16)));
+                }
+            }
             Button Sample(string id, bool big, string label)
             {
                 var (face, tick) = Faces.Make(id, big); tick(); beats.Add(tick);
-                var card = new Border { Width = big ? Large : Small, Height = Small, CornerRadius = new CornerRadius(22), Padding = new Thickness(14), Child = face, BorderThickness = new Thickness(5), IsHitTestVisible = false, LayoutTransform = new ScaleTransform(Scale, Scale) }; card.SetResourceReference(Border.BackgroundProperty, "Fill");
-                var check = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Glyph("\uE73E", 10).With(g => g.Foreground = Brushes.White) }; check.SetResourceReference(Border.BackgroundProperty, "Accent");
-                var both = new Grid(); both.Children.Add(card); both.Children.Add(check); var b = new Button { Content = both, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(4) };
-                AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, "widget-" + id + (big ? "-big" : "")); Mark(); b.Click += (s, e) => { Toggle(id, big); Mark(); }; return b;
-                void Mark() { bool on = Has(id, big); check.Visibility = on ? Visibility.Visible : Visibility.Hidden; if (on) card.SetResourceReference(Border.BorderBrushProperty, "Accent"); else card.BorderBrush = Brushes.Transparent; AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); }
+                var card = new Border { Width = big ? Large : Small, Height = Small, CornerRadius = new CornerRadius(22), Padding = new Thickness(14), Child = face, IsHitTestVisible = false }; card.SetResourceReference(Border.BackgroundProperty, "Fill");
+                var ring = new Border { CornerRadius = new CornerRadius(26), BorderThickness = new Thickness(4), Padding = new Thickness(2), Child = card, IsHitTestVisible = false, LayoutTransform = new ScaleTransform(Scale, Scale) };
+                var check = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Glyph("\uE73E", 12).With(g => g.Foreground = Brushes.White) }; check.SetResourceReference(Border.BackgroundProperty, "Accent");
+                var both = new Grid(); both.Children.Add(ring); both.Children.Add(check); var b = new Button { Content = both, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(5) };
+                AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, "widget-" + id + (big ? "-big" : "")); Mark(); b.Click += (s, e) => { Toggle(id, big); Mark(); none.IsEnabled = open.Count > 0; }; return b;
+                void Mark() { bool on = Has(id, big); check.Visibility = on ? Visibility.Visible : Visibility.Hidden; if (on) ring.SetResourceReference(Border.BorderBrushProperty, "Accent"); else ring.BorderBrush = Brushes.Transparent; AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); }
             }
         }
         static void ShowDesktop()
@@ -228,21 +242,18 @@ namespace Docks
 
         void Click()
         {
-            if (Spot.Kind == "perf") Shell.Open("taskmgr.exe");
-            else if (Spot.Kind == "weather" && Settings.Current.City == null) Beside(w => ControlCenter.Page(w, "Heure et météo", () => w.Navigate(Day.Panel), Day.Cities));
-            else if (Spot.Kind == "battery") { MouseBattery.Refresh(); Beside(Panels.Mouse); }
-            else if (Spot.Kind != "music") Beside(Day.Panel);
+            if (Spot.Kind == "battery") MouseBattery.Refresh(); if (Faces.Opens(Spot.Kind) is string target) Shell.Open(target); else if (Faces.Page(Spot.Kind) is Func<PanelWindow, UIElement> page) Beside(page);
         }
         void Beside(Func<PanelWindow, UIElement> page) => dock.OpenBeside(page, Area, K);
         UIElement Menu(PanelWindow w)
         {
             var l = new List<(string, Action)>(); if (Widgets.Both(Spot.Kind) && !Widgets.Has(Spot.Kind, !Spot.Big)) l.Add((Spot.Big ? "Petit" : "Grand", () => Widgets.Resize(this)));
-            l.Add(("Retirer", () => Widgets.Remove(this))); l.Add((null, null)); l.Add(("Tous les widgets…", () => Beside(Widgets.Gallery))); return Ui.Menu(w, l.ToArray());
+            l.Add(("Retirer", () => Widgets.Remove(this))); l.Add((null, null)); l.Add(("Tous les widgets…", () => Prefs.Open(dock, "widgets"))); return Ui.Menu(w, l.ToArray());
         }
     }
 
     /// <summary>Le contenu des widgets. Chacun rend son dessin et de quoi le tenir à jour, appelé chaque seconde.</summary>
-    static class Faces
+    static partial class Faces
     {
         public static (UIElement face, Action tick) Make(string kind, bool big)
         {
@@ -253,7 +264,8 @@ namespace Docks
                 case "calendar": return Month(big);
                 case "perf": return big ? Curves() : Bars();
                 case "battery": return Battery();
-                default: return Player();
+                case "music": return big ? Player() : Cover();
+                default: return More(kind, big);
             }
         }
         static TextBlock Num(string t, double size) => Ui.Text(t, size, true).With(x => x.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"));
@@ -274,10 +286,11 @@ namespace Docks
         {
             if (Fake != null) return Fake.Split(',').Select((p, i) => (i == 0 ? "\uE962" : "\uE7F6", int.Parse(p), false)).ToList();
             var l = new List<(string, int, bool)>(); if (MouseBattery.Percent >= 0) l.Add(("\uE962", MouseBattery.Percent, MouseBattery.Charging));
-            bool Named(BtDevice b, params string[] w) => w.Any(x => b.Name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (Docks.Bluetooth.Devices.FirstOrDefault(b => b.Connected && b.Battery >= 0 && !b.IsMouse) is BtDevice d) l.Add((Named(d, "clavier", "keyboard") ? "\uE765" : Named(d, "manette", "controller", "xbox") ? "\uE7FC" : "\uE7F6", d.Battery, false));
+            if (Docks.Bluetooth.Devices.FirstOrDefault(b => b.Connected && b.Battery >= 0 && !b.IsMouse) is BtDevice d) l.Add((Sort(d), d.Battery, false));
             return l;
         }
+        /// <summary>Le symbole d'un appareil Bluetooth, d'après son nom.</summary>
+        static string Sort(BtDevice b) { bool Named(params string[] w) => w.Any(x => b.Name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0); return b.IsMouse ? "\uE962" : Named("clavier", "keyboard") ? "\uE765" : Named("manette", "controller", "xbox") ? "\uE7FC" : "\uE7F6"; }
         static UIElement Ring(string glyph, int percent, bool charging)
         {
             const double S = 25, T = 2.6, R = (S - T) / 2; var g = new Grid { Width = S, Height = S, HorizontalAlignment = HorizontalAlignment.Center }; var track = new Ellipse { StrokeThickness = T }; track.SetResourceReference(Shape.StrokeProperty, "Track"); g.Children.Add(track);
@@ -346,6 +359,19 @@ namespace Docks
             return (Ui.Stack(ring, name).With(s => s.VerticalAlignment = VerticalAlignment.Center), () => { ring.Update(); name.Text = MouseBattery.Percent < 0 ? "Souris" : MouseBattery.Name; });
         }
 
+        /// <summary>La pochette plein cadre, le titre, et un bouton de lecture.</summary>
+        static (UIElement, Action) Cover()
+        {
+            var host = new Border(); Track shown = null; bool first = true;
+            return (host, async () =>
+            {
+                var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; if (t == null) { host.Child = Empty("\uE8D6", "Rien en lecture"); return; }
+                var g = new Grid { Margin = new Thickness(-12) }; var pic = new Border { CornerRadius = new CornerRadius(21) }; if (t.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else pic.SetResourceReference(Border.BackgroundProperty, "Indigo"); g.Children.Add(pic);
+                g.Children.Add(new Border { CornerRadius = new CornerRadius(21), Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(200, 0, 0, 0), 90) });
+                var names = Ui.Stack(Ui.Text(t.Title, 13, true).With(x => x.Foreground = Brushes.White), Ui.Text(t.Artist, 11.5).With(x => { x.Foreground = Brushes.White; x.Opacity = .85; })); var play = new Button { Style = (Style)Application.Current.Resources["Round"], Width = 32, Height = 32, Background = Brushes.White, Focusable = false, Content = Ui.Glyph(t.Playing ? "\uE769" : "\uE768", 14).With(x => x.Foreground = Brushes.Black) }; AutomationProperties.SetName(play, t.Playing ? "Pause" : "Lecture"); play.Click += (s, e) => t.Toggle();
+                var foot = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) }; DockPanel.SetDock(play, Dock.Right); foot.Children.Add(play); foot.Children.Add(names); g.Children.Add(foot); host.Child = g;
+            });
+        }
         static (UIElement, Action) Player()
         {
             var host = new Border(); Track shown = null; bool first = true;

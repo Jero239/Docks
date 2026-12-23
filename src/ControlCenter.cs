@@ -40,13 +40,11 @@ namespace Docks
             if (Has("perf")) root.Children.Add(Performance(w));
 
             var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, -4) };
-            var set = Link("\uE713", "Réglages", "cc-settings", () => w.Navigate(x => Settings(x, dock))); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
+            var set = Link("\uE713", "Réglages", "cc-settings", () => { w.Dismiss(); Prefs.Open(dock); }); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
             if (Has("power")) foot.Children.Add(Link("\uE7E8", "Veille et arrêt", "cc-power", () => Go(x => Panels.PowerMenu(x, dock.Handle))));
             root.Children.Add(foot);
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
-
-        public static UIElement Settings(PanelWindow w, DockWindow dock) => Page(w, "Paramètres", () => w.Navigate(x => Build(x, dock)), x => Panels.DockSettings(x, dock));
 
         public static UIElement Page(PanelWindow w, string from, Action goBack, Func<PanelWindow, UIElement> build)
         {
@@ -64,7 +62,7 @@ namespace Docks
         }
 
         /// <summary>Bouton rond : coloré quand la fonction est active.</summary>
-        class Round : Button
+        internal class Round : Button
         {
             readonly TextBlock glyph;
             public Round(string g, string name, string id, Action click)
@@ -330,16 +328,16 @@ namespace Docks
         /// <summary>Petite courbe remplie : verte, orange au-delà de 70 %, rouge au-delà de 85 %.</summary>
         internal class Graph : FrameworkElement
         {
-            float[] values = new float[0];
+            float[] values = new float[0]; public string Color;
             public float[] Values { set { values = value; InvalidateVisual(); } }
             protected override void OnRender(DrawingContext dc)
             {
                 double W = ActualWidth, H = ActualHeight; int n = values.Length; if (n < 2) return;
-                float last = values[n - 1]; var brush = (SolidColorBrush)FindResource(last > .85 ? "Red" : last > .7 ? "Orange" : "Green"); var c = brush.Color;
+                float last = values[n - 1]; var brush = (SolidColorBrush)FindResource(Color ?? (last > .85 ? "Red" : last > .7 ? "Orange" : "Green")); var c = brush.Color;
                 Point P(int i) => new Point(W - (n - 1 - i) * W / (Perf.Keep - 1), H - 1 - values[i] * (H - 2));
                 var line = new StreamGeometry(); using (var x = line.Open()) { x.BeginFigure(P(0), false, false); for (int i = 1; i < n; i++) x.LineTo(P(i), true, true); }
                 var area = new StreamGeometry(); using (var x = area.Open()) { x.BeginFigure(new Point(P(0).X, H), true, true); for (int i = 0; i < n; i++) x.LineTo(P(i), false, false); x.LineTo(new Point(W, H), false, false); }
-                dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(80, c.R, c.G, c.B)), null, area); dc.DrawGeometry(null, new Pen(brush, 1.5), line);
+                dc.DrawGeometry(new SolidColorBrush(System.Windows.Media.Color.FromArgb(80, c.R, c.G, c.B)), null, area); dc.DrawGeometry(null, new Pen(brush, 1.5), line);
             }
         }
     }

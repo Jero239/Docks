@@ -13,7 +13,7 @@ namespace Docks
     /// <summary>Panneau de verre qui s'ouvre à gauche du dock. Se ferme par Échap ou en cliquant ailleurs.</summary>
     class PanelWindow : Window
     {
-        readonly Backdrop backdrop = new Backdrop();
+        readonly Backdrop backdrop;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         readonly Border card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12) };
         Delegate built; bool closing;
@@ -38,8 +38,14 @@ namespace Docks
         /// <summary>Appelé deux fois par seconde tant que le panneau est ouvert.</summary>
         public event Action Refresh;
 
-        public PanelWindow()
+        /// <summary>Pour une fenêtre qui reçoit les mêmes pages, avec sa propre allure.</summary>
+        protected PanelWindow(bool free) { timer.Tick += (s, e) => Refresh?.Invoke(); }
+        protected void Beat(bool on) { if (on) timer.Start(); else timer.Stop(); }
+        protected void Forget() => Refresh = null;
+
+        public PanelWindow() : this(false)
         {
+            backdrop = new Backdrop();
             Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
             ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
@@ -58,7 +64,6 @@ namespace Docks
             SizeChanged += (s, e) => Place();
             Deactivated += (s, e) => { if (Hold) return; if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) Leaving(); else Dismiss(); };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); } };
-            timer.Tick += (s, e) => Refresh?.Invoke();
         }
 
         public bool IsMenuOf(Delegate b) => built != null && built.Method != b.Method;
@@ -80,9 +85,9 @@ namespace Docks
             timer.Start();
         }
 
-        public void Replace(UIElement content) => card.Child = content;
+        public virtual void Replace(UIElement content) => card.Child = content;
         /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
-        public void Navigate(Func<PanelWindow, UIElement> build) { Refresh = null; card.Child = build(this); }
+        public virtual void Navigate(Func<PanelWindow, UIElement> build) { Refresh = null; card.Child = build(this); }
 
         /// <summary>Où commencer à droite si le panneau ne tient pas à gauche.</summary>
         public void Turn(int left) { other = left; Place(); }
@@ -101,7 +106,7 @@ namespace Docks
             backdrop.SetShape(scale, scale, w - 2 * scale, h - 2 * scale, 18 * scale);
         }
 
-        public void Dismiss()
+        public virtual void Dismiss()
         {
             if (closing) return;
             closing = true; timer.Stop(); Widgets.Cover(this, null); backdrop.Show(false); Close(); backdrop.Dispose();

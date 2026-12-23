@@ -400,7 +400,7 @@ namespace Docks
             Draggable(w, b, () => new[] { path }, () => img.Source, dropped); Show(); return b;
             async void Show() => img.Source = await Task.Run(() => Icons.Preview(path, 160));
         }
-        static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
+        public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
         {
             Point? press = null;
             b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);
@@ -432,7 +432,7 @@ namespace Docks
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
-            Add("widgets", "\uF246", "Widgets", () => Go(Widgets.Gallery));
+            Add("widgets", "\uF246", "Widgets", () => { w.Dismiss(); Prefs.Open(dock, "widgets"); });
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => { if (S.TrayLoose) { w.Dismiss(); Loose.Open(); } else Shelf_(); }); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
@@ -631,7 +631,7 @@ namespace Docks
         // ------------------------------------------------------------------ Le dock lui-même
 
         public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
-            Ui.Row(Settings_, "Réglages du dock…", () => w.Replace(DockSettings(w, dock))),
+            Ui.Row(Settings_, "Réglages du dock…", () => { w.Dismiss(); Prefs.Open(dock); }),
             Ui.Row("\uE721", "Rechercher…", () => { w.Dismiss(); dock.Find(); }),
             Ui.Row("\uE722", "Capture d'écran…", () => { w.Dismiss(); dock.TakeShot(); }),
             Settings.Current.Clips ? Ui.Row("\uE77F", "Presse-papiers…", () => w.Navigate(x => Clipboard(x, dock))) : null,
@@ -639,81 +639,8 @@ namespace Docks
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 
-        /// <summary>Ce que coûtent la barre de Windows et les applications lancées avec le PC, avec un interrupteur pour chacune.</summary>
-        static UIElement Lighter(PanelWindow w)
-        {
-            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) }; var lines = new List<(TextBlock text, Func<Lighten.Cost> cost)>(); bool busy = false; int beats = 0;
-            void Line(Func<Lighten.Cost> cost) { var t = Ui.Wrap("Mesure…"); t.Margin = new Thickness(8, -4, 60, 6); lines.Add((t, cost)); root.Children.Add(t); }
-            void Page(string page) { w.Dismiss(); Shell.Open("ms-settings:" + page); }
-            root.Children.Add(Ui.Title("Alléger Windows"));
-            root.Children.Add(Ui.Head("Barre de Windows"));
-            root.Children.Add(Ui.Switch("Widgets (météo, actualités)", Lighten.Widgets, v => { if (!Lighten.SetWidgets(v)) Page("taskbar"); }));
-            Line(() => Lighten.Of("Widgets.exe", "WidgetBoard.exe", "WidgetService.exe"));
-            root.Children.Add(Ui.Switch("Images et actus dans la recherche", Lighten.Highlights, v => { if (!Lighten.SetHighlights(v)) Page("search-permissions"); }));
-            Line(() => Lighten.Of("SearchHost.exe"));
-            root.Children.Add(Ui.Text("Barre, bureau et menu Démarrer").With(t => t.Margin = new Thickness(8, 6, 8, 6)));
-            Line(() => Lighten.Only("explorer.exe", "StartMenuExperienceHost.exe", "ShellExperienceHost.exe", "ShellHost.exe"));
-            root.Children.Add(Ui.Wrap("Indispensable à Windows : rien à couper ici."));
-
-            root.Children.Add(Ui.Head("Lancées avec le PC"));
-            var apps = Lighten.Startups();
-            foreach (var a in apps) { root.Children.Add(Ui.Switch(a.Name, a.On, v => Lighten.Set(a, v))); Line(() => Lighten.Of(a.Exe)); }
-            root.Children.Add(Ui.Wrap(apps.Count == 0 ? "Aucune application ajoutée à ta session." : "Une application coupée ne se lancera plus toute seule au prochain démarrage. Tu peux toujours l'ouvrir, ou la remettre ici."));
-            root.Children.Add(Ui.Row(Settings_, "Toutes les applications au démarrage…", () => Page("startupapps")));
-
-            async void Update()
-            {
-                if (busy || beats++ % 2 != 0) return; busy = true;
-                try { var r = await Task.Run(() => { Lighten.Measure(); return lines.Select(l => Lighten.Say(l.cost())).ToList(); }); for (int i = 0; i < r.Count; i++) lines[i].text.Text = r[i]; }
-                catch (Exception e) { Log.Write("Mesure des programmes", e); }
-                finally { busy = false; }
-            }
-            Update(); w.Refresh += Update;
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-
-        public static UIElement Notices(PanelWindow w, DockWindow dock)
-        {
-            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
-            root.Children.Add(Ui.Title("Notifications"));
-            foreach (var (id, name) in DockWindow.Notices)
-                root.Children.Add(Ui.Switch(name, !S.Muted.Contains(id), v => { S.Muted.Remove(id); if (!v) S.Muted.Add(id); Settings.Save(); }));
-            var rows = new StackPanel(); void Fill()
-            {
-                rows.Children.Clear(); rows.Children.Add(Ui.Head("Notifications de Windows"));
-                foreach (var (mode, name) in new[] { (WindowsToasts.Restyle, "Dans le style du dock"), (WindowsToasts.Move, "Celles de Windows, en haut à droite"), (WindowsToasts.Leave, "Ne pas y toucher") })
-                {
-                    bool cur = S.WindowsToasts == mode;
-                    rows.Children.Add(Ui.Row(cur ? Check : "\uEA8F", name, () => { S.WindowsToasts = mode; Settings.Save(); dock.WindowsToastsChanged(); Fill(); }, null, cur ? "Accent" : "Fg"));
-                }
-                if (S.WindowsToasts != WindowsToasts.Restyle || WindowsToasts.Allowed) return;
-                rows.Children.Add(Ui.Wrap("Windows n'autorise pas le dock à lire les notifications ; elles sont seulement déplacées."));
-                rows.Children.Add(Ui.Row(Settings_, "Autoriser dans Windows…", () => { w.Dismiss(); Shell.Open("ms-settings:privacy-notifications"); }));
-            }
-            Fill(); root.Children.Add(rows);
-            root.Children.Add(Ui.Line());
-            root.Children.Add(Ui.Row("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %.")));
-            return root;
-        }
-
-        static readonly (int where, string glyph, string name)[] MusicPlaces =
-        {
-            (Docks.Music.InDock, "\uE90D", "Dans le dock"), (Docks.Music.InSettings, "\uE9E9", "Dans Paramètres"), (Docks.Music.Both, "\uE8D6", "Les deux"), (Docks.Music.Nowhere, "\uE711", "Nulle part"),
-        };
-        static UIElement MusicPlace(PanelWindow w, DockWindow dock)
-        {
-            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
-            void Fill()
-            {
-                root.Children.Clear(); root.Children.Add(Ui.Title("Musique en cours"));
-                foreach (var (where, glyph, name) in MusicPlaces) { bool cur = S.Music == where; root.Children.Add(Ui.Row(cur ? Check : glyph, name, () => { S.Music = where; Settings.Save(); dock.MusicChanged(); Fill(); }, null, cur ? "Accent" : "Fg")); }
-                root.Children.Add(Ui.Wrap("Elle n'apparaît que si quelque chose joue. Dans le dock : clic pour le lecteur, clic molette pour la pause."));
-            }
-            Fill(); return root;
-        }
-
         /// <summary>Ligne qui montre le raccourci clavier ; un clic, puis les touches voulues, le remplace.</summary>
-        static UIElement Shortcut(DockWindow dock, string glyph, string title, Func<(int mods, int key)> get, Action<int, int> set, Func<bool> taken)
+        public static UIElement Shortcut(DockWindow dock, string glyph, string title, Func<(int mods, int key)> get, Action<int, int> set, Func<bool> taken)
         {
             Button row = null; bool waiting = false;
             string Name()
@@ -738,85 +665,6 @@ namespace Docks
                 set((int)m, KeyInterop.VirtualKeyFromKey(k)); Settings.Save(); Rest();
             };
             Rest(); return row;
-        }
-
-        static UIElement Items(PanelWindow w, DockWindow dock)
-        {
-            var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
-            foreach (var (head, items) in new[] { ("Dans le dock", DockWindow.Optional), ("Dans Paramètres", ControlCenter.Optional) })
-            {
-                root.Children.Add(Ui.Head(head));
-                foreach (var (id, name) in items)
-                    root.Children.Add(Ui.Switch(name, !S.Hidden.Contains(id), v => { S.Hidden.Remove(id); if (!v) S.Hidden.Add(id); dock.SettingsChanged(); }));
-            }
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-
-        /// <summary>Les applis retirées du dock : un clic les laisse de nouveau s'y afficher quand elles sont ouvertes.</summary>
-        static UIElement HiddenApps(PanelWindow w, DockWindow dock)
-        {
-            var root = new StackPanel { Width = Ui.Wide };
-            void Fill()
-            {
-                root.Children.Clear(); root.Children.Add(Ui.Title("Applications retirées"));
-                var l = Settings.Current.HiddenApps;
-                root.Children.Add(Ui.Wrap(l.Count > 0 ? "Clique sur une application pour qu'elle s'affiche de nouveau quand elle est ouverte." : "Aucune application retirée."));
-                foreach (var f in l.ToList()) root.Children.Add(Ui.Row("\uE710", f.Name, () => { dock.Unhide(f); Fill(); }));
-            }
-            Fill();
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-
-        public static UIElement DockSettings(PanelWindow w, DockWindow dock)
-        {
-            var S = Settings.Current;
-            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
-            root.Children.Add(Ui.Title("Réglages du dock"));
-            root.Children.Add(Ui.Head("Taille")); root.Children.Add(Ui.Slider("Taille", 28, 80, S.IconSize, v => { S.IconSize = Math.Round(v); dock.SettingsChanged(); }));
-            root.Children.Add(Ui.Head("Agrandissement au survol")); root.Children.Add(Ui.Slider("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }));
-            var op = Ui.Head(""); void Pct() => op.Text = $"Opacité du fond : {Math.Round(Theme.Opacity * 100)} %"; Pct();
-            root.Children.Add(op); root.Children.Add(Ui.Slider("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Pct(); }));
-            var bl = Ui.Head(""); void Blur() => bl.Text = Theme.CanBlur ? $"Flou : {Math.Round(S.Blur * 100)} %" : "Flou : indisponible"; Blur();
-            root.Children.Add(bl); root.Children.Add(Ui.Slider("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Blur(); }).With(x => { x.IsEnabled = Theme.CanBlur; x.Opacity = x.IsEnabled ? 1 : .4; }));
-            if (!Theme.CanBlur) root.Children.Add(Ui.Wrap(Theme.Transparency ? "La carte graphique de ce PC ne permet pas le flou." : "Active « Effets de transparence » dans Windows : Paramètres › Personnalisation › Couleurs."));
-            root.Children.Add(Ui.Switch("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v));
-            root.Children.Add(Ui.Switch("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; dock.SettingsChanged(); }));
-            root.Children.Add(Ui.Switch("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; dock.SettingsChanged(); }));
-            root.Children.Add(Ui.Switch("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; dock.SettingsChanged(); }));
-            root.Children.Add(Ui.Switch("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }));
-            root.Children.Add(Ui.Switch("Pas de doublon dans la barre Windows", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.Listen(); dock.ClearTaskbar(); }));
-            root.Children.Add(Ui.Switch("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }));
-            root.Children.Add(Ui.Switch("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }));
-            root.Children.Add(Ui.Switch("Garder ce que je copie (Win + V)", S.Clips, v => { S.Clips = v; Settings.Save(); dock.KeepClips(); }));
-            if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
-            root.Children.Add(Shortcut(dock, "\uE765", "Raccourci Paramètres", () => (S.HotkeyMods, S.HotkeyKey), (m, k) => { S.HotkeyMods = m; S.HotkeyKey = k; }, () => dock.HotkeyTaken));
-            root.Children.Add(Shortcut(dock, "\uE721", "Recherche", () => (S.SearchMods, S.SearchKey), (m, k) => { S.SearchMods = m; S.SearchKey = k; }, () => dock.SearchTaken));
-            root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
-            root.Children.Add(Ui.Row("\uE8D6", "Musique : " + MusicPlaces.First(m => m.where == S.Music).name.ToLowerInvariant().Replace("paramètres", "Paramètres") + "…", () => Sub(x => MusicPlace(x, dock))));
-            root.Children.Add(Ui.Row("\uE7FC", "Modes…", () => ModesPage(w)));
-            root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
-            if (S.Order != null) { Button back = null; back = Ui.Row("\uE72C", "Remettre l'ordre de départ", () => { dock.ResetOrder(); root.Children.Remove(back); }); root.Children.Add(back); }
-            root.Children.Add(Ui.Row("\uE945", "Alléger Windows…", () => Sub(Lighter)));
-            root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));
-            void ModesPage(PanelWindow x) => x.Navigate(y => ControlCenter.Page(y, "Réglages", () => y.Navigate(z => ControlCenter.Settings(z, dock)), z => Modes.List(z, page => z.Navigate(q => ControlCenter.Page(q, "Modes", () => ModesPage(q), page)))));
-            void Sub(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Réglages", () => x.Navigate(y => ControlCenter.Settings(y, dock)), page));
-            var screens = System.Windows.Forms.Screen.AllScreens;
-            if (screens.Length > 1)
-            {
-                root.Children.Add(Ui.Head("Afficher sur"));
-                var rows = new StackPanel(); root.Children.Add(rows);
-                void Fill()
-                {
-                    rows.Children.Clear();
-                    for (int i = 0; i < screens.Length; i++)
-                    {
-                        var s = screens[i]; bool cur = s.DeviceName == dock.Screen.DeviceName;
-                        rows.Children.Add(Ui.Row(cur ? Check : "\uE7F4", $"Écran {i + 1} ({s.Bounds.Width} × {s.Bounds.Height})" + (s.Primary ? ", principal" : ""), () => { S.Monitor = s.DeviceName; dock.SettingsChanged(); Fill(); }, null, cur ? "Accent" : "Fg"));
-                    }
-                }
-                Fill();
-            }
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
     }
 }

@@ -87,14 +87,6 @@ namespace Docks
             Show(); return row;
         }
 
-        /// <summary>Réglages › Modes : la liste.</summary>
-        public static UIElement List(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
-        {
-            var root = new StackPanel { Width = Ui.Wide }; root.Children.Add(Ui.Title("Modes"));
-            foreach (var m in Settings.Current.Modes) root.Children.Add(Ui.Row(m.Glyph, m.Name + "…", () => go(x => Edit(x, m))));
-            root.Children.Add(Ui.Wrap("Un clic sur un mode, dans Paramètres, applique tout ce qu'il contient. Un deuxième clic remet comme avant.")); return root;
-        }
-
         static UIElement Edit(PanelWindow w, Mode m)
         {
             var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };

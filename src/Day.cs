@@ -33,17 +33,22 @@ namespace Docks
     static class Weather
     {
         [DataContract] class Found { [DataMember(Name = "results")] public List<City> Results; }
-        [DataContract] class Answer { [DataMember(Name = "current")] public Current Now; [DataMember(Name = "daily")] public Daily Days; }
-        [DataContract] public class Current { [DataMember(Name = "temperature_2m")] public double Temp; [DataMember(Name = "weather_code")] public int Code; [DataMember(Name = "is_day")] public int IsDay; }
+        [DataContract] class Answer { [DataMember(Name = "current")] public Current Now; [DataMember(Name = "daily")] public Daily Days; [DataMember(Name = "hourly")] public Hourly Hours; [DataMember(Name = "utc_offset_seconds")] public int Offset; }
+        [DataContract] public class Current { [DataMember(Name = "temperature_2m")] public double Temp; [DataMember(Name = "weather_code")] public int Code; [DataMember(Name = "is_day")] public int IsDay; [DataMember(Name = "apparent_temperature")] public double? Feels; [DataMember(Name = "relative_humidity_2m")] public double? Humidity; [DataMember(Name = "wind_speed_10m")] public double? Wind; }
+        [DataContract] public class Hourly { [DataMember(Name = "time")] public string[] Dates; [DataMember(Name = "temperature_2m")] public double?[] Temps; [DataMember(Name = "weather_code")] public int?[] Codes; [DataMember(Name = "is_day")] public int?[] IsDay; }
         [DataContract]
         public class Daily
         {
             [DataMember(Name = "time")] public string[] Dates; [DataMember(Name = "weather_code")] public int[] Codes;
-            [DataMember(Name = "temperature_2m_max")] public double[] Max; [DataMember(Name = "temperature_2m_min")] public double[] Min;
+            [DataMember(Name = "temperature_2m_max")] public double[] Max; [DataMember(Name = "temperature_2m_min")] public double[] Min; [DataMember(Name = "sunrise")] public string[] Rises; [DataMember(Name = "sunset")] public string[] Sets;
         }
 
         public static Current Now { get; private set; }
         public static Daily Days { get; private set; }
+        public static Hourly ByHour { get; private set; }
+        static int offset;
+        /// <summary>L'heure qu'il est dans la ville choisie.</summary>
+        public static DateTime Local => DateTime.UtcNow.AddSeconds(offset);
         public static bool Failed { get; private set; }
         static DateTime next = DateTime.MinValue; static City asked;
         public static event Action Changed;
@@ -63,10 +68,10 @@ namespace Docks
             try
             {
                 string N(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
-                var a = await Task.Run(() => Parse<Answer>(Ask("api.open-meteo.com", $"/v1/forecast?latitude={N(city.Lat)}&longitude={N(city.Lon)}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6")));
+                var a = await Task.Run(() => Parse<Answer>(Ask("api.open-meteo.com", $"/v1/forecast?latitude={N(city.Lat)}&longitude={N(city.Lon)}&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=6")));
                 if (city != Settings.Current.City) return;
                 if (a?.Now == null || a.Days?.Dates == null || a.Days.Codes == null || a.Days.Max == null || a.Days.Min == null) throw new InvalidDataException("réponse incomplète");
-                Now = a.Now; Days = a.Days; Failed = false; next = DateTime.Now.AddMinutes(30);
+                ByHour = a.Hours; offset = a.Offset; Days = a.Days; Now = a.Now; Failed = false; next = DateTime.Now.AddMinutes(30);
             }
             catch (Exception e) { if (!Failed) { if (e is WebException) Log.Write("Météo injoignable : " + e.Message); else Log.Write("Météo", e); } Failed = true; if (city != Settings.Current.City) return; }
             Changed?.Invoke();
@@ -204,15 +209,16 @@ namespace Docks
             return g;
         }
 
-        public static UIElement Cities(PanelWindow w)
+        public static UIElement Cities(PanelWindow w) => Cities(w, Panel);
+        public static UIElement Cities(PanelWindow w, Func<PanelWindow, UIElement> after)
         {
             var root = new StackPanel { Width = 310 }; var list = new StackPanel(); var box = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(0, 0, 0, 8) }; AutomationProperties.SetName(box, "Chercher une ville"); AutomationProperties.SetAutomationId(box, "city-search");
             var hint = Ui.Text("Nom de la ville", 13, false, "Fg2").With(t => { t.IsHitTestVisible = false; t.Margin = new Thickness(12, 0, 0, 8); }); var top = new Grid(); top.Children.Add(box); top.Children.Add(hint);
-            root.Children.Add(Ui.Title("Ma ville")); root.Children.Add(top); root.Children.Add(list); if (Settings.Current.City != null) { root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE711", "Ne plus afficher la météo", () => Pick(null))); }
+            if (!(w is Prefs)) root.Children.Add(Ui.Title("Ma ville")); root.Children.Add(top); root.Children.Add(list); if (Settings.Current.City != null && !(w is Prefs)) { root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE711", "Ne plus afficher la météo", () => Pick(null))); }
             int turn = 0; List<City> found = new List<City>(); box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; Look(); };
             box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Enter && found.Count > 0) { e.Handled = true; Pick(found[0]); } }; box.Loaded += (s, e) => box.Focus(); return root;
 
-            void Pick(City c) { Settings.Current.City = c; Settings.Save(); _ = Weather.Refresh(); w.Navigate(Panel); }
+            void Pick(City c) { Settings.Current.City = c; Settings.Save(); _ = Weather.Refresh(); w.Navigate(after); }
             async void Look()
             {
                 int me = ++turn; var name = box.Text.Trim(); found = new List<City>(); await Task.Delay(350); if (me != turn) return; if (name.Length < 2) { list.Children.Clear(); return; }

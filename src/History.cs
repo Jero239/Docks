@@ -87,19 +87,19 @@ namespace Docks
             catch (Exception x) { Log.Write("Icône d'une notification", x); return null; }
         }
 
-        static string Ago(DateTime t)
+        public static string Ago(DateTime t)
         {
             var d = DateTime.Now - t; if (d.TotalMinutes < 1) return "à l'instant"; if (d.TotalMinutes < 60) return $"il y a {(int)d.TotalMinutes} min";
             var hour = t.ToString("HH:mm"); return t.Date == DateTime.Today ? hour : t.Date == DateTime.Today.AddDays(-1) ? "hier, " + hour : t.ToString("ddd d MMM, HH:mm", Day.French);
         }
 
-        public static UIElement Panel(PanelWindow w, Func<PanelWindow, UIElement> settings, Func<PanelWindow, UIElement> back)
+        public static UIElement Panel(PanelWindow w, Action settings)
         {
             var root = new StackPanel { Width = 350 }; var list = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
             Button clear = null; clear = Ui.Row("\uE74D", "Tout effacer", () => { Clear(); Fill(); });
             root.Children.Add(Ui.Title("Notifications")); root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(520, SystemParameters.WorkArea.Height - 190) });
             root.Children.Add(Ui.Line()); root.Children.Add(clear);
-            root.Children.Add(Ui.Row("\uE713", "Choisir les notifications…", () => w.Navigate(x => ControlCenter.Page(x, "Notifications", () => x.Navigate(back), settings))));
+            root.Children.Add(Ui.Row("\uE713", "Choisir les notifications…", settings));
             int shown = -1; Fill(); w.Refresh += () => { if (All.Count > 0 && All.Count != shown) Fill(); }; return root;
 
             void Fill()

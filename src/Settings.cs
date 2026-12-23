@@ -66,7 +66,9 @@ namespace Docks
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
-        [DataMember] public bool TrayLoose, TrayShown; [DataMember] public Spot TrayAt;
+        [DataMember] public bool TrayLoose, TrayShown, PrefsFull; [DataMember] public Spot TrayAt;
+        /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>
+        [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>
         [DataMember] public List<Spot> Widgets = new List<Spot>();
         /// <summary>Faux dans les réglages d'avant la case Outils : elle remplace alors les cases Pipette et Étagère.</summary>

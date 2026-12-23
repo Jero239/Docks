@@ -202,7 +202,7 @@ namespace Docks
             ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
-        UIElement Bell(PanelWindow w) => History.Panel(w, x => Panels.Notices(x, this), Bell);
+        UIElement Bell(PanelWindow w) => History.Panel(w, () => { w.Dismiss(); Prefs.Open(this, "notifs"); });
         CoverFace Cover => tiles.FirstOrDefault(t => t.Id == "music" && !t.Leaving)?.Child as CoverFace;
         BatteryRing Ring => tiles.FirstOrDefault(t => t.Id == "mouse" && !t.Leaving)?.Child as BatteryRing;
         readonly Dictionary<string, ControlFace> faces = new Dictionary<string, ControlFace>();
@@ -439,7 +439,7 @@ namespace Docks
                 CheckGame();
             }
             Awake.Tick(); WindowsNotices(); half = !half;
-            if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Shown("perf"))) Perf.Sample();
+            if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (hiddenForGame) return;
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures

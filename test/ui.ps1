@@ -128,6 +128,10 @@ function Panels-Open { @($A::RootElement.FindAll($T::Children, $c1)).Count - 1 }
 function State($id) { (Tile $id).Current.ItemStatus }
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
 function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
+# La grande fenêtre des réglages, sur une rubrique ; elle reste ouverte jusqu'à ce qu'on la ferme
+function Ouvrir($id) { Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
+function Fermer { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500 }
+function Click-Named-Button($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { $c = Center $e; Click-At $c[0] $c[1]; return } }; throw "Bouton introuvable : $n" }
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
@@ -154,7 +158,7 @@ if ($Partie -in 0, 1) {
 Check 'fermé au départ' ((Panels-Open) -eq 0)
 Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net')); Check 'connexion par câble : Ethernet' ((Tile 'cc-net').Current.Name -eq 'Ethernet')
 $n = 3
-foreach ($id in 'net-open', 'bt-open', 'screen', 'sound', 'power', 'settings') {
+foreach ($id in 'net-open', 'bt-open', 'screen', 'sound', 'power') {
   Click-Tile "cc-$id"; Start-Sleep 1; Shot ("{0:00}-{1}" -f $n++, $id); Check "détail $id ouvert" ([bool](Tile 'cc-back') -and -not (Tile 'cc-net'))
   Click-Tile 'cc-back'; Check "retour depuis $id" ([bool](Tile 'cc-net'))
 }
@@ -171,7 +175,7 @@ Check 'passage en clair' ((Get-ItemProperty $pers).AppsUseLightTheme -eq 1); Sho
 Outside
 
 # 3. Désactiver puis réactiver chaque élément : la case doit disparaître, puis revenir
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '11-reglages'; Click-Row 'Éléments affichés*'; Start-Sleep 1
+Ouvrir 'items'; Shot 'S11-reglages'
 foreach ($id in $all) {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
@@ -182,22 +186,22 @@ foreach ($id in 'pick', 'tray') {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de nouveau rangé" (-not (Tile $id))
 }
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
-Click-Tile 'cc-back'; Click-Tile 'cc-back'; Start-Sleep 1; Shot '12-tout-masque'
+Fermer; Click-Tile 'settings'; Start-Sleep 1; Shot '12-tout-masque'
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id masqué dans Paramètres" (-not (Tile "cc-$id")) }
-Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Éléments affichés*'; Start-Sleep 1; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
-Click-Tile 'cc-back'; Click-Tile 'cc-back'; Start-Sleep 1
+Ouvrir 'items'; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
+Fermer; Click-Tile 'settings'; Start-Sleep 1
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id de retour dans Paramètres" ([bool](Tile "cc-$id")) }
 Outside; Start-Sleep 1
 
 # 4. Opacité du fond
 Set-ItemProperty $pers AppsUseLightTheme 0
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1
+Ouvrir 'look'
 # Cette machine n'a pas de carte graphique : le réglage du flou doit y être grisé, avec son explication
 $fl = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Flou'), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
 $fl = @(@($fl) -ne $null)[0]; Check 'réglage du flou présent' ([bool]$fl); "flou réglable ici : $($fl.Current.IsEnabled)"
-Opacity 0; Shot '17-opacite-0'; Opacity 1; Shot '18-opacite-100'; Opacity .53
+Opacity 0; Shot 'S17-opacite-0'; Opacity 1; Shot 'S18-opacite-100'; Opacity .53
 
-Outside; Start-Sleep 1
+Fermer; Start-Sleep 1
 
 }
 if ($Partie -in 0, 2) {
@@ -221,7 +225,7 @@ Vers 'trash' 'apps' -10 '1A-ranger'; Check 'la corbeille passe tout en haut' ((I
 Vers 'bell' 'fav:C:\Windows\explorer.exe' -10; $l = Ids; Check 'les notifications passent au milieu des applis' ($l.IndexOf('bell') -eq $l.IndexOf('fav:C:\Windows\explorer.exe') - 1)
 $r = @(Ids) -like 'run:*' | Select-Object -First 1; Vers $r 'downloads' 15; Check 'une appli ouverte passe tout en bas' ((Ids)[-1] -eq $r); Shot '1B-range'
 $l = Ids; Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre reste après un redémarrage' (((Ids) -join ' ') -eq ($l -join ' '))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Outside; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre de départ revient' (((Ids) -join ' ') -eq ($avant -join ' '))
+Ouvrir 'dock'; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Fermer; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre de départ revient' (((Ids) -join ' ') -eq ($avant -join ' '))
 $f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
 $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
 
@@ -232,8 +236,8 @@ Start-Process explorer.exe $env:WINDIR; Start-Sleep 5; "Applis ouvertes affiché
 Check 'Explorateur retiré et ouvert : pas affiché' (-not ((Runs) -match 'explorer'))
 $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '14-reglages-retirees'
-Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Outside
+Ouvrir 'dock'; Shot 'S14-reglages-retirees'
+Click-Row 'Remettre *Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Fermer
 
 # Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
 Stop-Process $p; Start-Sleep 1
@@ -245,7 +249,7 @@ $l = Ids; "Ordre : $($l -join ' ')"; Check 'la case Outils prend la place de la 
 
 # Dock caché : le rebond d'une appli qu'on lance ne doit pas dépasser du bord
 $edge = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Microsoft Edge')) }; $edge = @(@($edge) -ne $null)[0]; Check 'Edge est dans le dock' ([bool]$edge); $c = Center $edge
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; $x0 = $edge.Current.BoundingRectangle.X; Check 'le dock se cache' ($x0 -ge 1920)
+Ouvrir 'dock'; Click-Named 'Masquer automatiquement'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; $x0 = $edge.Current.BoundingRectangle.X; Check 'le dock se cache' ($x0 -ge 1920)
 [U]::SetCursorPos(1919, [int]$c[1]) | Out-Null; Start-Sleep 1; Click-At ([int]$c[0]) ([int]$c[1]); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 600
 $min = 9999; $n = 0; $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt 3) { $x = $edge.Current.BoundingRectangle.X; if ($x -lt $min) { $min = $x }; $n++; Start-Sleep -Milliseconds 5 }
 "Icône cachée : au repos $x0, au plus à gauche $min ($n mesures)"; Check 'rien ne dépasse pendant le lancement' ($min -ge 1920)
@@ -278,13 +282,13 @@ function Past { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { f
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5; Send 'Pendant ce temps' 'Un message en mode Ne pas déranger'; Start-Sleep 4; Check 'rien ne s''affiche en Ne pas déranger' (-not (Toast-On))
 Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '2B-historique'; $h = Past; "Historique : $($h -join ' / ')"; Check 'tout est dans l''historique, la dernière en haut' ($h.Count -eq 4 -and $h[0] -like 'Pendant ce temps*' -and $h[3] -like 'Camille*'); Outside; Start-Sleep 2; Check 'la case redevient calme' ((Tile 'bell').Current.Name -eq 'Notifications')
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
+Ouvrir 'notifs'; Shot 'S29-reglages-notifs'; Click-Row 'Celles de Windows*'; Fermer
 Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 4; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
 if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Dans le style*'; Outside; Start-Sleep 5
+Ouvrir 'notifs'; Click-Row 'Dans le style*'; Fermer; Start-Sleep 5
 
 # 7. Alléger Windows, avec assez d'applications au démarrage pour devoir faire défiler
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '31-reglages'; Click-Row 'Alléger Windows*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 5; Shot '32-alleger'
+Ouvrir 'light'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 5; Shot 'S32-alleger'
 $txt = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Text))) | % { $_.Current.Name } }
 "Mesures : $(@($txt) -match 'Mo ·|Ne tourne pas' -join ' / ')"; Check 'la mémoire est mesurée' ([bool](@($txt) -match '^[1-9]\d* Mo · '))
 function Run-State { ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -ErrorAction SilentlyContinue).'Essai 01')[0] }
@@ -297,7 +301,7 @@ $sb = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst(
 $sb = @(@($sb) -ne $null)[0]; Check 'barre de défilement présente' ([bool]$sb); $th = $sb.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Thumb)))
 $v = { $sb.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value }; $v0 = & $v; $c = Center $th; "Rond : $($th.Current.BoundingRectangle), barre : $($sb.Current.BoundingRectangle)"
 [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..10 | % { [U]::SetCursorPos([int]$c[0], [int]($c[1] + 20 * $_)) | Out-Null; Start-Sleep -Milliseconds 40 }; Shot '33-defilement'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
-"Défilement : $v0 -> $(& $v)"; Check 'le rond fait défiler' ((& $v) -gt $v0 + 5); Outside
+"Défilement : $v0 -> $(& $v)"; Check 'le rond fait défiler' ((& $v) -gt $v0 + 5); Fermer
 }
 if ($Partie -in 0, 5) {
 # 8. Captures d'écran
@@ -349,7 +353,7 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 $eh = [IntPtr]$ed.Current.NativeWindowHandle; Check 'le verre est juste sous l''éditeur' ([Z]::Glass($eh)); Click-At 600 170; Open-Last; Start-Sleep 1; Check 'rouvrir la même capture ramène l''éditeur' (@(Win 'editor').Count -eq 1); Check 'et le verre suit' ([Z]::Glass($eh))
 Click-Row 'Agrandir'; Start-Sleep 1; $g = @(Win 'editor')[0].Current.BoundingRectangle; $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "Agrandi : $g ; place libre : $wa"; Check 'agrandi sans couvrir le dock' ($g.X -eq $wa.X -and $g.Y -eq $wa.Y -and $g.Width -eq $wa.Width -and $g.Height -eq $wa.Height); Shot '56-editeur-agrandi'
 Click-Row 'Agrandir'; Start-Sleep 1; Check 'puis remis à sa taille' (@(Win 'editor')[0].Current.BoundingRectangle -eq $z)
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Opacity 0; Shot '57-opacite-reglages'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '58-opacite-0-partout'; Click-At ([int]$z.X + 60) ([int]$z.Y + 16)
+Ouvrir 'look'; Opacity 0; Shot 'S57-opacite-reglages'; Fermer; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '58-opacite-0-partout'; Click-At ([int]$z.X + 60) ([int]$z.Y + 16)
 Keys 0x1B; Start-Sleep 1; Shot '48-fermer'; Check 'il demande avant de perdre les changements' ([bool]@(Win 'editor')[0]); Click-Row 'Ne pas enregistrer'; Start-Sleep 1; Check 'il se ferme' (@(Win 'editor').Count -eq 0)
 
 # Liste des applications : le rond de la barre de défilement
@@ -362,8 +366,8 @@ $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($
 $noms = @(Get-ChildItem $dl | % Name); $vus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) | % { $_.Current.Name } | ? { $_ -in $noms } }); "Téléchargements affichés : $($vus -join ', ')"; Check 'seulement les 12 plus récents' ($vus.Count -eq 12); $c = Center $e
 Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '52-glisser-telechargement'; Start-Sleep 2; Check 'fichier déposé sur le bureau' (Test-Path "$bur\photo.png"); Outside
 # Icônes sans fond
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
-Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"
+Ouvrir 'look'; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
+Click-Tile 'set-keys'; Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"; Fermer
 # Notification qui repart vers la droite
 Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
@@ -418,9 +422,9 @@ Keys 0x5B 0x56; Start-Sleep 1; $e = Clip-Rows | ? { $_.Current.Name -like 'Factu
 
 # Retirer, couper, effacer
 Keys 0x5B 0x56; Start-Sleep 1; Keys 0x2E; Check 'Suppr retire la copie' ((Stored) -eq $n0 + 3 -and (Clip-Rows).Count -eq $n0 + 3); Check 'et vide le presse-papiers' (-not $CB::ContainsFileDropList()); Keys 0x1B
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
+Ouvrir 'keys'; Click-Named 'Garder ce que je copie (Win + V)'; Fermer; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
 Keys 0x5B 0x56; Check 'coupé : Win + V n''ouvre plus la liste' ((Clip-Rows).Count -eq 0); Keys 0x1B; Outside
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Garder ce que je copie (Win + V)'; Outside; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
+Ouvrir 'keys'; Click-Named 'Garder ce que je copie (Win + V)'; Fermer; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
 Keys 0x1B
 
 # Épingler, chercher, tout effacer
@@ -464,8 +468,8 @@ function Bar-Has($like) { $b = $A::RootElement.FindFirst($T::Children, (New-Obje
 function Np-Tile { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
 function Hover-Np { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $c = Center (Np-Tile); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2 }
 Check 'le Bloc-notes est dans le dock' ([bool](Np-Tile)); $r = Bar-Has '*Notepad*'; "Barre de Windows : $($noms -join ' | ')"; Check 'il n''est plus dans la barre de Windows' (-not $r); Shot '71-barre-windows'
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Pas de doublon dans la barre Windows'; Start-Sleep 2; $r = Bar-Has '*Notepad*'; "Barre de Windows, réglage coupé : $($noms -join ' | ')"; Check 'réglage coupé : il y revient' $r
-Click-Named 'Pas de doublon dans la barre Windows'; Outside; Start-Sleep 2; Check 'réglage remis : il en repart' (-not (Bar-Has '*Notepad*'))
+Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Start-Sleep 2; $r = Bar-Has '*Notepad*'; "Barre de Windows, réglage coupé : $($noms -join ' | ')"; Check 'réglage coupé : il y revient' $r
+Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Start-Sleep 2; Check 'réglage remis : il en repart' (-not (Bar-Has '*Notepad*'))
 $n1 = Start-Process notepad -PassThru; Start-Sleep 4; Check 'une nouvelle fenêtre n''y vient pas' (-not (Bar-Has '*Notepad*'))
 $h = (Get-Process -Id $n1.Id).MainWindowHandle; Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32")] public static extern bool IsIconic(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); }'
 [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 3; Check 'ni après avoir été réduite puis rouverte' (-not (Bar-Has '*Notepad*'))
@@ -512,7 +516,7 @@ foreach ($i in 1..5) {
 }
 $c = Center (Tile 'cc-mode-2'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '82-mode-nuit'; Click-Row 'Écran toujours allumé : Oui'; Start-Sleep 1; Check 'le mode Nuit se règle' ((Conf).Modes[2].Awake -eq $true); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-mode-2'; Start-Sleep 3; Check 'et le nouveau réglage s''applique' ((State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-2'; Start-Sleep 2; Check 'puis se retire' ((State 'cc-awake') -eq 'désactivé')
-Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Modes*'; Start-Sleep 1; Shot '83-liste-modes'; Click-Row 'Travail*'; Start-Sleep 1; Shot '84-mode-travail'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux réglages' ([bool](Named 'Masquer automatiquement')); Outside
+Outside; Ouvrir 'modes'; Shot 'S83-modes'; Click-Tile 'set-mode-1'; Start-Sleep 1; Shot 'S84-mode-travail'; Click-Row 'Ne pas déranger : Oui'; Start-Sleep 1; Check 'le mode Travail se règle' ((Conf).Modes[1].Dnd -eq $true); Click-Row 'Ne pas déranger : Non'; Start-Sleep 1; Fermer; Check 'la fenêtre se ferme' (@(Win 'prefs').Count -eq 0)
 
 # 12 bis. Mémoire : une application à fenêtre et une cachée, 400 Mo chacune
 $g = "$env:TEMP\gourmand"; New-Item -ItemType Directory -Force $g | Out-Null
@@ -553,14 +557,14 @@ Outil 'tray'; Start-Sleep 1; $c = Center (Tile 'cc-back'); Glide 380 380 ([int]$
 Check 'image posée directement dans la fenêtre de l''étagère' (@((Conf).Tray).Count -eq 1); Check 'qui reste ouverte et la montre' ([bool](Tile 'cc-back') -and [bool](By-Name 'photo.png')); Outside; Start-Sleep 1; Check 'un clic ailleurs la ferme' (-not (Tile 'cc-back'))
 Click-Tile 'tools'; Start-Sleep 1; Check 'la fenêtre se ferme aussi si on clique sans rien apporter' ([bool](Tile 'tool-pick')); Click-At 380 480; Start-Sleep 1; Check 'fermée' (-not (Tile 'tool-pick'))
 # Dock masqué : il doit rester sorti tant qu'on glisse au-dessus, d'une case à l'autre
-$haut = Center (Tile 'apps'); $but = Center (Tile 'tools'); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 2
+$haut = Center (Tile 'apps'); $but = Center (Tile 'tools'); Ouvrir 'dock'; Click-Named 'Masquer automatiquement'; Fermer; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 2
 $cle = Tile 'tools'; $x0 = $cle.Current.BoundingRectangle.X; Check 'le dock est caché' ($x0 -ge 1920)
 [U]::SetCursorPos(600, 380) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100; 1..10 | % { [U]::SetCursorPos(600 + 131 * $_, 380) | Out-Null; Start-Sleep -Milliseconds 30 }; [U]::SetCursorPos(1919, 380) | Out-Null; Start-Sleep -Milliseconds 300; [U]::SetCursorPos(1918, 382) | Out-Null; Start-Sleep 1
 $max = 0; 0..60 | % { [U]::SetCursorPos([int]$but[0], [int]($haut[1] + ($but[1] - $haut[1]) * $_ / 60)) | Out-Null; Start-Sleep -Milliseconds 50; $x = $cle.Current.BoundingRectangle.X; if ($x -gt $max) { $max = $x } }
 Start-Sleep -Milliseconds 600; $x = $cle.Current.BoundingRectangle.X; if ($x -gt $max) { $max = $x }; Shot '8G-masque-glisser'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1; "Case Outils : cachée à $x0, au plus à droite $max pendant le glisser"
 Check 'le dock ne se referme pas pendant qu''on glisse' ($max -lt 1890); $l = @((Conf).Tray); "Étagère : $($l -join ' | ')"; Check 'image sans fichier posée aussi' ($l.Count -eq 2 -and $l[1] -like "$env:APPDATA\Docks\etagere\*.png"); Check 'elle est entière' ((Get-FileHash $l[1]).Hash -eq (Get-FileHash "$g\photo.png").Hash)
 [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 4; Check 'puis le dock se range' ($cle.Current.BoundingRectangle.X -ge 1920)
-$c = Center (Tile 'settings'); [U]::SetCursorPos(1919, [int]$c[1]) | Out-Null; Start-Sleep 1; "Bord touché : la case est à $($cle.Current.BoundingRectangle.X)"; Check 'et ressort quand la souris touche le bord' ($cle.Current.BoundingRectangle.X -lt 1890); Shot '8I-ressorti'; Click-At 1885 ([int]$c[1]); Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; Start-Sleep 1
+$c = Center (Tile 'settings'); [U]::SetCursorPos(1919, [int]$c[1]) | Out-Null; Start-Sleep 1; "Bord touché : la case est à $($cle.Current.BoundingRectangle.X)"; Check 'et ressort quand la souris touche le bord' ($cle.Current.BoundingRectangle.X -lt 1890); Shot '8I-ressorti'; Click-At 1885 ([int]$c[1]); Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile 'set-dock'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Fermer; Start-Sleep 1
 Outil 'tray'; Start-Sleep 2; Shot '8H-deux-images'; Click-Row 'Vider l''étagère'; Start-Sleep 1; Outside; Check 'étagère vidée' (@((Conf).Tray | ? { $_ }).Count -eq 0)
 # Détachée du dock : une fenêtre à part, qui reste ouverte, se déplace et revient après un redémarrage
 function Loose-At { (@(Win 'loose-tray')[0]).Current.BoundingRectangle }
@@ -648,8 +652,10 @@ $faux = "$env:TEMP\meteo.ps1"; Set-Content $faux -Encoding UTF8 @'
 $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8099/'); $l.Start()
 while ($true) {
   $c = $l.GetContext(); $u = $c.Request.RawUrl; Add-Content "$env:TEMP\meteo.txt" $u; $d = 0..5 | % { '"' + (Get-Date).AddDays($_).ToString('yyyy-MM-dd') + '"' }
+  $h = 0..47 | % { (Get-Date).Date.AddHours($_) }; $x = '"hourly":{"time":[' + (($h | % { '"' + $_.ToString('yyyy-MM-ddTHH:mm') + '"' }) -join ',') + '],"temperature_2m":[' + ((0..47 | % { 6 + $_ % 9 }) -join ',') + '],"weather_code":[' + ((0..47 | % { (0, 2, 3, 61, 80, 95)[$_ % 6] }) -join ',') + '],"is_day":[' + (($h | % { [int]($_.Hour -ge 8 -and $_.Hour -lt 18) }) -join ',') + ']},'
+  $lever = '"' + (Get-Date).ToString('yyyy-MM-ddT') + '00:01"'; $coucher = '"' + (Get-Date).ToString('yyyy-MM-ddT') + '23:58"'
   $j = if ($u -like '/v1/search*') { '{"results":[{"id":1,"name":"Lyon","latitude":45.74846,"longitude":4.84671,"country":"France","admin1":"Auvergne-Rhône-Alpes"},{"id":2,"name":"Lyons","latitude":40.2,"longitude":-105.2,"country":"États-Unis","admin1":"Colorado"}]}' }
-  else { '{"latitude":45.74,"current":{"time":"x","temperature_2m":12.4,"weather_code":61,"is_day":1},"daily":{"time":[' + ($d -join ',') + '],"weather_code":[61,2,0,75,95,45],"temperature_2m_max":[14.2,11.6,9,1.2,8,7],"temperature_2m_min":[6.5,4,-0.3,-4.4,3,2]}}' }
+  else { '{"latitude":45.74,"utc_offset_seconds":' + [int][TimeZoneInfo]::Local.GetUtcOffset((Get-Date)).TotalSeconds + ',"current":{"time":"x","temperature_2m":12.4,"weather_code":61,"is_day":1,"apparent_temperature":9.6,"relative_humidity_2m":71,"wind_speed_10m":14.3},' + $x + '"daily":{"sunrise":[' + $lever + '],"sunset":[' + $coucher + '],"time":[' + ($d -join ',') + '],"weather_code":[61,2,0,75,95,45],"temperature_2m_max":[14.2,11.6,9,1.2,8,7],"temperature_2m_min":[6.5,4,-0.3,-4.4,3,2]}}' }
   $b = [Text.Encoding]::UTF8.GetBytes($j); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
 }
 '@
@@ -664,7 +670,7 @@ Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait
 Attendre 'la météo s''affiche' { (Texte 'weather-temp') -eq '12°' }; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J3-meteo'; $q = Get-Content "$env:TEMP\meteo.txt"; "Demandes : $($q -join ' ; ')"; Check 'pour cette ville seulement' (@($q -like '*latitude=45.7485&longitude=4.8467&*').Count -eq 1)
 Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -like '*Lyon, 12°'); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside; Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J4-meteo-theme'; Outside; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside
 # Une vraie réponse, pour information : le site peut être en panne sans que ce soit la faute du dock.
-try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
+try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
 
 # Widgets du bureau : posés depuis Outils, derrière les fenêtres, devant le bureau, déplacés, gardés, retirés
 Add-Type @'
@@ -679,9 +685,11 @@ public static class Bu {
 function Reglages { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Visible($id) { $w = @(Win $id)[0]; if (-not $w) { return $false }; $c = Center $w; [Bu]::Qui([int]$c[0], [int]$c[1]) -eq $p.Id }
 $ids = 'clock', 'weather', 'calendar', 'perf', 'battery', 'music'
+$themes = 'Temps', 'Météo', 'Mon PC', 'Commandes', 'Fichiers', 'Perso'
+function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
 Keys 0x5B 0x44; Start-Sleep 1; Outil 'widgets'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'S1-choix'
-foreach ($n in 'clock', 'calendar', 'battery', 'perf') { Click-Tile "widget-$n"; Start-Sleep -Milliseconds 400 }; Check 'coché une fois posé' ((State 'widget-clock') -eq 'activé'); foreach ($n in 'weather', 'music') { Click-Tile "widget-$n-big"; Start-Sleep -Milliseconds 400 }
-Shot 'S2-poses'; Outside; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S3-bureau'
+Theme 'Temps'; foreach ($n in 'clock', 'calendar') { Click-Tile "widget-$n" }; Check 'coché une fois posé' ((State 'widget-clock') -eq 'activé'); Theme 'Mon PC'; foreach ($n in 'battery', 'perf') { Click-Tile "widget-$n" }; Theme 'Météo'; Click-Tile 'widget-weather-big'; Theme 'Commandes'; Click-Tile 'widget-music-big'
+Fermer; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S3-bureau'
 foreach ($n in $ids) { "$n : $((@(Win "desk-$n")[0]).Current.BoundingRectangle)"; Check "widget $n visible sur le bureau" (Visible "desk-$n") }
 $r = @($ids | % { (@(Win "desk-$_")[0]).Current.BoundingRectangle }); $touche = $false; for ($i = 0; $i -lt 6; $i++) { for ($j = $i + 1; $j -lt 6; $j++) { $x = [Windows.Rect]::Intersect($r[$i], $r[$j]); if (-not $x.IsEmpty -and $x.Width * $x.Height -gt 0) { $touche = $true } } }; Check 'ils ne se chevauchent pas' (-not $touche)
 # Rien ne se superpose : les widgets s'effacent sous un panneau, et le menu Démarrer et un panneau ne restent pas ouverts ensemble
@@ -700,6 +708,32 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outsi
 $h = (@(Win 'desk-clock')[0]).Current.BoundingRectangle; . Relancer; Check 'gardés à leur place après un redémarrage' ((@(Win 'desk-clock')[0]).Current.BoundingRectangle -eq $h -and @((Reglages).Widgets).Count -eq 6); foreach ($n in $ids) { Check "$n revenu" (Visible "desk-$n") }
 foreach ($n in $ids) { $c = Center (@(Win "desk-$n")[0]); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Retirer'; Start-Sleep 1; Check "$n retiré" (@(Win "desk-$n").Count -eq 0) }; Check 'plus aucun dans les réglages' (@((Reglages).Widgets | ? { $_ }).Count -eq 0)
 
+# Tous les widgets, thème par thème : posés, visibles, sans se chevaucher, puis retirés d'un coup
+function Bouton($id, $nom) { $w = @(Win "desk-$id")[0]; $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom)); if (-not $e) { throw "Bouton absent sur $id : $nom" }; $c = Center $e; Click-At $c[0] $c[1] }
+function Ouvrir-Widget($id) { $c = (@(Win "desk-$id")[0]).Current.BoundingRectangle; Click-At ($c.X + 24) ($c.Y + 20); Start-Sleep 1 }
+$total = 0; $num = 0
+foreach ($sujet in $themes) {
+  $num++; Outil 'widgets'; Start-Sleep 1; Theme $sujet; Start-Sleep 2; [U]::SetCursorPos(300, 500) | Out-Null; Shot "SG$num-choix"
+  $noms = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like 'widget-*') { $e.Current.AutomationId } } })
+  foreach ($n in $noms) { (Tile $n).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 250 }; Fermer; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot "SG$num-bureau"
+  $w = @($A::RootElement.FindAll($T::Children, $c1) | ? { $_.Current.AutomationId -like 'desk-*' }); $total += $w.Count; "$sujet : $($w.Count) widgets ($(($w | % { $_.Current.AutomationId.Substring(5) }) -join ', '))"; Check "$sujet : tous posés" ($w.Count -eq $noms.Count)
+  $r = @($w | % { $_.Current.BoundingRectangle }); $touche = 0; for ($i = 0; $i -lt $r.Count; $i++) { for ($j = $i + 1; $j -lt $r.Count; $j++) { $x = [Windows.Rect]::Intersect($r[$i], $r[$j]); if (-not $x.IsEmpty -and $x.Width * $x.Height -gt 0) { $touche++ } } }; Check "$sujet : aucun ne se chevauche" ($touche -eq 0); $q = @($r | % { "$($_.Height)" } | Select-Object -Unique); Check "$sujet : tous de la même hauteur ($($q -join ', '))" ($q.Count -eq 1)
+  if ($sujet -eq 'Temps') {
+    Bouton 'timer' 'Démarrer le minuteur'; Bouton 'watch' 'Démarrer le chronomètre'; Start-Sleep 3; "Minuteur $(Texte 'timer-left'), chronomètre $(Texte 'watch-time')"; Check 'le minuteur descend' ((Texte 'timer-left') -match '^09:5'); Check 'le chronomètre avance' ((Texte 'watch-time') -match '^00:0[2-9]')
+    Ouvrir-Widget 'timer'; Shot 'SG1-minuteur'; Click-Named-Button '1 min'; Start-Sleep 2; Check 'un autre temps' ((Texte 'timer-left') -match '^00:5'); Bouton 'timer' 'Remettre à zéro'; Bouton 'watch' 'Remettre à zéro'; Ouvrir-Widget 'countdown'; Shot 'SG1-rebours'; Outside; Ouvrir-Widget 'world'; Shot 'SG1-villes'; Outside
+  }
+  if ($sujet -eq 'Commandes') {
+    foreach ($k in '7', '×', '8', '=') { Bouton 'calc' "Touche $k" }; "Calculatrice : $(Texte 'calc-show')"; Check 'la calculatrice compte' ((Texte 'calc-show') -eq '56'); Bouton 'quick' 'Garder l''écran allumé'; Check 'un bouton rapide agit' ((State 'quick-awake') -eq 'activé'); Bouton 'quick' 'Garder l''écran allumé'
+    Bouton 'modes' 'Mode Travail'; Start-Sleep 2; Shot 'SG4-mode'; Bouton 'modes' 'Mode Travail'
+  }
+  if ($sujet -eq 'Perso') {
+    Ouvrir-Widget 'todo'; [Windows.Forms.SendKeys]::SendWait('Acheter du pain{ENTER}'); [Windows.Forms.SendKeys]::SendWait('Appeler maman{ENTER}'); Start-Sleep 1; Shot 'SG6-taches'; Outside; Ouvrir-Widget 'note'; [Windows.Forms.SendKeys]::SendWait('Penser aux billets de train'); Start-Sleep 1; Shot 'SG6-note'; Outside; Start-Sleep 1
+    Bouton 'todo' 'Fait : Acheter du pain'; Bouton 'water' 'Un verre d''eau'; Bouton 'water' 'Un verre d''eau'; Start-Sleep 1; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SG6-remplis'; $j = Reglages; Check 'les tâches sont gardées' (@($j.Jobs).Count -eq 2 -and $j.Jobs[0].Done -and -not $j.Jobs[1].Done); Check 'la note aussi' ($j.Note -eq 'Penser aux billets de train'); Check 'les verres sont comptés' ($j.Water -eq 2)
+  }
+  Outil 'widgets'; Start-Sleep 1; Click-Named-Button 'Tout retirer'; Start-Sleep 1; Fermer; Check "$sujet : tous retirés" (@($A::RootElement.FindAll($T::Children, $c1) | ? { $_.Current.AutomationId -like 'desk-*' }).Count -eq 0)
+}
+"Widgets essayés : $total"
+
 # Deux couleurs, puis on recopie la première
 $codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Outil 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
 Click-Tile 'tools'; Start-Sleep 1; $c = Center (Tile 'tool-pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'J5-liste'; Check 'clic droit sur la pipette : la liste des couleurs' ((By-Id 'color').Count -eq 2 -and -not (Tile 'tool-pick')); Click-Tile 'cc-back'; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
@@ -707,7 +741,7 @@ $c = Center $l[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic la recopi
 
 # Historique : une notification du dock, gardée après un redémarrage, puis effacée
 Check 'une couleur copiée n''y est pas notée' ((Tile 'bell').Current.Name -eq 'Notifications')
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'à revoir' ((Tile 'bell').Current.Name -eq 'Notifications (1)')
+Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'à revoir' ((Tile 'bell').Current.Name -eq 'Notifications (1)')
 Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarrage' ((Tile 'bell').Current.Name -eq 'Notifications (1)'); Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J6-historique'; Check 'elle est dans la liste' ((By-Id 'past').Count -eq 1)
 Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
 Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
@@ -775,7 +809,7 @@ if (Get-Service WSearch -ErrorAction SilentlyContinue) {
   $n = try { $k = New-Object Data.OleDb.OleDbConnection "Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"; $k.Open(); $q = $k.CreateCommand(); $q.CommandText = "SELECT TOP 40 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName, '`"devis*`"') ORDER BY System.DateModified DESC"; $r = $q.ExecuteReader(); $i = 0; while ($r.Read()) { $i++ }; $i } catch { "erreur : $_" }
   "Index de Windows : $((Get-Service WSearch).Status), réponses : $n"; Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers, index en marche' { (By-Id 'find-file').Count -eq 2 }; Keys 0x1B
 }
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.SetFocus(); Start-Sleep 1; Shot 'S5-reglage'; Outside
+Ouvrir 'keys'; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.SetFocus(); Start-Sleep 1; Shot 'S5-reglage'; Fermer
 Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 if ($Partie -in 0, 3) {
@@ -786,10 +820,10 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 # Lance la partie : attend que le jeu couvre l'écran, puis clique dedans pour qu'il passe au premier plan.
 function Jouer($g) { Set-Content $go 1; $t0 = Get-Date; do { Start-Sleep -Milliseconds 100; $g.Refresh(); $ouvert = $g.MainWindowHandle -ne 0 } until ($ouvert -or ((Get-Date) - $t0).TotalSeconds -gt 15); "Jeu ouvert en $([int]((Get-Date) - $t0).TotalMilliseconds) ms" | Out-Host; Click-At 700 500; Check 'le jeu est au premier plan' ([Fg]::Pid() -eq $g.Id) | Out-Host }
 $jeu = Jeu
-Start-Sleep 3; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '18-reglages'
+Start-Sleep 3; Ouvrir 'look'; Shot 'S18-reglages'
 Check 'pas de notification au départ' (-not (Toast-On))
-Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
-Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
+Click-Tile 'set-notifs'; Start-Sleep 1; Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
+Fermer; Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
 Jouer $jeu; Start-Sleep 1; Shot '21-en-jeu'
 Check 'en jeu : pas de notification' (-not (Toast-On)); Check 'en jeu : pas de dock' (-not (Tile 'settings'))
 Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](Tile 'settings'))
@@ -798,10 +832,10 @@ foreach ($i in 1..5) {
   $ms = [int]((Get-Date) - $t0).TotalMilliseconds; "Partie $i : dock caché $ms ms après le clic (plus 700)"; Check "partie $i : le dock se cache vite" ($ms -lt 1500)
   Remove-Item $go; $t0 = Get-Date; while (-not (Tile 'settings') -and ((Get-Date) - $t0).TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }; Check "partie $i : il revient" ([bool](Tile 'settings'))
 }
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; Start-Sleep 1; $w = @(Win 'notif')[0]; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); $x0 = [int]($q.X + 120); $y0 = [int]($q.Y + $q.Height / 2)
+Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; Start-Sleep 1; $w = @(Win 'notif')[0]; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); $x0 = [int]($q.X + 120); $y0 = [int]($q.Y + $q.Height / 2)
 Glide $x0 $y0 ($x0 + 50) $y0; Start-Sleep 1; Check 'notification à peine poussée : elle revient' ((Toast-On) -and [Slide]::Far -gt $q.X + 30 -and [math]::Abs(@(Win 'notif')[0].Current.BoundingRectangle.X - $q.X) -le 1)
 Glide $x0 $y0 ($x0 + 180) $y0 '2A-pousser-notification'; Start-Sleep 1; "Notification poussée : de $($q.X) à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and -not (Toast-On) -and [Slide]::Far -gt $q.X + 200)
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
 
 # Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer
 $jeu = Jeu; Start-Sleep 2; Jouer $jeu; Start-Sleep 2; Check 'le dock est caché par le jeu' (-not (Tile 'settings'))
@@ -811,7 +845,7 @@ Remove-Item $go; Start-Sleep 3; Check 'et il revient après la partie' ([bool](T
 
 # 5 bis. Raccourci clavier
 Keys 0x11 0x12 0x44; Check 'Ctrl + Alt + D ouvre Paramètres' ([bool](Tile 'cc-net')); Keys 0x11 0x12 0x44; Check 'et le referme' (-not (Tile 'cc-net'))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Raccourci*'; Keys 0x11 0x12 0x4B; Shot '22-raccourci'; Outside
+Ouvrir 'keys'; Click-Row 'Raccourci Paramètres*'; Keys 0x11 0x12 0x4B; Shot 'S22-raccourci'; Fermer
 Keys 0x11 0x12 0x44; Check 'l''ancien raccourci ne fait plus rien' (-not (Tile 'cc-net')); Keys 0x11 0x12 0x4B; Check 'le nouveau raccourci marche' ([bool](Tile 'cc-net')); Outside
 
 # 5 ter. Musique : un faux lecteur annonce un titre à Windows
@@ -833,11 +867,11 @@ Start-Sleep 6; Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500)
 $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'
 Check 'le titre en cours est dans le panneau' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
 Outside; Check 'pas dans le dock au départ' (-not (Tile 'music'))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Musique : *'; Start-Sleep 1; Click-Row 'Dans le dock'; Start-Sleep 1; Shot '53-musique-choix'; Outside; Start-Sleep 2
+Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Shot 'S53-musique-choix'; Fermer; Start-Sleep 2
 Check 'la musique est dans le dock' ([bool](Tile 'music')); Click-Tile 'settings'; Start-Sleep 2; Check 'et plus dans Paramètres' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Outside
 Click-Tile 'music'; Start-Sleep 2; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '54-musique-dock'; Check 'le lecteur s''ouvre' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
-Outside; Outil 'widgets'; Start-Sleep 1; Click-Tile 'widget-music-big'; Outside; Keys 0x5B 0x44; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S0-widget-musique'
-$w = @(Win 'desk-music')[0]; Check 'le widget Musique a ses boutons' ([bool]($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Suivant')))); Outil 'widgets'; Start-Sleep 1; Click-Tile 'widget-music-big'; Start-Sleep 1; Outside; Check 'un deuxième clic le retire' (@(Win 'desk-music').Count -eq 0); Keys 0x5B 0x44; Start-Sleep 1; Click-Tile 'music'; Start-Sleep 1
+Outside; Outil 'widgets'; Start-Sleep 1; Click-Tile 'widgets-Commandes'; Click-Tile 'widget-music-big'; Click-Tile 'widget-music'; Fermer; Keys 0x5B 0x44; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S0-widget-musique'
+$w = @(Win 'desk-music') | ? { $_.Current.BoundingRectangle.Width -gt 300 }; Check 'le widget Musique a ses boutons' ([bool]($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Suivant')))); Outil 'widgets'; Start-Sleep 1; Click-Tile 'widget-music-big'; Click-Tile 'widget-music'; Start-Sleep 1; Fermer; Check 'un deuxième clic le retire' (@(Win 'desk-music').Count -eq 0); Keys 0x5B 0x44; Start-Sleep 1; Click-Tile 'music'; Start-Sleep 1
 Set-Content "$env:TEMP\pause" 1; Start-Sleep 3; Shot '55-musique-pause'; Outside
 Outside; Stop-Process $lect; Start-Sleep 2; Click-Tile 'settings'; Start-Sleep 2
 Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Check 'et la pochette quitte le dock' (-not (Tile 'music')); Outside
@@ -850,7 +884,7 @@ Check 'téléchargement terminé' (Wait-Toast 'Téléchargement terminé*film.mp
 
 # 5 quinquies. Mise à jour en un clic, sur une copie du dock
 if ($Maj) {
-  Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Mise à jour*'; Check 'pas de version plus récente' (Wait-Toast 'Docks est à jour*'); Outside
+  Ouvrir 'update'; Shot 'S88-maj'; Click-Tile 'set-check'; Check 'pas de version plus récente' (Wait-Toast 'Docks est à jour*'); Fermer
   Stop-Process $p; Start-Sleep 1; $dir = "$env:LOCALAPPDATA\essai-maj"; New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $Exe "$dir\Docks.exe"
   Set-ItemProperty $run Docks "`"$Exe`"" # activé autrefois depuis une autre copie
   $p = Start-Process "$dir\Docks.exe" -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
