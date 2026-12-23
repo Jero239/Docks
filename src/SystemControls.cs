@@ -51,7 +51,13 @@ namespace Docks
             catch (Exception e) { Log.Write("Ne pas déranger (écriture)", e); }
             return false;
         }
-        static IQuietHoursSettings Service() => (IQuietHoursSettings)new QuietHoursSettings();
+        static IQuietHoursSettings Service()
+        {
+            // Le service de Windows s'arrête quand il ne sert pas ; le premier appel peut échouer le temps qu'il redémarre.
+            for (int i = 0; ; i++)
+                try { return (IQuietHoursSettings)new QuietHoursSettings(); }
+                catch (COMException) when (i < 3) { Thread.Sleep(120); }
+        }
 
         [ComImport, Guid("F53321FA-34F8-4B7F-B9A3-361877CB94CF")] class QuietHoursSettings { }
         [ComImport, Guid("6BFF4732-81EC-4FFB-AE67-B6C1BC29631F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
