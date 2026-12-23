@@ -26,6 +26,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
 | Écrans | La luminosité de chaque écran ; éclairage nocturne |
 | Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |
+| Musique en cours | Titre, pochette, pause, précédent, suivant. N'apparaît que si quelque chose joue |
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
@@ -33,7 +34,18 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. Glisse une icône de haut en bas pour la déplacer, vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages du dock › Applications retirées*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
-**Notifications** : une alerte en haut à droite quand la batterie de la souris passe à 20 %, puis à 10 %, et quand la charge est finie. Elle part seule après 8 secondes, ou d'un clic. Elle s'affiche même en mode *Ne pas déranger* ; pour la couper : *Réglages › Notifications de batterie*.
+**Raccourci clavier** : `Ctrl + Alt + D` ouvre et ferme Paramètres depuis n'importe où. Pour le changer : *Réglages › Raccourci*, puis appuie sur les touches voulues (`Suppr` : aucun). Les touches `F13` à `F24` marchent seules, pratiques pour un Stream Deck. Le raccourci est rendu aux jeux pendant une partie.
+
+**Notifications**, en haut à droite, une à la fois :
+
+- batterie de la souris à 20 %, puis 10 %, et charge finie ;
+- batterie d'un appareil Bluetooth à 20 %, puis 10 % ;
+- téléchargement terminé (un clic montre le fichier) ;
+- disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque.
+
+Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications…*.
+
+**Mise à jour** : télécharge le nouveau `Docks.zip`. Le dock le repère dans Téléchargements et propose de l'installer ; un clic sur la notification suffit. Aussi dans *Réglages › Mise à jour…*. N'accepte que si tu viens de télécharger cette version toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où vient le fichier.
 
 Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 
@@ -48,6 +60,8 @@ Si la batterie n'apparaît pas : clic sur la case › **Diagnostic…**. Un fich
 ```
 dotnet build src/Docks.csproj -c Release
 ```
+
+Augmente `Version` dans `src/Docks.csproj` à chaque version livrée, sinon la mise à jour ne la proposera pas.
 
 `test/ui.ps1` lance le dock sur un vrai bureau Windows, ouvre chaque panneau, teste le glisser-déposer et prend des captures. GitHub Actions le fait à chaque envoi.
 
