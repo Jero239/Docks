@@ -298,7 +298,8 @@ namespace Docks
                     behind.TryGetValue(h, out int n); behind[h] = ++n; if (n % 3 == 0) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE | 0x4000 /*sans attendre*/);
                 }
         }
-        static bool Covers(IntPtr h, System.Drawing.Rectangle m)
+        /// <summary>Cette fenêtre occupe tout cet écran, en plein écran.</summary>
+        public static bool Covers(IntPtr h, System.Drawing.Rectangle m)
         {
             if (h == IntPtr.Zero) return false;
             Native.GetWindowThreadProcessId(h, out var pid);

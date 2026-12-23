@@ -66,6 +66,10 @@ namespace Docks
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); } };
         }
 
+        /// <summary>Au-dessus d'une case d'un dock du bas, au lieu d'à gauche de celui de droite.</summary>
+        public void Over(int x, int bottom) => over = (x, bottom);
+        (int x, int bottom)? over;
+
         public bool IsMenuOf(Delegate b) => built != null && built.Method != b.Method;
 
         /// <param name="alone">Au milieu de l'écran au lieu d'à côté du dock.</param>
@@ -76,6 +80,7 @@ namespace Docks
             // Placée d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
             var h = new WindowInteropHelper(this).EnsureHandle();
             Native.SetWindowPos(h, IntPtr.Zero, right - 340, centerY, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
+            if (over is (_, int low)) MaxHeight = (low - area.Top) / scale - 8;
             if (alone) { this.scale = scale = Native.GetDpiForWindow(h) / 96.0; MaxHeight = area.Height * .75 / scale; }
             card.Child = build(this);
             Opacity = Theme.Motion ? 0 : 1;
@@ -99,6 +104,7 @@ namespace Docks
             int w = (int)Math.Ceiling(ActualWidth * scale), h = (int)Math.Ceiling(ActualHeight * scale), m = (int)(8 * scale);
             var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
             if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
+            if (over is (int x, int bottom)) { r.Left = Math.Max(area.Left + m, Math.Min(area.Right - m - w, x - w / 2)); r.Top = Math.Max(area.Top + m, bottom - h); }
             if (other is int o && r.Left < area.Left + m) r.Left = Math.Min(o, area.Right - m - w);
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);

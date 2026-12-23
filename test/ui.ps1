@@ -88,6 +88,7 @@ if (($got -join ' ') -ne 'steam.exe x.exe Discord.exe outil') { throw "Programme
 Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
+if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -917,6 +918,60 @@ if ($Maj) {
   $fixe = "$env:LOCALAPPDATA\Programs\Docks\Docks.exe"; Relancer "$z\Docks.exe"; Check 'depuis le zip : tourne à une place fixe' ($p.Path -eq $fixe -and (Tile 'settings')); Check 'et Windows la lancera' ((Get-ItemProperty $run).Docks -eq "`"$fixe`"")
 }
 
+}
+if ($Partie -eq 14) {
+# Docks principaux : un en bas de chaque écran, à la place de la barre de Windows, qui revient toujours
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Bw { public struct R { public int L, T, D, B; } [DllImport("user32")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32")] public static extern bool IsIconic(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32")] public static extern bool SystemParametersInfo(int a, int b, ref R r, int f); }'
+function Barre { [Bw]::IsWindowVisible([Bw]::FindWindow('Shell_TrayWnd', [NullString]::Value)) }
+function Devant { $s = New-Object Text.StringBuilder 200; [void][Bw]::GetClassName([Bw]::GetForegroundWindow(), $s, 200); $s.ToString() }
+function Bas { $r = New-Object Bw+R; [void][Bw]::SystemParametersInfo(48, 0, [ref]$r, 0); $r.B }
+function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }
+function Cases { @(foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { $e.Current.AutomationId }) }
+function Case-De($like) { foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like $like) { return $e } } }
+function Repos { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1 }
+function Clic($like, $droit) { Repos; $c = Center (Case-De $like); Click-At $c[0] $c[1] $droit }
+function Suivre { $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
+
+Attendre 'la barre de Windows est cachée' { -not (Barre) }; Start-Sleep 2; Shot 'D1-dock-principal'; "Cases : $((Cases) -join ', ')"; "Bas de la zone de travail : $(Bas)"
+Check 'un seul dock pour un seul écran' (@(Win 'main').Count -eq 1); Check 'la place est réservée au dock' ((Bas) -ge 1000 -and (Bas) -le 1016)
+Check 'Démarrer, recherche, icônes, réseau et heure y sont' (-not ('main-start', 'main-find', 'main-more', 'main-state', 'main-time' | ? { (Cases) -notcontains $_ })); Check 'et des applications épinglées' ([bool](Case-De 'pin:*'))
+Check 'le Bloc-notes, déjà dans le dock de droite, n''y est pas répété' (-not (Case-De 'win:*notepad*'))
+
+# Menu Démarrer : au clavier, puis avec la case
+Keys 0x5B; Start-Sleep 2; Shot 'D2-demarrer'; "Devant : $(Devant)"; Check 'la touche Windows ouvre le menu Démarrer' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); Check 'sans faire revenir la barre' (-not (Barre)); Keys 0x1B; Start-Sleep 1
+Clic 'main-start'; Start-Sleep 1; Check 'la case aussi' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); $c = Center (Case-De 'main-start'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le referme' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Check 'la barre reste cachée' (-not (Barre))
+
+# Fenêtres : quand le dock de droite les laisse
+Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'le Bloc-notes y vient si les doublons sont permis' { Case-De 'win:*notepad*' }
+Repos; $c = Center (Case-De 'win:*notepad*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'D3-apercu'; $ap = Tile 'peek-window'; Check 'ses fenêtres se montrent au survol' ([bool]$ap); Check 'au-dessus du dock' ($ap.Current.BoundingRectangle.Bottom -lt 1000)
+$h = $note.Refresh(); $h = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle; Clic 'win:*notepad*'; if (-not [Bw]::IsIconic($h)) { Clic 'win:*notepad*' }; Check 'un clic réduit la fenêtre de devant' ([Bw]::IsIconic($h)); Clic 'win:*notepad*'; Check 'un autre la ramène' (-not [Bw]::IsIconic($h) -and [Bw]::GetForegroundWindow() -eq $h)
+Clic 'win:*notepad*' $true; Start-Sleep 1; Shot 'D3-menu'; Click-Row 'Garder dans le dock'; Attendre 'gardé dans le dock' { Case-De 'pin:*notepad*' }
+# Ranger, puis retirer en glissant
+$ordre = { @((Cases) | ? { $_ -like 'pin:*' }) }; $av = & $ordre; $c = Center (Case-De 'pin:*notepad*'); $d = Center (Case-De $av[0].Replace('[', '`[')); Drag ([int]$c[0]) ([int]$c[1]) ([int]$d[0] - 30) ([int]$c[1]); "Avant : $($av -join ', ') ; après : $((& $ordre) -join ', ')"; Check 'glisser une case la range ailleurs' ((& $ordre)[0] -like 'pin:*notepad*')
+$c = Center (Case-De 'pin:*notepad*'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] - 220) 'D3-retirer'; Check 'la glisser vers le haut la retire' (-not (Case-De 'pin:*notepad*'))
+Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer
+
+# Panneaux
+Clic 'main-state'; Start-Sleep 1; Shot 'D4-parametres'; $e = Tile 'cc-settings'; Check 'Paramètres s''ouvre au-dessus' ($e -and $e.Current.BoundingRectangle.Bottom -lt 1000); $c = Center (Case-De 'main-state'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le ferme' (-not (Tile 'cc-settings'))
+Clic 'main-time'; Start-Sleep 1; Shot 'D5-heure'; Outside; Clic 'main-find'; Start-Sleep 1; Shot 'D5-recherche'; Keys 0x1B; Start-Sleep 1
+
+# Les icônes de Windows : la barre revient un instant, puis repart
+Clic 'main-more'; [U]::SetCursorPos(1700, 1060) | Out-Null; Start-Sleep 2; Shot 'D6-icones'; $r = New-Object Bw+R; [void][Bw]::GetWindowRect([Bw]::FindWindow('Shell_TrayWnd', [NullString]::Value), [ref]$r); "Barre : $($r.T) à $($r.B)"; Check 'la barre de Windows se montre' ((Barre) -and $r.T -lt 1060); Repos; Attendre 'puis repart' { -not (Barre) }; Start-Sleep 1; Shot 'D6-retour'
+
+# Un jeu en plein écran
+$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'; `$f.TopMost = `$true; `$f.BackColor = 'DarkGreen'; `$f.Add_Shown({ `$f.Activate() }); [Windows.Forms.Application]::Run(`$f)"
+Start-Sleep 6; Click-At 700 500; Attendre 'en jeu : pas de dock principal' { -not (Case-De 'main-start') }; Shot 'D7-jeu'; Stop-Process $jeu; Attendre 'il revient après' { Case-De 'main-start' }
+
+# Réglages : rendre la barre, la remplacer à nouveau
+Ouvrir 'main'; Shot 'D8-reglages'; Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage coupé : la barre de Windows revient' { (Barre) -and @(Win 'main').Count -eq 0 }; Start-Sleep 2; "Bas : $(Bas)"; Shot 'D8-barre-rendue'; Check 'avec sa place' ((Bas) -eq 1032)
+Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage remis : le dock revient' { -not (Barre) -and @(Win 'main').Count -eq 1 }
+Click-Named 'Masquer automatiquement'; Fermer; Repos; Start-Sleep 2; "Bas, masqué : $(Bas)"; Shot 'D9-masque'; Check 'masqué : toute la hauteur est libre' ((Bas) -ge 1078); [U]::SetCursorPos(960, 1079) | Out-Null; Start-Sleep 2; Shot 'D9-revenu'; Ouvrir 'main'; Click-Named 'Masquer automatiquement'; Fermer; Start-Sleep 1
+
+# Arrêt brutal : le gardien rend la barre. Puis un arrêt normal.
+Check 'le gardien veille' (@(Get-Process Docks).Count -eq 2); "Gardien : $((Get-Process Docks | ? { $_.Id -ne $p.Id }).WorkingSet64 / 1MB) Mo"; Stop-Process -Id $p.Id -Force; Attendre 'arrêt brutal : la barre de Windows revient' { Barre }; Start-Sleep 2; Check 'avec sa place, là aussi' ((Bas) -eq 1032); Check 'et le gardien s''en va' (@(Get-Process Docks -ErrorAction SilentlyContinue).Count -eq 0)
+$p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Check 'relancé : le dock principal est là' (@(Win 'main').Count -eq 1 -and -not (Barre))
+Repos; $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D10-menu'; Outside; $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Attendre 'dock quitté : la barre revient' { Barre }; Start-Sleep 1; Check 'plus rien ne tourne' (@(Get-Process Docks -ErrorAction SilentlyContinue).Count -eq 0)
+$p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()

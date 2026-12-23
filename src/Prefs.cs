@@ -20,7 +20,7 @@ namespace Docks
     {
         static readonly (string id, string name, string glyph, string color, Func<Prefs, UIElement> page)[] sections =
         {
-            ("look", "Apparence", "\uE790", "#0A84FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#5E5CE6", p => p.TheDock()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
+            ("look", "Apparence", "\uE790", "#0A84FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#5E5CE6", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#1E8E9E", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
             ("widgets", "Widgets", "\uF246", "#FF9F0A", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#32ADE6", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF375F", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF453A", p => p.Notices()),
             ("modes", "Modes", "\uE708", "#5856D6", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#6E7681", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#30B158", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0A84FF", p => p.Update()),
         };
@@ -32,6 +32,8 @@ namespace Docks
             if (open == null) { open = new Prefs(dock); open.Go(section ?? last); open.Appear(); return; }
             if (section != null) open.Go(section); if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal; Native.SetForegroundWindow(open.hwnd); open.Activate();
         }
+        /// <summary>La fenêtre, pour que les docks du bas la montrent comme une application.</summary>
+        public static IntPtr Shown => open?.hwnd ?? IntPtr.Zero;
         /// <summary>La rubrique affichée, si la fenêtre se voit.</summary>
         public static string Seen => open != null && open.WindowState != WindowState.Minimized ? last : null;
         /// <summary>Un réglage a changé ailleurs : la page est refaite.</summary>
@@ -188,6 +190,13 @@ namespace Docks
             if (S.Order != null) root.Children.Add(Group(null, Way("\uE72C", "Remettre l'ordre de départ", () => { dock.ResetOrder(); Go("dock"); })));
             return root;
         }
+
+        UIElement Mains() => Ui.Stack(
+            Group(null, Toggle("Remplacer la barre de Windows", MainDocks.Wanted, MainDocks.Set)),
+            !MainDocks.Wanted ? null : Group(null,
+                Slide("Taille des icônes", 28, 80, S.MainSize, v => { S.MainSize = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => S.MainSize + " px"),
+                Toggle("Masquer automatiquement", S.MainHide, v => { S.MainHide = v; Settings.Save(); MainDocks.Sync(); MainDocks.Rest(); })),
+            !MainDocks.Wanted || !(S.MainPins?.Count > 0) ? null : Group("Applications épinglées", S.MainPins.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Retirer", () => { MainDocks.Unpin(f); Go("main"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Retirer " + f.Name); }))).ToArray()));
 
         UIElement Items()
         {

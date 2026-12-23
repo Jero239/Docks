@@ -1,6 +1,6 @@
 # Docks
 
-Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `Docks.exe`, rien à installer.
+Des docks façon macOS pour Windows 11 : un à droite de l'écran, et un en bas de chaque écran à la place de la barre de Windows. Un seul fichier `Docks.exe`, rien à installer.
 
 ## L'utiliser
 
@@ -65,7 +65,13 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
 
-**Barre de Windows sans doublon** : une appli montrée par le dock n'a plus de bouton dans la barre de Windows ; il y revient si l'appli quitte le dock ou si le dock se ferme. `Alt + Tab` et `Win + Tab` montrent toujours toutes les fenêtres : les boutons reviennent dans la barre le temps du choix, et aussi pendant un jeu ou devant une application lancée en administrateur. Une appli *épinglée* à la barre y garde son icône : clic droit › *Désépingler de la barre des tâches*. Les deux se coupent dans *Réglages*.
+**Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées, celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure et la date.
+- *Applications* : clic pour ouvrir, passer devant ou réduire ; clic droit pour garder, retirer ou fermer ; glisser pour ranger, ou loin vers le haut pour retirer. Un point orange : elle demande ton attention. Un programme ou un raccourci glissé dessus s'épingle ; un fichier tenu un instant sur une application la fait passer devant.
+- La *flèche* (écran principal) fait revenir la barre de Windows un instant, pour les petites icônes que seul Windows sait afficher.
+- Il s'efface devant un jeu ou une vidéo en plein écran, sur l'écran concerné seulement.
+- *Réglages › Docks principaux* : taille, masquage automatique, et retour à la barre de Windows. Elle revient aussi dès que Docks se ferme, même brutalement : un second `Docks.exe`, minuscule, ne sert qu'à ça.
+
+**Barre de Windows sans doublon** (quand elle n'est pas remplacée) : une appli montrée par le dock n'a plus de bouton dans la barre de Windows ; il y revient si l'appli quitte le dock ou si le dock se ferme. `Alt + Tab` et `Win + Tab` montrent toujours toutes les fenêtres : les boutons reviennent dans la barre le temps du choix, et aussi pendant un jeu ou devant une application lancée en administrateur. Une appli *épinglée* à la barre y garde son icône : clic droit › *Désépingler de la barre des tâches*. Les deux se coupent dans *Réglages*.
 
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 

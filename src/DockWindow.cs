@@ -95,14 +95,14 @@ namespace Docks
                 dragOut.Stop(); if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); Widgets.Place(); Loose.Place(); }));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); }));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
         }
 
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
         void Rest()
         {
-            Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
+            MainDocks.Start(this); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 
@@ -181,12 +181,12 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
+        public void Quit() { Recorder.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
-        public void SettingsChanged() { BuildTiles(); Place(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
+        public void IconsChanged() { MainDocks.IconsChanged(); foreach (var t in tiles) t.Repaint?.Invoke(); }
+        public void SettingsChanged() { BuildTiles(); Place(); MainDocks.Sync(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
         public void TrayChanged() { Settings.Save(); TrayFaces(); Loose.Refresh(); }
         public void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
 
@@ -298,7 +298,7 @@ namespace Docks
             return t;
         }
 
-        async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
+        public static async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
         {
             t.Repaint = () => LoadIcon(t, path, fallback, plain);
             var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && !plain && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
@@ -441,7 +441,7 @@ namespace Docks
             Awake.Tick(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
-            if (hiddenForGame) return;
+            if (hiddenForGame) { MainDocks.Scan(null); return; }
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
             ScanWindows(); ReadMusic();
@@ -525,7 +525,7 @@ namespace Docks
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
             Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
-            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
@@ -738,9 +738,12 @@ namespace Docks
                 t.Windows = t.Fav != null ? (map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>()) : t.Id.StartsWith("run:") && loose.TryGetValue(t.Id.Substring(4), out l) ? l : new List<AppWindow>();
                 if (t.Dot != null) t.Dot.Visibility = t.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
             }
-            ClearTaskbar(); if (!InPlay) Running.Bars(all);
+            if (!MainDocks.On) { ClearTaskbar(); if (!InPlay) Running.Bars(all); } else { Taskbar.Restore(); MainDocks.Scan(all); }
         }
-        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
+        public void ClearTaskbar() => Taskbar.Without(!MainDocks.On && S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
+
+        /// <summary>Les fenêtres que ce dock montre déjà sur son écran : celui du bas ne les répète pas.</summary>
+        public HashSet<IntPtr> OnMySide() => new HashSet<IntPtr>(S.ClearTaskbar && !S.AutoHide && !hiddenForGame ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]);
 
         // ---- Aperçu des fenêtres
         Peek peek; Tile resting; double restSince, awaySince; readonly DispatcherTimer peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
@@ -805,10 +808,19 @@ namespace Docks
         {
             await CloseStart(); panel?.Dismiss(); var a = WinForms.Screen.FromRectangle(at).WorkingArea; var p = Show(null); p.Open(page, at.Left - (int)(8 * k), at.Top + at.Height / 2, a, k); p.Turn(at.Right + (int)(8 * k));
         }
+        public bool PanelOn => panel != null;
+        public void ClosePanel() => panel?.Dismiss();
+        /// <summary>Ouvre un panneau au-dessus d'une case d'un dock du bas ; un second clic le referme.</summary>
+        public async void OpenAbove(Tile t, Func<PanelWindow, UIElement> page, int x, int bottom, System.Drawing.Rectangle area, double k)
+        {
+            await CloseStart(); var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
+            bool same = panel != null && panelTile == t && !panel.IsMenuOf(page); panel?.Dismiss(); if (same) return;
+            HideBubble(); var p = Show(t); p.Over(x, bottom); p.Open(page, x, bottom, area, k);
+        }
         PanelWindow Show(Tile t)
         {
             var p = new PanelWindow(); panel = p; panelTile = t;
-            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } }; return p;
+            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; MainDocks.Rest(); Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } }; return p;
         }
         void GetCursor(out double y) { Native.GetCursorPos(out var p); Native.GetWindowRect(hwnd, out var r); y = (p.Y - r.Top) / pxScale; }
 

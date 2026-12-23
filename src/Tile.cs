@@ -54,6 +54,9 @@ namespace Docks
         /// <summary>Hauteur par rapport à la largeur ; seule la case de l'heure est plus haute que large.</summary>
         public double Tall { get => tall; set { tall = value; Height = Design * value; } }
         double tall = 1;
+        /// <summary>Largeur par rapport à la hauteur, dans les docks du bas.</summary>
+        public double Long { get => wide; set { wide = value; Width = Design * value; } }
+        double wide = 1;
         public double High => Size * tall;
 
         public bool IsSeparator => Kind == TileKind.Separator;

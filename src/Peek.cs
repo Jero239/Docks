@@ -19,7 +19,7 @@ namespace Docks
         protected override bool Slides => false;
 
         /// <param name="middle">Hauteur de la case, en pixels de l'écran.</param>
-        public Peek(Tile tile, List<AppWindow> windows, int right, int middle, System.Drawing.Rectangle area, Action<IntPtr> open) : base("peek", "Fenêtres ouvertes", new Thickness(6))
+        public Peek(Tile tile, List<AppWindow> windows, int right, int middle, System.Drawing.Rectangle area, Action<IntPtr> open, bool above = false) : base("peek", "Fenêtres ouvertes", new Thickness(6))
         {
             Tile = tile; var h = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
             var list = windows.Take(Most).ToList(); int columns = list.Count > 3 ? 2 : 1; var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = columns };
@@ -39,7 +39,8 @@ namespace Docks
                 AutomationProperties.SetName(b, w.Title); AutomationProperties.SetAutomationId(b, "peek-window"); b.Click += (s, e) => open(w.Hwnd); grid.Children.Add(b);
             }
             Body = grid;
-            Appear(right, middle, () => MoveTo(right, Math.Max(area.Top + 8, Math.Min(area.Bottom - High - 8, middle - High / 2))));
+            if (above) Appear(right, middle - 160, () => MoveTo(Math.Max(area.Left + 8 + Across, Math.Min(area.Right - 8, right + Across / 2)), Math.Max(area.Top + 8, middle - High))); // au-dessus d'une case du bas : « right » est son milieu, « middle » où s'arrêter
+            else Appear(right, middle, () => MoveTo(right, Math.Max(area.Top + 8, Math.Min(area.Bottom - High - 8, middle - High / 2))));
             foreach (var (_, place, thumb) in shown.Where(x => x.thumb != IntPtr.Zero))
             {
                 var r = place.TransformToAncestor(this).TransformBounds(new Rect(place.RenderSize)); r.Scale(k, k);

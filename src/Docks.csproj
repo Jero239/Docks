@@ -11,6 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Docks</AssemblyName>
     <RootNamespace>Docks</RootNamespace>
+    <StartupObject>Docks.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- À augmenter à chaque version livrée : la mise à jour en un clic compare ce numéro. -->
