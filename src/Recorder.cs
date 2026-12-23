@@ -80,6 +80,7 @@ namespace Docks
                     n = Math.Max(n, (Now() - start) * Fps / Second); long wait = (n + 1) * Second / Fps - (Now() - start); if (wait > 0) Thread.Sleep((int)(wait / 10000));
                 }
                 if (cancel) return null;
+                if (loop != null) { Thread.Sleep(30); loop.End(writer, audio, Now() - start); }
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 11))(writer)); // Finalize
                 return new Movie { Path = path, Poster = poster, Length = TimeSpan.FromTicks(last + Second / Fps) };
             }
@@ -164,7 +165,7 @@ namespace Docks
         /// <summary>Le son qui sort du PC. Windows ne donne rien quand tout est muet : les trous sont remplis de silence, pour rester calé sur l'image.</summary>
         sealed class Loop : IDisposable
         {
-            IntPtr client, reader; long start, sent;
+            IntPtr client, reader; long start, sent; int fade = -1;
             public static Loop Open()
             {
                 var l = new Loop();
@@ -193,8 +194,18 @@ namespace Docks
                 }
                 long late = now * Rate / Second - sent; if (late > Rate / 2) Silence(writer, stream, late - Rate / 4);
             }
+            /// <summary>Coupé net, le son finirait par un grésillement : il s'éteint en un centième de seconde, puis un peu de silence vide l'encodeur.</summary>
+            public void End(IntPtr writer, int stream, long now) { fade = Rate / 100; Pump(writer, stream, now); Silence(writer, stream, 4096); }
             void Silence(IntPtr writer, int stream, long n) { while (n > 0) { int k = (int)Math.Min(n, Rate / 10); Put(writer, stream, IntPtr.Zero, k); n -= k; } }
-            void Put(IntPtr writer, int stream, IntPtr data, int n) { Write(writer, stream, data, n * Block, sent * Second / Rate, n * Second / Rate); sent += n; }
+            void Put(IntPtr writer, int stream, IntPtr data, int n)
+            {
+                if (fade >= 0 && data != IntPtr.Zero)
+                {
+                    var c = new short[n * 2]; Marshal.Copy(data, c, 0, c.Length); for (int i = 0; i < n; i++) { c[2 * i] = (short)(c[2 * i] * fade * 100 / Rate); c[2 * i + 1] = (short)(c[2 * i + 1] * fade * 100 / Rate); if (fade > 0) fade--; }
+                    fixed (short* q = c) Write(writer, stream, (IntPtr)q, n * Block, sent * Second / Rate, n * Second / Rate); sent += n; return;
+                }
+                Write(writer, stream, data, n * Block, sent * Second / Rate, n * Second / Rate); sent += n;
+            }
             public void Dispose() { if (client != IntPtr.Zero) ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(client, 11))(client); Free(reader); Free(client); reader = client = IntPtr.Zero; }
         }
 
