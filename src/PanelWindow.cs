@@ -97,14 +97,14 @@ namespace Docks
             if (other is int o && r.Left < area.Left + m) r.Left = Math.Min(o, area.Right - m - w);
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            backdrop.Place(r);
+            backdrop.Place(r); if (!closing) Widgets.Cover(this, new System.Drawing.Rectangle(r.Left, r.Top, w, h));
             backdrop.SetShape(scale, scale, w - 2 * scale, h - 2 * scale, 18 * scale);
         }
 
         public void Dismiss()
         {
             if (closing) return;
-            closing = true; timer.Stop(); backdrop.Show(false); Close(); backdrop.Dispose();
+            closing = true; timer.Stop(); Widgets.Cover(this, null); backdrop.Show(false); Close(); backdrop.Dispose();
         }
     }
 

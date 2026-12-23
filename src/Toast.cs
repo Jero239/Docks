@@ -30,10 +30,10 @@ namespace Docks
         }
 
         public static void Clear() { foreach (var t in open.ToArray()) t.Dismiss(false); }
-        static void Arrange() { int y = first; foreach (var t in open) { t.MoveTo(edge, y); y += t.High + (int)(8 * t.k); } }
+        static void Arrange() { int y = first; foreach (var t in open) { t.MoveTo(edge, y); Widgets.Cover(t, new System.Drawing.Rectangle(edge - t.Across, y, t.Across, t.High)); y += t.High + (int)(8 * t.k); } }
         protected override bool Swipes => true;
         readonly Action seen; protected override void Pushed() => seen?.Invoke();
-        protected override void Gone() { timer.Stop(); open.Remove(this); Arrange(); }
+        protected override void Gone() { timer.Stop(); open.Remove(this); Widgets.Cover(this, null); Arrange(); }
 
         Toast(UIElement icon, string title, string text, Action click, string from, Action seen) : base("notif", title + ". " + text, new Thickness(12, 10, 8, 10))
         {

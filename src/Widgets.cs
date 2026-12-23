@@ -37,7 +37,7 @@ namespace Docks
             dock = d; Spots.RemoveAll(s => !kinds.Any(k => k.id == s.Kind && (s.Big ? k.big : k.small)));
             foreach (var s in Spots) Open(s, false);
         }
-        static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); }
+        static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); Uncover(); }
         public static void Tick() { if (open.Count == 0) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
         public static void Redraw() { foreach (var w in open) w.Redraw(); }
         /// <summary>L'écran a changé : chacun reprend sa place, ou la plus proche qui se voit.</summary>
@@ -83,6 +83,15 @@ namespace Docks
             int Best(int v, List<int> l) { var b = l.OrderBy(t => Math.Abs(t - v)).First(); return Math.Abs(b - v) <= near ? b : v; }
             x = Best(x, xs); y = Best(y, ys);
         }
+
+        // Un panneau de verre par-dessus un widget mélangerait leurs textes : le widget s'efface tant que le panneau est là.
+        static readonly Dictionary<object, System.Drawing.Rectangle> covers = new Dictionary<object, System.Drawing.Rectangle>();
+        public static void Cover(object who, System.Drawing.Rectangle? area)
+        {
+            if (area is System.Drawing.Rectangle r) covers[who] = r; else if (!covers.Remove(who)) return;
+            Uncover();
+        }
+        static void Uncover() { foreach (var w in open) w.Veil(covers.Values.Any(c => c.IntersectsWith(w.Area))); }
 
         // ------------------------------------------------------------------ Juste au-dessus du bureau
 
@@ -184,6 +193,15 @@ namespace Docks
         {
             gone = true; IsHitTestVisible = false; void End() { backdrop.Show(false); Close(); backdrop.Dispose(); } if (!Theme.Motion) { End(); return; }
             var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.CurrentTimeInvalidated += (s, e) => backdrop.SetOpacity(Opacity); a.Completed += (s, e) => End(); BeginAnimation(OpacityProperty, a);
+        }
+
+        bool veiled;
+        /// <summary>S'efface sous un panneau, puis revient.</summary>
+        public void Veil(bool on)
+        {
+            if (gone || veiled == on) return; veiled = on; IsHitTestVisible = !on; double to = on ? 0 : 1;
+            if (!Theme.Motion) { BeginAnimation(OpacityProperty, null); Opacity = to; backdrop.SetOpacity(to); return; }
+            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(130)); a.CurrentTimeInvalidated += (s, e) => backdrop.SetOpacity(Opacity); a.Completed += (s, e) => { if (veiled == on && !gone) backdrop.SetOpacity(to); }; BeginAnimation(OpacityProperty, a);
         }
 
         /// <summary>À sa place, ou au plus près si l'écran a rétréci ou n'est plus là.</summary>

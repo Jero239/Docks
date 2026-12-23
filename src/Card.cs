@@ -12,7 +12,7 @@ namespace Docks
     {
         protected readonly Backdrop backdrop = new Backdrop();
         protected bool closing; protected double k = 1;
-        IntPtr hwnd; int edge, w; bool placed;
+        IntPtr hwnd; int edge, w; bool placed; protected int Across => w;
         public int High { get; private set; }
 
         // En pixels : hauteur à l'écran, et décalage vers la droite pendant qu'elle glisse.

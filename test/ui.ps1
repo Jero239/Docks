@@ -646,6 +646,7 @@ using System; using System.Runtime.InteropServices;
 public static class Bu {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
   [DllImport("user32")] static extern IntPtr WindowFromPoint(P p); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32")] static extern IntPtr GetForegroundWindow(); public static int Devant() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return (int)p; }
   public static int Qui(int x, int y) { uint p; GetWindowThreadProcessId(WindowFromPoint(new P { X = x, Y = y }), out p); return (int)p; }
 }
 '@
@@ -657,6 +658,10 @@ foreach ($n in 'clock', 'calendar', 'battery', 'perf') { Click-Tile "widget-$n";
 Shot 'S2-poses'; Outside; Start-Sleep 5; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S3-bureau'
 foreach ($n in $ids) { "$n : $((@(Win "desk-$n")[0]).Current.BoundingRectangle)"; Check "widget $n visible sur le bureau" (Visible "desk-$n") }
 $r = @($ids | % { (@(Win "desk-$_")[0]).Current.BoundingRectangle }); $touche = $false; for ($i = 0; $i -lt 6; $i++) { for ($j = $i + 1; $j -lt 6; $j++) { $x = [Windows.Rect]::Intersect($r[$i], $r[$j]); if (-not $x.IsEmpty -and $x.Width * $x.Height -gt 0) { $touche = $true } } }; Check 'ils ne se chevauchent pas' (-not $touche)
+# Rien ne se superpose : les widgets s'effacent sous un panneau, et le menu Démarrer et un panneau ne restent pas ouverts ensemble
+function Devant { (Get-Process -Id ([Bu]::Devant())).Name }
+Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; Shot 'S3A-panneau-widgets'; Keys 0x5B; Start-Sleep 2; Shot 'S3B-demarrer'; "Devant : $(Devant)"; Check 'le menu Démarrer referme le panneau' (-not (Tile 'cc-net') -and (Devant) -match 'StartMenu|Search')
+Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; Shot 'S3C-parametres'; "Devant : $(Devant)"; Check 'Paramètres referme le menu Démarrer' ([bool](Tile 'cc-net') -and (Devant) -eq 'Docks'); Outside; Start-Sleep 1; foreach ($n in $ids) { Check "$n revient après le panneau" (Visible "desk-$n") }
 $np = Start-Process notepad -PassThru -WindowStyle Maximized; Start-Sleep 3; Shot 'S4-derriere'; foreach ($n in $ids) { Check "$n reste derrière une fenêtre" (-not (Visible "desk-$n")) }
 Keys 0x5B 0x44; Start-Sleep 2; Shot 'S5-afficher-bureau'; foreach ($n in $ids) { Check "$n visible avec Afficher le bureau" (Visible "desk-$n") }
 Keys 0x5B 0x44; Start-Sleep 2; foreach ($n in $ids) { Check "$n repasse derrière" (-not (Visible "desk-$n")) }; Get-Process notepad | Stop-Process; Start-Sleep 1; Keys 0x5B 0x44; Start-Sleep 1

@@ -272,6 +272,12 @@ namespace Docks
             if (Native.Class(fg) != "Windows.UI.Core.CoreWindow") return false; Native.GetWindowThreadProcessId(fg, out var pid);
             return new[] { "StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe" }.Contains(System.IO.Path.GetFileName(ExeOf(pid) ?? ""), StringComparer.OrdinalIgnoreCase);
         }
+        /// <summary>Le menu Démarrer, la recherche, les réglages rapides ou le centre de notifications de Windows.</summary>
+        public static bool InShell(IntPtr fg)
+        {
+            if (InStart(fg)) return true; var c = Native.Class(fg); if (c == "ControlCenterWindow") return true; if (c != "Windows.UI.Core.CoreWindow") return false;
+            Native.GetWindowThreadProcessId(fg, out var pid); return string.Equals(System.IO.Path.GetFileName(ExeOf(pid) ?? ""), "ShellExperienceHost.exe", StringComparison.OrdinalIgnoreCase);
+        }
         public static bool Fullscreen(IntPtr fg) => System.Windows.Forms.Screen.AllScreens.Any(s => Covers(fg, s.Bounds));
         public static bool InGame(System.Drawing.Rectangle dockScreen, POINT dock, bool was)
         {

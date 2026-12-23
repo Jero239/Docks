@@ -525,7 +525,7 @@ namespace Docks
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
             Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
-            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
@@ -783,9 +783,11 @@ namespace Docks
         /// <summary>Le programme de cette fenêtre.</summary>
         public string Front { get { Native.GetWindowThreadProcessId(target, out var pid); return Running.ExeOf(pid); } }
         IntPtr target; // la dernière fenêtre d'une autre application, celle où l'on veut coller
-        void ShowPanel(Tile t, Func<PanelWindow, UIElement> build, bool middle = false)
+        /// <summary>Le menu Démarrer resterait ouvert avec le panneau, l'un sur l'autre.</summary>
+        static async System.Threading.Tasks.Task CloseStart() { for (int i = 0; i < 4 && Running.InShell(Native.GetForegroundWindow()); i++) { Native.Press(0x1B); await System.Threading.Tasks.Task.Delay(120); } }
+        async void ShowPanel(Tile t, Func<PanelWindow, UIElement> build, bool middle = false)
         {
-            var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
+            await CloseStart(); var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
             bool same = panel != null && panelTile == t && !panel.IsMenuOf(build);
             panel?.Dismiss();
             if (same) return;
@@ -799,9 +801,9 @@ namespace Docks
         /// <summary>L'écran du dock, où commence le dock, et son échelle.</summary>
         public (System.Drawing.Rectangle area, int right, double k) Desk { get { Native.GetWindowRect(hwnd, out var r); return (Screen.WorkingArea, Math.Min(Screen.WorkingArea.Right, r.Right - (int)((ColumnWidth + Edge) * pxScale)), pxScale); } }
         /// <summary>Ouvre un panneau à côté de quelque chose à l'écran : à gauche, ou à droite s'il n'y a pas la place.</summary>
-        public void OpenBeside(Func<PanelWindow, UIElement> page, System.Drawing.Rectangle at, double k)
+        public async void OpenBeside(Func<PanelWindow, UIElement> page, System.Drawing.Rectangle at, double k)
         {
-            panel?.Dismiss(); var a = WinForms.Screen.FromRectangle(at).WorkingArea; var p = Show(null); p.Open(page, at.Left - (int)(8 * k), at.Top + at.Height / 2, a, k); p.Turn(at.Right + (int)(8 * k));
+            await CloseStart(); panel?.Dismiss(); var a = WinForms.Screen.FromRectangle(at).WorkingArea; var p = Show(null); p.Open(page, at.Left - (int)(8 * k), at.Top + at.Height / 2, a, k); p.Turn(at.Right + (int)(8 * k));
         }
         PanelWindow Show(Tile t)
         {
