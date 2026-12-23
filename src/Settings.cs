@@ -49,6 +49,8 @@ namespace Docks
         [DataMember] public List<string> LowDisks = new List<string>();
         /// <summary>Raccourci qui ouvre Paramètres (Ctrl + Alt + D au départ) ; touche 0 : aucun.</summary>
         [DataMember] public int HotkeyMods = 3, HotkeyKey = 0x44;
+        /// <summary>Raccourci de la recherche (Alt + Espace au départ) ; touche 0 : aucun.</summary>
+        [DataMember] public int SearchMods = 1, SearchKey = 0x20;
         [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
@@ -65,7 +67,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Plates = true; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
         public static Settings Current;

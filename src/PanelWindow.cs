@@ -17,7 +17,7 @@ namespace Docks
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         readonly Border card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12) };
         Delegate built; bool closing;
-        int right, centerY; System.Drawing.Rectangle area; double scale = 1;
+        int right, centerY; bool alone; System.Drawing.Rectangle area; double scale = 1;
         IntPtr hwnd;
 
         bool hold;
@@ -52,13 +52,15 @@ namespace Docks
 
         public bool IsMenuOf(Delegate b) => built != null && built.Method != b.Method;
 
-        public void Open(Func<PanelWindow, UIElement> build, int right, int centerY, System.Drawing.Rectangle area, double scale)
+        /// <param name="alone">Au milieu de l'écran au lieu d'à côté du dock.</param>
+        public void Open(Func<PanelWindow, UIElement> build, int right, int centerY, System.Drawing.Rectangle area, double scale, bool alone = false)
         {
-            built = build; this.right = right; this.centerY = centerY; this.area = area; this.scale = scale;
+            built = build; this.right = right; this.centerY = centerY; this.area = area; this.scale = scale; this.alone = alone;
             MaxHeight = area.Height / scale - 16;
             // Placée d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
             var h = new WindowInteropHelper(this).EnsureHandle();
             Native.SetWindowPos(h, IntPtr.Zero, right - 340, centerY, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
+            if (alone) { this.scale = scale = Native.GetDpiForWindow(h) / 96.0; MaxHeight = area.Height * .75 / scale; }
             card.Child = build(this);
             Opacity = Theme.Motion ? 0 : 1;
             Show(); Place(); backdrop.Show(true);
@@ -76,6 +78,7 @@ namespace Docks
             if (hwnd == IntPtr.Zero || ActualWidth < 1) return;
             int w = (int)Math.Ceiling(ActualWidth * scale), h = (int)Math.Ceiling(ActualHeight * scale), m = (int)(8 * scale);
             var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
+            if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             backdrop.Place(r);

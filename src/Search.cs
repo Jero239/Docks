@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Data.OleDb;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Docks
+{
+    /// <summary>La recherche au milieu de l'écran : une application, un fichier, un calcul, ou le web.</summary>
+    static class Search
+    {
+        class Hit { public string Title, Sub, Glyph; public Func<ImageSource> Icon; public Action Run; public string Id; }
+
+        public static UIElement Panel(PanelWindow w, DockWindow dock)
+        {
+            var root = new StackPanel { Width = 616 }; var rows = new StackPanel(); List<Hit> now = new List<Hit>(); int at = 0, turn = 0;
+            var box = new TextBox { FontSize = 22, Height = 40, BorderThickness = new Thickness(0), Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center, FocusVisualStyle = null }; box.SetResourceReference(Control.ForegroundProperty, "Fg"); box.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, "Fg");
+            AutomationProperties.SetName(box, "Rechercher"); AutomationProperties.SetAutomationId(box, "find");
+            var hint = Ui.Text("Rechercher", 22, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 1); var field = new Grid(); field.Children.Add(hint); field.Children.Add(box);
+            var top = new DockPanel(); top.Children.Add(Ui.Glyph("\uE721", 20, "Fg2").With(g => g.Margin = new Thickness(8, 0, 12, 0))); top.Children.Add(field); root.Children.Add(top); root.Children.Add(rows);
+            Task<List<AppInfo>> apps = Apps.All(); _ = Apps.All(true); // la prochaine recherche verra les applications installées depuis
+
+            box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; Look(); };
+            box.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter && now.Count > 0) { e.Handled = true; Go(now[at]); }
+                else if ((e.Key == Key.Down || e.Key == Key.Up) && now.Count > 0) { e.Handled = true; at = (at + (e.Key == Key.Down ? 1 : now.Count - 1)) % now.Count; Mark(); }
+            };
+            box.Loaded += (s, e) => box.Focus(); return root;
+
+            void Go(Hit h) { w.Dismiss(); h.Run(); }
+            void Mark() { int i = 0; foreach (var b in rows.Children.OfType<Button>()) { if (i == at) b.SetResourceReference(Control.BackgroundProperty, "Fill"); else b.Background = Brushes.Transparent; AutomationProperties.SetItemStatus(b, i == at ? "choisi" : ""); i++; } }
+            async void Look()
+            {
+                int me = ++turn; var text = box.Text.Trim(); if (text == "") { at = 0; Fill(new List<Hit>()); return; }
+                var first = new List<Hit>(); var sum = Calc.Solve(text);
+                if (sum != null) first.Add(new Hit { Id = "find-sum", Title = "= " + sum, Sub = text, Glyph = "\uE8EF", Run = () => dock.CopyNumber(sum) });
+                var all = await apps; if (me != turn) return;
+                foreach (var a in all.Select(a => (a, r: Rank(a.Name, text))).Where(x => x.r < 9).OrderBy(x => x.r).ThenBy(x => x.a.Name.Length).Take(5)) first.Add(new Hit { Id = "find-app", Title = a.a.Name, Sub = "Application", Icon = () => Icons.Get(a.a.Path, 64), Run = () => Task.Run(() => Shell.Open(a.a.Path)) });
+                var web = new Hit { Id = "find-web", Title = $"Chercher « {text} » sur le web", Glyph = "\uE774", Run = () => Shell.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(text)) };
+                // Les fichiers déjà trouvés pour les lettres d'avant restent s'ils conviennent encore : la liste ne saute pas à chaque lettre.
+                var kept = now.Where(h => h.Id == "find-file" && Words(text).All(m => Has(h.Title, m))).ToList(); at = 0; Fill(first.Concat(kept).Append(web).ToList());
+                await Task.Delay(120); if (me != turn || text.Length < 2) return;
+                var files = await Task.Run(() => Files.Find(text, () => me != turn)); if (me != turn) return;
+                Fill(first.Concat(files.Select(p => new Hit { Id = "find-file", Title = Path.GetFileName(p), Sub = Short(Path.GetDirectoryName(p)), Icon = () => Icons.Preview(p, 64), Run = () => Task.Run(() => Shell.Open(p)) })).Append(web).ToList());
+            }
+            void Fill(List<Hit> l)
+            {
+                now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0) rows.Children.Add(Ui.Line());
+                foreach (var h in l)
+                {
+                    var d = new DockPanel(); FrameworkElement pic; if (h.Glyph != null) pic = Ui.Glyph(h.Glyph, 18, "Accent"); else { var i = new Image(); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Show(i, h.Icon); pic = i; }
+                    pic.Width = 30; pic.Height = h.Glyph != null ? double.NaN : 30; pic.Margin = new Thickness(0, 0, 12, 0); if (pic is TextBlock g) g.TextAlignment = TextAlignment.Center; d.Children.Add(pic);
+                    d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Id == "find-sum" ? 18 : 14, h.Id == "find-sum"), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
+                    var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 10, 5), MinHeight = 42, Focusable = false }; AutomationProperties.SetName(b, h.Title); AutomationProperties.SetAutomationId(b, h.Id); b.Click += (s, e) => Go(h); rows.Children.Add(b);
+                }
+                Mark();
+            }
+            async void Show(Image i, Func<ImageSource> icon) { try { i.Source = await Task.Run(icon); } catch (Exception e) { Log.Write("Icône d'un résultat", e); } }
+        }
+
+        static readonly CompareInfo compare = CultureInfo.GetCultureInfo("fr-FR").CompareInfo; const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+        public static bool Has(string name, string word) => compare.IndexOf(name, word, Loose) >= 0;
+        public static string[] Words(string t) => t.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        /// <summary>0 : même nom ; 1 : commence pareil ; 2 : un des mots commence pareil ; 3 : contient ; 9 : rien à voir.</summary>
+        static int Rank(string name, string text)
+        {
+            if (compare.Compare(name, text, Loose) == 0) return 0; if (compare.IsPrefix(name, text, Loose)) return 1;
+            if (name.Split(' ', '-', '_', '.').Any(m => compare.IsPrefix(m, text, Loose))) return 2; return Words(text).All(m => Has(name, m)) ? 3 : 9;
+        }
+        static string Short(string dir)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); if (dir != null && dir.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase)) dir = dir.Substring(home.Length + 1); return dir?.Replace("\\", " › ");
+        }
+    }
+
+    /// <summary>Cherche des fichiers par leur nom : dans l'index de Windows, sinon directement dans les dossiers de l'utilisateur.</summary>
+    static class Files
+    {
+        const int Most = 6; static bool told;
+
+        public static List<string> Find(string text, Func<bool> stale)
+        {
+            var words = Search.Words(text); List<string> l = null;
+            try { l = Index(words); } catch (Exception e) { if (!told) { told = true; Log.Write("Index de Windows indisponible, recherche directe", e); } }
+            if (l == null || l.Count == 0) l = Walk(words, stale);
+            return l;
+        }
+
+        static List<string> Index(string[] words)
+        {
+            // Entre guillemets, seuls ces caractères gêneraient ; un mot fait uniquement de signes ne se cherche pas dans l'index.
+            var clean = words.Select(m => m.Replace("\"", "").Replace("'", "''")).ToList(); if (clean.Any(m => !m.Any(char.IsLetterOrDigit))) return null;
+            using (var c = new OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"))
+            {
+                c.Open(); var q = new OleDbCommand("SELECT TOP 40 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND " + string.Join(" AND ", clean.Select(m => $"CONTAINS(System.FileName, '\"{m}*\"')")) + " ORDER BY System.DateModified DESC", c) { CommandTimeout = 4 };
+                var l = new List<string>(); using (var r = q.ExecuteReader()) while (r.Read()) if (r[0] is string p && !p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && (File.Exists(p) || Directory.Exists(p))) l.Add(p);
+                return l.Distinct(StringComparer.OrdinalIgnoreCase).Take(Most).ToList();
+            }
+        }
+
+        static List<string> Walk(string[] words, Func<bool> stale)
+        {
+            var S = new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyVideos, Environment.SpecialFolder.MyMusic }.Select(Environment.GetFolderPath).ToList();
+            S.Insert(1, DockWindow.Downloads); var next = new Queue<string>(S.Where(d => !string.IsNullOrEmpty(d)).Distinct(StringComparer.OrdinalIgnoreCase)); var found = new List<FileSystemInfo>(); var t = Stopwatch.StartNew();
+            while (next.Count > 0 && found.Count < 40 && t.ElapsedMilliseconds < 1500 && !stale())
+                try
+                {
+                    foreach (var f in new DirectoryInfo(next.Dequeue()).EnumerateFileSystemInfos())
+                    {
+                        if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                        if (words.All(m => Search.Has(f.Name, m)) && !f.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)) found.Add(f);
+                        if ((f.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory && f.Name != "node_modules") next.Enqueue(f.FullName);
+                    }
+                }
+                catch (Exception) { } // dossier interdit ou disparu
+            return found.OrderByDescending(f => f.LastWriteTime).Select(f => f.FullName).Distinct(StringComparer.OrdinalIgnoreCase).Take(Most).ToList();
+        }
+    }
+
+    /// <summary>Petite calculatrice : + − × ÷ ^, parenthèses, pourcentages (« 80 - 15% », « 15% de 80 »).</summary>
+    static class Calc
+    {
+        /// <summary>Le résultat, ou null si ce n'est pas un calcul.</summary>
+        public static string Solve(string text)
+        {
+            var s = text.Trim().TrimEnd('=').ToLowerInvariant().Replace("\u00a0", "").Replace("\u202f", "").Replace("%de", "% de").Replace("% de ", "% * ").Replace(" ", "").Replace('×', '*').Replace('x', '*').Replace('÷', '/').Replace(':', '/').Replace('−', '-').Replace(',', '.').Replace("²", "^2").Replace("³", "^3");
+            if (s.Length < 3 && !s.EndsWith("%") || !s.Any(char.IsDigit) || s.Any(c => !"0123456789.+-*/^%()".Contains(c)) || !s.Skip(1).Any(c => "+-*/^%".Contains(c))) return null;
+            try { int i = 0; bool pct = false; double v = Sum(s, ref i, ref pct); if (i != s.Length || double.IsNaN(v) || double.IsInfinity(v)) return null; return Text(v); }
+            catch (FormatException) { return null; }
+        }
+        static string Text(double v)
+        {
+            double a = Math.Abs(v); if (a >= 1e15 || a > 0 && a < 1e-9) return v.ToString("0.######E+0", CultureInfo.GetCultureInfo("fr-FR"));
+            return Math.Round((decimal)v, 10).ToString("#,0.##########", new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = " ", NegativeSign = "-" });
+        }
+        static char At(string s, int i) => i < s.Length ? s[i] : '\0';
+        static double Sum(string s, ref int i, ref bool pct)
+        {
+            double v = Product(s, ref i, ref pct);
+            while (At(s, i) == '+' || At(s, i) == '-') { int sign = s[i++] == '+' ? 1 : -1; bool part = false; double b = Product(s, ref i, ref part); v += sign * (part ? v * b : b); pct = false; } // 200 + 10% = 220
+            return v;
+        }
+        /// <param name="pct">Vrai si ce n'est qu'un pourcentage, comme « 10% ».</param>
+        static double Product(string s, ref int i, ref bool pct)
+        {
+            double v = Signed(s, ref i, ref pct);
+            while (At(s, i) == '*' || At(s, i) == '/' || At(s, i) == '(') { bool div = At(s, i) == '/'; if (s[i] != '(') i++; bool _ = false; double b = Signed(s, ref i, ref _); v = div ? v / b : v * b; pct = false; }
+            return v;
+        }
+        static double Signed(string s, ref int i, ref bool pct) { if (At(s, i) == '-') { i++; return -Signed(s, ref i, ref pct); } if (At(s, i) == '+') { i++; return Signed(s, ref i, ref pct); } return Power(s, ref i, ref pct); }
+        static double Power(string s, ref int i, ref bool pct)
+        {
+            double v; pct = false;
+            if (At(s, i) == '(') { i++; bool _ = false; v = Sum(s, ref i, ref _); if (At(s, i) != ')') throw new FormatException(); i++; }
+            else { int from = i; while (char.IsDigit(At(s, i)) || At(s, i) == '.') i++; v = double.Parse(s.Substring(from, i - from), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture); }
+            while (At(s, i) == '%') { i++; v /= 100; pct = true; }
+            if (At(s, i) == '^') { i++; bool _ = false; v = Math.Pow(v, Signed(s, ref i, ref _)); pct = false; }
+            return v;
+        }
+    }
+}

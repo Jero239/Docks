@@ -101,7 +101,7 @@ namespace Docks
             HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
-                if (m == 0x312 /*WM_HOTKEY*/) { if (w.ToInt32() == 2) OpenClips(); else OpenSettings(); }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -177,7 +177,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Contenu
 
-        static readonly string Downloads = GetDownloads();
+        public static readonly string Downloads = GetDownloads();
         static string GetDownloads() { try { Native.SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out var p); return p; } catch { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads"; } }
 
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
@@ -394,12 +394,22 @@ namespace Docks
 
         // ---- Raccourci clavier ; rendu aux autres programmes en jeu et pendant qu'on en choisit un nouveau.
         public bool HotkeyTaken { get; private set; }
+        public bool SearchTaken { get; private set; }
         public void Hotkey(bool on)
         {
             if (hwnd == IntPtr.Zero) return;
-            Native.UnregisterHotKey(hwnd, 1);
+            Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 3);
+            if (on && S.SearchKey != 0) SearchTaken = !Native.RegisterHotKey(hwnd, 3, (uint)S.SearchMods | 0x4000, (uint)S.SearchKey);
             if (on && S.HotkeyKey != 0) HotkeyTaken = !Native.RegisterHotKey(hwnd, 1, (uint)S.HotkeyMods | 0x4000 /*sans répétition*/, (uint)S.HotkeyKey);
         }
+        /// <summary>La recherche, sur l'écran où se trouve la souris.</summary>
+        public void Find()
+        {
+            if (hiddenForGame || Snip.Open) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Finder); panel?.Dismiss(); if (same) return;
+            HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Finder, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
+        }
+        UIElement Finder(PanelWindow w) => Search.Panel(w, this);
+        public void CopyNumber(string n) { bool ok = Shots.Copy(n.Replace(" ", "")); Notify(() => Toast.Badge("\uE8EF", ok ? "Accent" : "Red"), n, ok ? "Résultat copié." : "Non copié : un autre programme utilise le presse-papiers.", keep: false); }
         void OpenSettings() { if (hiddenForGame) return; slideGoal = 0; Wake(); tiles.First(t => t.Id == "settings").Click(); }
 
         async void Slow()
@@ -689,12 +699,16 @@ namespace Docks
             panel?.Dismiss();
             if (same) return;
             HideBubble();
-            var p = new PanelWindow(); panel = p; panelTile = t;
-            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } };
+            var p = Show(t);
             GetCursor(out var cy);
             double y = t != null ? t.Top + t.Size / 2 : cy;
             Native.GetWindowRect(hwnd, out var r); if (middle) y = (r.Bottom - r.Top) / pxScale / 2;
             p.Open(build, r.Right - (int)((ColumnWidth + Edge + 10) * pxScale), r.Top + (int)(y * pxScale), Screen.WorkingArea, pxScale);
+        }
+        PanelWindow Show(Tile t)
+        {
+            var p = new PanelWindow(); panel = p; panelTile = t;
+            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } }; return p;
         }
         void GetCursor(out double y) { Native.GetCursorPos(out var p); Native.GetWindowRect(hwnd, out var r); y = (p.Y - r.Top) / pxScale; }
 

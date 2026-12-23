@@ -577,6 +577,31 @@ Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarr
 Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
 Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
 }
+if ($Partie -in 0, 11) {
+# 14. Recherche façon Spotlight
+Add-Type -AssemblyName System.Windows.Forms; $CB = [Windows.Forms.Clipboard]
+function By-Id($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
+function Noms($id) { @(By-Id $id | % { $_.Current.Name }) }
+function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }
+function Ecrire($s) { [Windows.Forms.SendKeys]::SendWait($s); Start-Sleep -Milliseconds 300 }
+$docs = [Environment]::GetFolderPath('MyDocuments'); New-Item -ItemType Directory -Force "$docs\Maison\Travaux" | Out-Null; Set-Content "$docs\Maison\Travaux\Devis été cuisine.txt" 'Devis'; Set-Content "$docs\Devis garage.txt" 'Devis'
+"Index de Windows : $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)"
+[U]::SetCursorPos(300, 1000) | Out-Null; Keys 0x12 0x20; Check 'Alt + Espace ouvre la recherche' ([bool](Tile 'find')); Shot 'S1-recherche'; $b = (Tile 'find').Current.BoundingRectangle; "Champ : $b"; Check 'au milieu de l''écran' ([math]::Abs($b.X + $b.Width / 2 - 930) -lt 60)
+Keys 0x12 0x20; Check 'et la referme' (-not (Tile 'find')); Keys 0x12 0x20; Keys 0x1B; Check 'Échap aussi' (-not (Tile 'find'))
+Keys 0x12 0x20; Ecrire 'notep'; Attendre 'une application' { (Noms 'find-app') -contains 'Notepad' }; Start-Sleep 2; Shot 'S2-application'; $n = @(Get-Process notepad).Count; Keys 0x0D; Start-Sleep 2; Check 'Entrée l''ouvre' (@(Get-Process notepad).Count -eq $n + 1); Check 'la recherche se ferme' (-not (Tile 'find'))
+Keys 0x12 0x20; Ecrire '1250*3'; Attendre 'un calcul' { (Noms 'find-sum') -eq '= 3 750' }; Shot 'S3-calcul'; Keys 0x0D; Start-Sleep 1; Check 'Entrée copie le résultat' ($CB::GetText() -eq '3750')
+Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers' { (By-Id 'find-file').Count -eq 2 }; Shot 'S4-fichiers'; "Trouvés : $((Noms 'find-file') -join ', ')"; Ecrire ' cui'; Attendre 'chaque mot affine' { (By-Id 'find-file').Count -eq 1 }
+Keys 0x28; Check 'la flèche passe au suivant' (@(By-Id 'find-web')[0].Current.ItemStatus -eq 'choisi'); Keys 0x26; Keys 0x0D; Start-Sleep 3; Check 'le fichier s''ouvre' ([bool](Get-Process notepad | ? { $_.MainWindowTitle -like 'Devis*cuisine*' }))
+Keys 0x12 0x20; Ecrire 'ete'; Attendre 'sans les accents' { (Noms 'find-file') -like '*été cuisine*' }; Keys 0x1B
+# Et avec l'index de Windows, s'il existe sur cette machine
+if (Get-Service WSearch -ErrorAction SilentlyContinue) {
+  try { Set-Service WSearch -StartupType Manual; Start-Service WSearch; Start-Sleep 5 } catch { "Index : $_" }
+  $n = try { $k = New-Object Data.OleDb.OleDbConnection "Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"; $k.Open(); $q = $k.CreateCommand(); $q.CommandText = "SELECT TOP 40 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName, '`"devis*`"') ORDER BY System.DateModified DESC"; $r = $q.ExecuteReader(); $i = 0; while ($r.Read()) { $i++ }; $i } catch { "erreur : $_" }
+  "Index de Windows : $((Get-Service WSearch).Status), réponses : $n"; Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers, index en marche' { (By-Id 'find-file').Count -eq 2 }; Keys 0x1B
+}
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.GetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView(); Start-Sleep 1; Shot 'S5-reglage'; Outside
+Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue
+}
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
 $go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue

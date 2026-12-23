@@ -514,6 +514,7 @@ namespace Docks
 
         public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
             Ui.Row(Settings_, "Réglages du dock…", () => w.Replace(DockSettings(w, dock))),
+            Ui.Row("\uE721", "Rechercher…", () => { w.Dismiss(); dock.Find(); }),
             Ui.Row("\uE722", "Capture d'écran…", () => { w.Dismiss(); dock.TakeShot(); }),
             Settings.Current.Clips ? Ui.Row("\uE77F", "Presse-papiers…", () => w.Navigate(x => Clipboard(x, dock))) : null,
             Ui.Row("\uE9F9", "Gestionnaire des tâches", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }),
@@ -594,29 +595,29 @@ namespace Docks
         }
 
         /// <summary>Ligne qui montre le raccourci clavier ; un clic, puis les touches voulues, le remplace.</summary>
-        static UIElement Shortcut(DockWindow dock)
+        static UIElement Shortcut(DockWindow dock, string glyph, string title, Func<(int mods, int key)> get, Action<int, int> set, Func<bool> taken)
         {
-            var S = Settings.Current; Button row = null; bool waiting = false;
+            Button row = null; bool waiting = false;
             string Name()
             {
-                if (S.HotkeyKey == 0) return "aucun";
-                var m = (ModifierKeys)S.HotkeyMods; var k = KeyInterop.KeyFromVirtualKey(S.HotkeyKey); string t = k >= Key.D0 && k <= Key.D9 ? k.ToString().Substring(1) : k.ToString();
+                if (get().key == 0) return "aucun";
+                var m = (ModifierKeys)get().mods; var k = KeyInterop.KeyFromVirtualKey(get().key); string t = k == Key.Space ? "Espace" : k >= Key.D0 && k <= Key.D9 ? k.ToString().Substring(1) : k.ToString();
                 return (m.HasFlag(ModifierKeys.Windows) ? "Win + " : "") + (m.HasFlag(ModifierKeys.Control) ? "Ctrl + " : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt + " : "") + (m.HasFlag(ModifierKeys.Shift) ? "Maj + " : "") + t;
             }
             void Show(string t) { ((TextBlock)((Grid)row.Content).Children[1]).Text = t; AutomationProperties.SetName(row, t); }
-            void Rest() { waiting = false; dock.Hotkey(true); Show("Raccourci : " + Name() + (dock.HotkeyTaken && S.HotkeyKey != 0 ? " (déjà pris)" : "")); }
-            row = Ui.Row("\uE765", "", () => { waiting = true; dock.Hotkey(false); Keyboard.Focus(row); Show("Appuie sur les touches… (Suppr : aucun)"); });
+            void Rest() { waiting = false; dock.Hotkey(true); Show(title + " : " + Name() + (taken() && get().key != 0 ? " (déjà pris)" : "")); }
+            row = Ui.Row(glyph, "", () => { waiting = true; dock.Hotkey(false); Keyboard.Focus(row); Show("Appuie sur les touches… (Suppr : aucun)"); });
             row.LostKeyboardFocus += (s, e) => { if (waiting) Rest(); };
             row.PreviewKeyDown += (s, e) =>
             {
                 if (!waiting) return;
                 e.Handled = true; var k = e.Key == Key.System ? e.SystemKey : e.Key; var m = Keyboard.Modifiers;
                 if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) m |= ModifierKeys.Windows; // WPF ne le signale pas
-                if (k == Key.Delete || k == Key.Back) { S.HotkeyKey = 0; Settings.Save(); Rest(); return; }
+                if (k == Key.Delete || k == Key.Back) { set(get().mods, 0); Settings.Save(); Rest(); return; }
                 if (k >= Key.LeftShift && k <= Key.RightAlt || k == Key.LWin || k == Key.RWin || k == Key.ImeProcessed || k == Key.DeadCharProcessed || k == Key.None) return;
                 // Sans Ctrl, Alt ou Win, la touche ne servirait plus à écrire ; seules F13 à F24 (Stream Deck) sont libres.
                 if ((m & ~ModifierKeys.Shift) == 0 && !(k >= Key.F13 && k <= Key.F24)) return;
-                S.HotkeyMods = (int)m; S.HotkeyKey = KeyInterop.VirtualKeyFromKey(k); Settings.Save(); Rest();
+                set((int)m, KeyInterop.VirtualKeyFromKey(k)); Settings.Save(); Rest();
             };
             Rest(); return row;
         }
@@ -670,7 +671,8 @@ namespace Docks
             root.Children.Add(Ui.Switch("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }));
             root.Children.Add(Ui.Switch("Garder ce que je copie (Win + V)", S.Clips, v => { S.Clips = v; Settings.Save(); dock.KeepClips(); }));
             if (S.HiddenApps.Count > 0) root.Children.Add(Ui.Row("\uED1A", $"Applications retirées ({S.HiddenApps.Count})…", () => Sub(x => HiddenApps(x, dock))));
-            root.Children.Add(Shortcut(dock));
+            root.Children.Add(Shortcut(dock, "\uE765", "Raccourci Paramètres", () => (S.HotkeyMods, S.HotkeyKey), (m, k) => { S.HotkeyMods = m; S.HotkeyKey = k; }, () => dock.HotkeyTaken));
+            root.Children.Add(Shortcut(dock, "\uE721", "Recherche", () => (S.SearchMods, S.SearchKey), (m, k) => { S.SearchMods = m; S.SearchKey = k; }, () => dock.SearchTaken));
             root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
             root.Children.Add(Ui.Row("\uE8D6", "Musique : " + MusicPlaces.First(m => m.where == S.Music).name.ToLowerInvariant().Replace("paramètres", "Paramètres") + "…", () => Sub(x => MusicPlace(x, dock))));
             root.Children.Add(Ui.Row("\uE7FC", "Modes…", () => ModesPage(w)));
