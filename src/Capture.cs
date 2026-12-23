@@ -28,6 +28,8 @@ namespace Docks
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
         public const byte Relay = 0xE8;
 
+        public static bool Listening => hook != IntPtr.Zero && thread != 0;
+
         public static void Listen(bool on)
         {
             if (on == (thread != 0)) return;
@@ -58,6 +60,7 @@ namespace Docks
                     keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
+                if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) { keybd_event(9, 0, 0, IntPtr.Zero); keybd_event(9, 0, 2, IntPtr.Zero); }
                 if (key == eaten) { if (!down) eaten = 0; return (IntPtr)1; }
                 if (Snipping && (key == 0x1B || key == 0x0D)) { if (down) Run(key == 0x1B ? Cancel : Whole); return (IntPtr)1; }
             }
