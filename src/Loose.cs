@@ -32,7 +32,7 @@ namespace Docks
         /// <summary>Tirée hors du panneau : elle suit la souris jusqu'à ce qu'on la lâche.</summary>
         public static void Pull()
         {
-            Native.GetCursorPos(out var p); var (_, _, k) = dock.Desk; S.TrayAt = new Spot { Kind = "tray", X = p.X - (int)(60 * k), Y = p.Y - (int)(24 * k) }; Open(); open?.Grab();
+            Native.GetCursorPos(out var p); var (_, _, k) = dock.Desk; S.TrayAt = new Spot { Kind = "tray", X = p.X - (int)(60 * k), Y = p.Y - (int)(24 * k) }; Open(); open?.Tow();
         }
         public static void Refresh() => open?.fill();
         /// <summary>Cachée pendant un jeu ou une capture.</summary>
@@ -85,6 +85,13 @@ namespace Docks
 
         POINT? grip; POINT from;
         void Grab() { Native.GetCursorPos(out var p); grip = p; from = new POINT { X = at.X, Y = at.Y }; CaptureMouse(); }
+        /// <summary>Le panneau d'où on la tire se ferme et fait perdre la capture de la souris : on suit donc le curseur tant que le bouton reste enfoncé.</summary>
+        void Tow()
+        {
+            Native.GetCursorPos(out var p); grip = p; from = new POINT { X = at.X, Y = at.Y };
+            void Step(object s, EventArgs e) { if (!gone && grip != null && (Native.GetAsyncKeyState(1) < 0 || Native.GetAsyncKeyState(2) < 0)) { Follow(); return; } CompositionTarget.Rendering -= Step; Follow(); Release(); }
+            CompositionTarget.Rendering += Step;
+        }
         void Follow() { if (grip == null) return; Native.GetCursorPos(out var p); Put(from.X + p.X - grip.Value.X, from.Y + p.Y - grip.Value.Y); }
         void Release() { if (grip == null) return; grip = null; ReleaseMouseCapture(); S.TrayAt.X = at.X; S.TrayAt.Y = at.Y; Settings.Save(); }
     }

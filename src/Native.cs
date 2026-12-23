@@ -72,6 +72,7 @@ namespace Docks
 
         [DllImport("user32")] static extern void keybd_event(byte k, byte scan, uint flags, IntPtr extra);
         public static void Press(byte key) { keybd_event(key, 0, 0, IntPtr.Zero); keybd_event(key, 0, 2, IntPtr.Zero); }
+        [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
         [DllImport("user32")] public static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
         [DllImport("gdi32")] public static extern uint GetPixel(IntPtr dc, int x, int y);
