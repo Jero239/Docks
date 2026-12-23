@@ -80,7 +80,8 @@ namespace Docks
             try
             {
                 e.Measure(new Size(48, 48)); var s = e.DesiredSize; if (s.Width < 1 || s.Height < 1) return null; e.Arrange(new Rect(s)); e.UpdateLayout();
-                var b = new RenderTargetBitmap((int)Math.Ceiling(s.Width * 2), (int)Math.Ceiling(s.Height * 2), 192, 192, PixelFormats.Pbgra32); b.Render(e);
+                var r = VisualTreeHelper.GetDescendantBounds(e); if (r.IsEmpty) return null; var d = new DrawingVisual(); using (var c = d.RenderOpen()) c.DrawRectangle(new VisualBrush(e), null, new Rect(r.Size)); // certains dessins dépassent de leur case
+                var b = new RenderTargetBitmap((int)Math.Ceiling(r.Width * 2), (int)Math.Ceiling(r.Height * 2), 192, 192, PixelFormats.Pbgra32); b.Render(d);
                 var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); var m = new MemoryStream(); p.Save(m); return m.ToArray();
             }
             catch (Exception x) { Log.Write("Icône d'une notification", x); return null; }

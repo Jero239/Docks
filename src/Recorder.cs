@@ -241,14 +241,40 @@ namespace Docks
         [DllImport("gdi32")] static extern bool StretchBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int sw, int sh, uint op);
     }
 
-    /// <summary>Pendant l'enregistrement : la durée, le son, arrêter ou annuler, en bas de l'écran. Rien de tout ça n'apparaît dans la vidéo.</summary>
-    class RecordBar : Card
+    /// <summary>Pendant qu'une zone de l'écran est filmée ou défile : un cadre autour, et une petite barre pour arrêter. Rien de tout ça n'apparaît dans l'image.</summary>
+    abstract class ZoneBar : Card
     {
-        readonly TextBlock time = Ui.Text("0:00", 13, true); readonly Stopwatch clock = Stopwatch.StartNew(); readonly Window frame;
-        readonly System.Windows.Threading.DispatcherTimer tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        protected override bool Slides => false;
+        readonly Window frame; readonly RECT area; protected override bool Slides => false;
 
-        public RecordBar(RECT area, System.Drawing.Rectangle screen) : base("record", "Enregistrement de l'écran", new Thickness(14, 8, 8, 8))
+        protected ZoneBar(string id, string title, RECT area) : base(id, title, new Thickness(14, 8, 8, 8))
+        {
+            // Le cadre rouge est juste autour de la zone ; les clics le traversent.
+            this.area = area; var line = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(3) }; line.SetResourceReference(Border.BorderBrushProperty, "Red");
+            frame = new Window { Title = title, WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, ResizeMode = ResizeMode.NoResize, Content = line };
+            var f = new WindowInteropHelper(frame).EnsureHandle(); Native.SetWindowLong(f, Native.GWL_EXSTYLE, Native.GetWindowLong(f, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TRANSPARENT);
+            Native.SetWindowPos(f, IntPtr.Zero, area.Left, area.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); int edge = (int)Math.Ceiling(2 * Native.GetDpiForWindow(f) / 96.0); Hide(f); frame.Show();
+            Native.SetWindowPos(f, Native.HWND_TOPMOST, area.Left - edge, area.Top - edge, area.Width + 2 * edge, area.Height + 2 * edge, Native.SWP_NOACTIVATE);
+        }
+        /// <summary>Montre la barre en bas de l'écran, ou en haut si elle couvrirait le milieu de la zone.</summary>
+        protected void Fill(System.Drawing.Rectangle screen, params UIElement[] parts)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in parts) row.Children.Add(x); Body = row;
+            int middle = screen.Left + screen.Width / 2; bool top = (area.Top + area.Bottom) / 2 > screen.Bottom - screen.Height / 5;
+            Appear(middle + 150, top ? screen.Top + 20 : screen.Bottom - 100, () => MoveTo(middle + (int)(ActualWidth * k / 2), top ? screen.Top + (int)(14 * k) : screen.Bottom - High - (int)(14 * k)));
+            Hide(new WindowInteropHelper(this).Handle); Hide(backdrop.Hwnd);
+        }
+        static void Hide(IntPtr h) { if (Environment.GetEnvironmentVariable("DOCKS_SHOW_BAR") == null) SetWindowDisplayAffinity(h, 0x11 /*absente des captures*/); } // la variable sert aux essais, pour la voir
+        protected override void Gone() => frame.Close();
+        [DllImport("user32")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
+    }
+
+    /// <summary>Pendant l'enregistrement : la durée, le son, arrêter ou annuler, en bas de l'écran. Rien de tout ça n'apparaît dans la vidéo.</summary>
+    class RecordBar : ZoneBar
+    {
+        readonly TextBlock time = Ui.Text("0:00", 13, true); readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly System.Windows.Threading.DispatcherTimer tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+
+        public RecordBar(RECT area, System.Drawing.Rectangle screen) : base("record", "Enregistrement de l'écran", area)
         {
             var dot = new System.Windows.Shapes.Ellipse { Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center }; dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Red");
             if (Theme.Motion) dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .35, TimeSpan.FromSeconds(.9)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() });
@@ -256,23 +282,10 @@ namespace Docks
             Button sound = null; sound = Ui.Icon("\uE767", "Son du PC", () => { Recorder.Sound = !Recorder.Sound; ((TextBlock)sound.Content).Text = Recorder.Sound ? "\uE767" : "\uE74F"; }, 14);
             var end = Ui.Pill("Arrêter", () => Recorder.Stop(true)); AutomationProperties.SetAutomationId(end, "record-stop"); end.Margin = new Thickness(6, 0, 2, 0);
             var no = Ui.Icon("\uE711", "Annuler l'enregistrement", () => Recorder.Stop(false), 12);
-            var row = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in new UIElement[] { dot, time, sound, end, no }) row.Children.Add(x); Body = row;
-
-            // Le cadre rouge est juste autour de la zone ; les clics le traversent.
-            var line = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(3) }; line.SetResourceReference(Border.BorderBrushProperty, "Red");
-            frame = new Window { Title = "Zone enregistrée", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, ResizeMode = ResizeMode.NoResize, Content = line };
-            var f = new WindowInteropHelper(frame).EnsureHandle(); Native.SetWindowLong(f, Native.GWL_EXSTYLE, Native.GetWindowLong(f, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TRANSPARENT);
-            Native.SetWindowPos(f, IntPtr.Zero, area.Left, area.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); int edge = (int)Math.Ceiling(2 * Native.GetDpiForWindow(f) / 96.0); Hide(f); frame.Show();
-            Native.SetWindowPos(f, Native.HWND_TOPMOST, area.Left - edge, area.Top - edge, area.Width + 2 * edge, area.Height + 2 * edge, Native.SWP_NOACTIVATE);
-
-            int middle = screen.Left + screen.Width / 2;
-            Appear(middle + 150, screen.Bottom - 100, () => MoveTo(middle + (int)(ActualWidth * k / 2), screen.Bottom - High - (int)(14 * k)));
-            Hide(new WindowInteropHelper(this).Handle); Hide(backdrop.Hwnd);
+            Fill(screen, dot, time, sound, end, no);
             tick.Tick += (s, e) => time.Text = Length(clock.Elapsed); tick.Start();
         }
         public static string Length(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
-        static void Hide(IntPtr h) { if (Environment.GetEnvironmentVariable("DOCKS_SHOW_BAR") == null) SetWindowDisplayAffinity(h, 0x11 /*absente des captures*/); } // la variable sert aux essais, pour la voir
-        protected override void Gone() { tick.Stop(); frame.Close(); }
-        [DllImport("user32")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
+        protected override void Gone() { tick.Stop(); base.Gone(); }
     }
 }

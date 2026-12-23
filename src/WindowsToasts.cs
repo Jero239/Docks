@@ -24,7 +24,7 @@ namespace Docks
         public static bool Allowed { get; private set; }
         /// <summary>Vrai seulement si la lecture marche en ce moment : sinon il ne faut surtout pas cacher la bannière d'origine.</summary>
         public static bool Reading => Allowed && seen != null && !failing;
-        static UserNotificationListener listener; static HashSet<string> seen; static bool failing;
+        static UserNotificationListener listener; static HashSet<string> seen; static bool failing; static int failed;
 
         /// <summary>À appeler sur le fil d'affichage : Windows peut poser une question.</summary>
         public static async Task Ask()
@@ -40,7 +40,7 @@ namespace Docks
             var l = new List<Note>(); if (!Allowed) return l;
             try
             {
-                var all = await listener.GetNotificationsAsync(NotificationKinds.Toast); var now = new HashSet<string>(); failing = false;
+                var all = await listener.GetNotificationsAsync(NotificationKinds.Toast); var now = new HashSet<string>(); failing = false; failed = 0;
                 foreach (var n in all.OrderBy(n => n.CreationTime))
                 {
                     var key = n.Id + "|" + n.CreationTime.Ticks; now.Add(key);
@@ -49,7 +49,12 @@ namespace Docks
                 }
                 seen = now;
             }
-            catch (Exception e) { if (!failing) Log.Write("Notifications de Windows", e); failing = true; }
+            catch (Exception e)
+            {
+                // « Ne pas déranger » relance le service des notifications : il ne répond pas pendant quelques secondes.
+                failing = true; if (++failed == 15) Log.Write("Notifications de Windows", e);
+                try { listener = UserNotificationListener.Current; } catch (Exception) { }
+            }
             return l;
         }
 

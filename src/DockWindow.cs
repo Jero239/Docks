@@ -405,7 +405,7 @@ namespace Docks
         /// <summary>La recherche, sur l'écran où se trouve la souris.</summary>
         public void Find()
         {
-            if (hiddenForGame || Snip.Open) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Finder); panel?.Dismiss(); if (same) return;
+            if (hiddenForGame || Snip.Open || Scroller.On) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Finder); panel?.Dismiss(); if (same) return;
             HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Finder, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
         }
         UIElement Finder(PanelWindow w) => Search.Panel(w, this);
@@ -454,26 +454,45 @@ namespace Docks
         // ---- Captures d'écran
         public void Captures()
         {
-            Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = Snip.Cancel; Shortcuts.Whole = Snip.Whole;
-            Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo
+            Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
+            Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!hiddenForGame); Listen(); };
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
         {
-            if (Snip.Open) return;
+            if (Snip.Open || Scroller.On) return;
             panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
-            Snip.Begin(async got =>
+            Snip.Begin(got =>
             {
                 if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
                 if (got.Mode == SnipMode.Video) { Record(got); return; }
+                if (got.Mode == SnipMode.Scroll) { Roll(got); return; }
                 if (got.Mode == SnipMode.Color)
                 {
                     var picked = Snip.Code(got.Color); S.Colors.Remove(picked); S.Colors.Insert(0, picked); if (S.Colors.Count > 12) S.Colors.RemoveRange(12, S.Colors.Count - 12); Settings.Save(); CopyColor(picked); return;
                 }
-                var img = got.Image; Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
+                Keep(got.Image);
             }, only);
             Listen(); // Échap doit marcher même si les raccourcis sont coupés
+        }
+        async void Keep(System.Windows.Media.Imaging.BitmapSource img)
+        {
+            Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
+        }
+        async void Roll(Taken zone)
+        {
+            RollBar bar = null; Shelf.Shown(false);
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(250); if (Scroller.On) return; // l'écran assombri a le temps de disparaître
+                bar = new RollBar(zone.Area, zone.Screen); var job = Scroller.Start(zone.Area, h => Dispatcher.BeginInvoke(new Action(() => bar.Tall(h)))); Shortcuts.Snipping = true; Listen();
+                var (img, how) = await job; if (img != null) Keep(img);
+                if (how == Rolled.Stuck) Notify(() => Toast.Badge("\uEC8F", "Accent"), "Rien à faire défiler ici", "La zone visible est quand même capturée.", keep: false);
+                if (how == Rolled.Lost) Notify(() => Toast.Badge("\uEC8F", "Accent"), "Capture arrêtée en route", "La page changeait trop pour continuer. Le début est gardé.", keep: false);
+            }
+            catch (Exception e) { Log.Write("Capture qui défile", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture impossible", "Le détail est dans le journal du dock.", keep: false); }
+            finally { bar?.Dismiss(false); Shortcuts.Snipping = Snip.Open; Shelf.Shown(!hiddenForGame); Listen(); Shots.Free(); }
         }
         public void CopyColor(string code)
         {
@@ -502,7 +521,7 @@ namespace Docks
             if (string.IsNullOrEmpty(text)) { Notify(() => Toast.Badge("\uE8D2", "Orange"), text == null ? "Lecture du texte indisponible" : "Aucun texte trouvé", text == null ? "Ajoute « Reconnaissance optique de caractères » à ta langue, dans les paramètres de langue de Windows." : "Essaie avec une zone plus grande ou un texte plus net."); return; }
             bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.", keep: false);
         }
-        void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open) && !hiddenForGame); }
+        void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On) && !hiddenForGame); }
 
         // ---- Presse-papiers
         public void KeepClips()
@@ -519,7 +538,7 @@ namespace Docks
             for (int i = 0; i < 20 && Native.GetForegroundWindow() != to; i++) await System.Threading.Tasks.Task.Delay(25);
             if (to != IntPtr.Zero && Native.GetForegroundWindow() == to) await Shortcuts.Paste(); // sinon, la copie est prête pour Ctrl + V
         }
-        void NextNotice() { while (placed && !hiddenForGame && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
+        void NextNotice() { while (placed && !hiddenForGame && !Scroller.On && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
 
         bool asked, reading;
         async void WindowsNotices()

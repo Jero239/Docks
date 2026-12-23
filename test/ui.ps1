@@ -262,7 +262,7 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 
 Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '2B-historique'; $h = Past; "Historique : $($h -join ' / ')"; Check 'tout est dans l''historique, la dernière en haut' ($h.Count -eq 4 -and $h[0] -like 'Pendant ce temps*' -and $h[3] -like 'Camille*'); Outside; Start-Sleep 2; Check 'la case redevient calme' ((Tile 'bell').Current.Name -eq 'Notifications')
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
-Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 2; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
+Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 4; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
 if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Dans le style*'; Outside; Start-Sleep 5
 
@@ -561,7 +561,7 @@ $mois = { param($n) (Get-Date -Day 1).AddMonths($n).ToString('MMMM yyyy', $fr) }
 Click-Tile 'cal-next'; Check 'mois suivant' ((Texte 'cal-title') -eq (& $mois 1)); Click-Tile 'cal-prev'; Click-Tile 'cal-prev'; Check 'mois précédent' ((Texte 'cal-title') -eq (& $mois -1)); Click-Tile 'cal-today'; Check 'retour à aujourd''hui' ((Texte 'cal-title') -eq (& $mois 0))
 Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('lyon'); Attendre 'les villes trouvées' { (By-Id 'city-found').Count -eq 2 }; Shot 'J2-villes'; $c = Center (By-Id 'city-found')[0]; Click-At $c[0] $c[1]
 Attendre 'la météo s''affiche' { (Texte 'weather-temp') -eq '12°' }; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J3-meteo'; $q = Get-Content "$env:TEMP\meteo.txt"; "Demandes : $($q -join ' ; ')"; Check 'pour cette ville seulement' (@($q -like '*latitude=45.7485&longitude=4.8467&*').Count -eq 1)
-Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -like '*Lyon, 12°'); Set-ItemProperty $pers AppsUseLightTheme 1; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Click-Tile 'cc-dark'; Start-Sleep 1; Outside; Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J4-meteo-theme'; Outside
+Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -like '*Lyon, 12°'); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside; Click-Tile 'clock'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J4-meteo-theme'; Outside; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 1; Outside
 # Une vraie réponse, pour information : le site peut être en panne sans que ce soit la faute du dock.
 try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
 
@@ -576,6 +576,47 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; C
 Stop-Process -Id $site.Id -Force; . Relancer; Check 'gardée après un redémarrage' ((Tile 'bell').Current.Name -eq 'Notifications (1)'); Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'J6-historique'; Check 'elle est dans la liste' ((By-Id 'past').Count -eq 1)
 Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\notifications.bin")) -match 'Batterie'))
 Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
+}
+if ($Partie -in 0, 12) {
+# 15. Capture qui défile, sur une page de 6000 pixels dans un vrai navigateur ; une bande de couleur tous les 50 pixels dit si tout est à sa place
+Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
+$cap = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'; function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
+$page = "$env:TEMP\page.html"; Set-Content $page -Encoding UTF8 @'
+<!doctype html><meta charset="utf-8"><title>page</title><style>body{margin:0;height:6000px;position:relative;font:16px Segoe UI}div{position:absolute;left:0;width:60px;height:50px}p{position:absolute;left:90px;margin:0;width:800px}
+header{position:fixed;top:0;left:0;right:0;height:60px;background:#234;color:#fff;z-index:2;font-size:28px;padding:10px;box-sizing:border-box}button{position:fixed;right:60px;bottom:40px;width:60px;height:60px;border-radius:30px;background:#e33;z-index:2}</style>
+<header>Un en-tête qui reste en haut</header><button>↑</button><script>
+let h='';for(let i=0;i<120;i++){h+=`<div style="top:${i*50}px;background:rgb(${i*2},${255-i*2},128)"></div>`;if(i<50||i>76)h+=`<p style="top:${i*50+12}px">Ligne ${i} : ${(i*7919).toString(2)} ${'lorem ipsum dolor '.repeat(i%5+1)}</p>`}
+document.body.insertAdjacentHTML('beforeend',h);if(location.hash=='#bas')scrollTo(0,99999);setInterval(()=>document.title='page '+innerHeight+' '+Math.round(scrollY),200)</script>
+'@
+$env:DOCKS_SHOW_BAR = '1'; Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 6; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+$edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | ? { Test-Path $_ } | Select-Object -First 1
+function Page($hash) {
+  Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  Start-Process $edge -ArgumentList "--app=file:///$($page -replace '\\', '/')$hash", '--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\edge", '--window-position=100,60', '--window-size=1200,860', '--force-device-scale-factor=1'
+  $t0 = Get-Date; do { Start-Sleep -Milliseconds 300; $w = Get-Process msedge -ErrorAction SilentlyContinue | ? { $_.MainWindowTitle -match '^page (\d+) (\d+)' } | Select-Object -First 1 } until ($w -or ((Get-Date) - $t0).TotalSeconds -gt 30)
+  Start-Sleep 2; $w.Refresh(); [void]($w.MainWindowTitle -match '^page (\d+) (\d+)'); "Page ouverte : fenêtre de $($Matches[1]) pixels, à $($Matches[2])" | Out-Host; [int]$Matches[1]
+}
+function Defiler { $script:avant = (Files).Count; [U]::SetCursorPos(300, 1000) | Out-Null; Keys 0x5B 0x10 0x53; Start-Sleep 1; Click-Tile 'snip-scroll'; Glide 130 110 1150 880 }
+function Attendre-Image { $t0 = Get-Date; while ((Files).Count -eq $script:avant -and ((Get-Date) - $t0).TotalSeconds -lt 60) { Start-Sleep -Milliseconds 300 }; "Fait en $([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s" | Out-Host; Start-Sleep 1; if ((Files).Count -gt $script:avant) { (Files)[-1].FullName } }
+# Les bandes vues à gauche de l'image, de haut en bas, et leur hauteur
+function Bandes($f) {
+  $i = [Drawing.Bitmap]::FromFile($f); $l = New-Object Collections.ArrayList; $k = $null; $n = 0
+  for ($y = 0; $y -lt $i.Height; $y++) { $c = $i.GetPixel(5, $y); $b = if ($c.B -eq 128 -and $c.R + $c.G -eq 255) { $c.R / 2 } else { -1 }; if ($b -ne $k) { if ($null -ne $k) { [void]$l.Add("$($k):$n") }; $k = $b; $n = 0 }; $n++ }
+  [void]$l.Add("$($k):$n"); "Image : $($i.Width) x $($i.Height)" | Out-Host; $script:haut = $i.Height; $i.Dispose(); $l
+}
+function Suivies($l) { $l = @($l | ? { $_ -notlike '-1:*' }); $m = @($l | Select-Object -Skip 1 | Select-Object -SkipLast 1); $k = [int]($l[0] -split ':')[0]; foreach ($x in $m) { $k++; if ($x -ne "$($k):50") { "Écart : $x au lieu de $($k):50" | Out-Host; return $false } }; $true }
+
+$vue = Page ''; Defiler; Start-Sleep 2; Shot 'D1-en-cours'; Check 'la barre montre la hauteur' ([bool](Tile 'scroll-stop')); $f = Attendre-Image; Check 'une image est enregistrée' ([bool]$f)
+$l = Bandes $f; "Bandes : $($l[0..3] -join ' ') … $($l[-3..-1] -join ' ')"; Check 'toute la page est là' ([math]::Abs($haut - (770 + 6000 - $vue)) -le 2); Check 'sans trou ni doublon' (Suivies $l); Shot 'D2-rangee'
+Copy-Item $f "$Out\D3-page.png"; $i = [Drawing.Image]::FromFile($f); $r = New-Object Drawing.Bitmap 260, ([int](260 * $i.Height / $i.Width)); $g = [Drawing.Graphics]::FromImage($r); $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($i, 0, 0, $r.Width, $r.Height); $g.Dispose(); $i.Dispose(); $r.Save("$Out\D3-page.png"); $r.Dispose()
+$c = Center (@(Win 'capture') | Select-Object -Last 1); Click-At $c[0] ($c[1] - 20); Start-Sleep 2; Shot 'D4-editeur'; [U]::SetCursorPos(700, 600) | Out-Null; [U]::mouse_event(0x800, 0, 0, -1200, [IntPtr]::Zero); Start-Sleep 1; Shot 'D5-editeur-plus-bas'; Keys 0x1B; Start-Sleep 1
+
+$vue = Page '#bas'; Defiler; $f = Attendre-Image; $l = Bandes $f; "Bandes : $($l[0..3] -join ' ') … $($l[-3..-1] -join ' ')"; Check 'depuis le bas, il remonte' ([math]::Abs($haut - (770 + 6000 - $vue)) -le 2); Check 'sans trou ni doublon non plus' (Suivies $l)
+# S'arrêter : en bougeant la souris on garde, avec Échap on annule ; et là où rien ne défile, il le dit
+$vue = Page ''; Defiler; Start-Sleep 3; [U]::SetCursorPos(900, 300) | Out-Null; $f = Attendre-Image; $l = Bandes $f; Check 'bouger la souris arrête, en gardant le début' ($haut -gt 800 -and $haut -lt 5000 -and (Suivies $l))
+$vue = Page ''; Defiler; Start-Sleep 3; Keys 0x1B; Start-Sleep 3; Check 'Échap annule' ((Files).Count -eq $avant -and -not (Tile 'scroll-stop')); Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Defiler; $f = Attendre-Image; Check 'rien à faire défiler : il le dit' (Wait-Toast 'Rien à faire défiler*'); [void](Bandes $f); Check 'et garde ce qu''on voit' ($haut -eq 770)
+Remove-Item Env:DOCKS_SHOW_BAR
 }
 if ($Partie -in 0, 11) {
 # 14. Recherche façon Spotlight
@@ -599,7 +640,7 @@ if (Get-Service WSearch -ErrorAction SilentlyContinue) {
   $n = try { $k = New-Object Data.OleDb.OleDbConnection "Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"; $k.Open(); $q = $k.CreateCommand(); $q.CommandText = "SELECT TOP 40 System.ItemPathDisplay FROM SystemIndex WHERE SCOPE='file:' AND CONTAINS(System.FileName, '`"devis*`"') ORDER BY System.DateModified DESC"; $r = $q.ExecuteReader(); $i = 0; while ($r.Read()) { $i++ }; $i } catch { "erreur : $_" }
   "Index de Windows : $((Get-Service WSearch).Status), réponses : $n"; Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers, index en marche' { (By-Id 'find-file').Count -eq 2 }; Keys 0x1B
 }
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.GetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView(); Start-Sleep 1; Shot 'S5-reglage'; Outside
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.SetFocus(); Start-Sleep 1; Shot 'S5-reglage'; Outside
 Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 if ($Partie -in 0, 3) {
@@ -686,5 +727,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|0x800706BA|Bannière de Windows introuvable' } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Météo injoignable|0x800706BA|Bannière de Windows introuvable' } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

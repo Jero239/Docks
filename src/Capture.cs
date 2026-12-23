@@ -85,8 +85,8 @@ namespace Docks
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
     }
 
-    enum SnipMode { Image, Video, Text, Color }
-    /// <summary>Ce qui a été choisi : une image (à garder ou à lire), une zone de l'écran à filmer, ou la couleur d'un point.</summary>
+    enum SnipMode { Image, Scroll, Video, Text, Color }
+    /// <summary>Ce qui a été choisi : une image (à garder ou à lire), une zone de l'écran à filmer ou à faire défiler, ou la couleur d'un point.</summary>
     class Taken { public SnipMode Mode; public BitmapSource Image; public RECT Area; public System.Drawing.Rectangle Screen; public Color Color; }
 
     /// <summary>Écran figé et assombri : on glisse pour choisir une zone, on clique pour prendre une fenêtre. En haut, ce qu'on veut en faire.</summary>
@@ -116,7 +116,7 @@ namespace Docks
         public static void Whole() { Native.GetCursorPos(out var p); var s = open.FirstOrDefault(o => o.screen.Bounds.Contains(p.X, p.Y)) ?? open.FirstOrDefault(); if (s == null) return; if (mode == SnipMode.Color) s.Pick(new Point((p.X - s.screen.Bounds.Left) / s.k, (p.Y - s.screen.Bounds.Top) / s.k)); else s.Take(new Rect(0, 0, s.image.PixelWidth, s.image.PixelHeight)); }
         void Take(Rect r)
         {
-            if (mode == SnipMode.Video)
+            if (mode == SnipMode.Video || mode == SnipMode.Scroll)
             {
                 // Sous 64 pixels, l'encodeur ne sait pas faire.
                 var b = screen.Bounds; int w = Math.Max(64, (int)r.Width), h = Math.Max(64, (int)r.Height), x = Math.Min((int)r.X, b.Width - w), y = Math.Min((int)r.Y, b.Height - h);
@@ -151,6 +151,7 @@ namespace Docks
         static readonly (SnipMode mode, string glyph, string name)[] Modes =
         {
             (SnipMode.Image, "\uE722", "Image"),
+            (SnipMode.Scroll, "\uEC8F", "Défiler"),
             (SnipMode.Video, "\uE714", "Vidéo"),
             (SnipMode.Text, "\uE8D2", "Texte"),
             (SnipMode.Color, "\uEF3C", "Couleur"),

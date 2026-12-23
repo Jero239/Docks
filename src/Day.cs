@@ -68,7 +68,7 @@ namespace Docks
                 if (a?.Now == null || a.Days?.Dates == null || a.Days.Codes == null || a.Days.Max == null || a.Days.Min == null) throw new InvalidDataException("réponse incomplète");
                 Now = a.Now; Days = a.Days; Failed = false; next = DateTime.Now.AddMinutes(30);
             }
-            catch (Exception e) { if (!Failed) Log.Write("Météo", e); Failed = true; if (city != Settings.Current.City) return; }
+            catch (Exception e) { if (!Failed) { if (e is WebException) Log.Write("Météo injoignable : " + e.Message); else Log.Write("Météo", e); } Failed = true; if (city != Settings.Current.City) return; }
             Changed?.Invoke();
         }
         public static void Retry() { next = DateTime.MinValue; _ = Refresh(); }

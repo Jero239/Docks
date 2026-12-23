@@ -133,6 +133,7 @@ namespace Docks
         static Color Parse(string h) => (Color)ColorConverter.ConvertFromString(h);
 
         string path; bool dirty, force; Point start; readonly Paper paper; readonly Canvas over = new Canvas(); readonly Grid stage = new Grid(); readonly Border ask;
+        readonly System.Windows.Controls.Primitives.ScrollBar roll = new System.Windows.Controls.Primitives.ScrollBar { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 4, 8), Visibility = Visibility.Collapsed, Cursor = Cursors.Arrow, Focusable = false };
         TextBox box; Button undo, redo, save, copy; readonly Dictionary<string, Button> tools = new Dictionary<string, Button>(); readonly Dictionary<Color, Border> dots = new Dictionary<Color, Border>();
 
         Editor(string file)
@@ -171,7 +172,8 @@ namespace Docks
             foreach (var b in new[] { Ui.Pill("Ne pas enregistrer", () => { force = true; Close(); }), Ui.Pill("Annuler", () => ask.Visibility = Visibility.Collapsed), Ui.Pill("Enregistrer et fermer", async () => { if (await Save()) { force = true; Close(); } }, "Accent") }) { b.Margin = new Thickness(0, 0, 6, 0); q.Children.Add(b); }
 
             stage.Background = Brushes.Transparent; paper.HorizontalAlignment = HorizontalAlignment.Center; paper.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(paper, "paper");
-            stage.Children.Add(paper); stage.Children.Add(over); stage.Children.Add(ask); stage.SizeChanged += (s, e) => { Commit(); Fit(); }; stage.ClipToBounds = true;
+            stage.Children.Add(paper); stage.Children.Add(over); stage.Children.Add(roll); stage.Children.Add(ask); AutomationProperties.SetAutomationId(roll, "roll");
+            roll.ValueChanged += (s, e) => { Commit(); Place(); }; stage.MouseWheel += (s, e) => { if (roll.IsVisible && !stage.IsMouseCaptured) roll.Value -= e.Delta; }; stage.SizeChanged += (s, e) => { Commit(); Fit(); }; stage.ClipToBounds = true;
             var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(stage); 
             // Barre de titre et bord : le même verre que le dock.
             var top = new Grid { Height = Head }; name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(150, 0, 150, 0); top.Children.Add(name);
@@ -239,8 +241,13 @@ namespace Docks
             var v = paper.View; double dpi = PresentationSource.FromVisual(this) == null ? 1 : VisualTreeHelper.GetDpi(this).DpiScaleX;
             // Jamais plus grand que nature, sauf les toutes petites captures.
             double max = (v.Width < 600 && v.Height < 400 ? 2 : 1) / dpi; paper.Zoom = Math.Max(.02, Math.Min(max, Math.Min((stage.ActualWidth - 40) / v.Width, (stage.ActualHeight - 40) / v.Height)));
+            // Une page entière serait minuscule : elle prend la largeur, et se fait défiler.
+            double wide = Math.Min(max, (stage.ActualWidth - 60) / v.Width); bool tall = v.Height > v.Width * 1.5 && paper.Zoom < wide * .6; if (tall) paper.Zoom = Math.Max(.02, wide);
+            roll.Visibility = tall ? Visibility.Visible : Visibility.Collapsed; roll.Maximum = tall ? Math.Max(0, v.Height * paper.Zoom + 40 - stage.ActualHeight) : 0; roll.ViewportSize = stage.ActualHeight; roll.LargeChange = stage.ActualHeight * .8; roll.SmallChange = 60; Place();
             paper.InvalidateMeasure(); paper.InvalidateVisual();
         }
+
+        void Place() { bool tall = roll.Visibility == Visibility.Visible; paper.VerticalAlignment = tall ? VerticalAlignment.Top : VerticalAlignment.Center; paper.Margin = tall ? new Thickness(0, 20 - roll.Value, 0, 0) : new Thickness(); }
 
         void Pick(string id) { Commit(); tool = id; Marked(); }
         void Marked()
@@ -257,7 +264,7 @@ namespace Docks
 
         void Down(object s, MouseButtonEventArgs e)
         {
-            if (e.OriginalSource is DependencyObject o && (ask.IsAncestorOf(o) || box != null && (o == box || box.IsAncestorOf(o)))) return;
+            if (e.OriginalSource is DependencyObject o && (ask.IsAncestorOf(o) || box != null && (o == box || box.IsAncestorOf(o)) || roll.IsAncestorOf(o))) return;
             bool writing = box != null; Commit(); var at = paper.Pixel(e.GetPosition(paper));
             if (tool == "text") { if (!writing) Write(e.GetPosition(stage), at); e.Handled = true; return; }
             start = at; stage.CaptureMouse();
