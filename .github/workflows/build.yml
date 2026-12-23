@@ -26,22 +26,3 @@ jobs:
           path: |
             src/bin/Release/net48/Docks.exe
             captures/*.png
-  apercu:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: python -X utf8 test/apercu.py
-      - run: dotnet build src/Docks.csproj -c Release
-      - shell: pwsh
-        run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie 1
-      - name: TEMPORAIRE captures dans le journal
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($f in Get-ChildItem captures/*.png) {
-            $i = [Drawing.Image]::FromFile($f.FullName); $b = New-Object Drawing.Bitmap 560, 1080; $g = [Drawing.Graphics]::FromImage($b)
-            $g.DrawImage($i, -1360, 0, 1920, 1080); $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
-            "IMG $($f.BaseName) " + [Convert]::ToBase64String($m.ToArray())
-          }
