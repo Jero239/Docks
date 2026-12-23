@@ -359,14 +359,14 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
-        /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si on s'en sert.</summary>
+        /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si la souris est dessus.</summary>
         bool called; bool InPlay => hiddenForGame || called;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
         void CheckGame()
         {
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
             if (hiddenForGame && Running.InStart(fg)) called = true;
-            else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (panel != null || IsMouseOver))) called = false;
+            else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); }
             bool full = !called && InGame(); if (full == hiddenForGame) return;
             hiddenForGame = full; if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
             Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay);
