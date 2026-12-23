@@ -99,7 +99,7 @@ $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 
 if ($Partie -ne 2) {
 # 1. Panneau Paramètres, et le détail de chaque partie
 Check 'fermé au départ' ((Panels-Open) -eq 0)
-Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net'))
+Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net')); Check 'connexion par câble : Ethernet' ((Tile 'cc-net').Current.Name -eq 'Ethernet')
 $n = 3
 foreach ($id in 'net-open', 'bt-open', 'screen', 'sound', 'power', 'settings') {
   Click-Tile "cc-$id"; Start-Sleep 1; Shot ("{0:00}-{1}" -f $n++, $id); Check "détail $id ouvert" ([bool](Tile 'cc-back') -and -not (Tile 'cc-net'))

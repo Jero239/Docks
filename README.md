@@ -22,7 +22,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 | Partie | Ce qu'on y fait |
 | --- | --- |
-| Wi-Fi, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils) |
+| Wi-Fi ou Ethernet, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils). Par câble, le rond ouvre aussi le détail |
 | Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
 | Écrans | La luminosité de chaque écran ; éclairage nocturne |
 | Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |

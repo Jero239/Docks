@@ -115,7 +115,7 @@ namespace Docks
             }
             void Net_() => go(Panels.Network);
             void Bt_() => go(Panels.Bluetooth);
-            if (has("net")) rNet = Line("\uE701", "Wi-Fi", "net", () => { if (wifi == null) Net_(); else Radio_(RadioKind.WiFi, wifi != true, rNet, sNet); }, Net_, out tNet, out sNet);
+            if (has("net")) rNet = Line("\uE701", "Wi-Fi", "net", () => { if (wifi == null || Net.Type == Net.Kind.Ethernet) Net_(); else Radio_(RadioKind.WiFi, wifi != true, rNet, sNet); }, Net_, out tNet, out sNet);
             if (has("bt")) rBt = Line("\uE702", "Bluetooth", "bt", () => { if (bt == null) Bt_(); else Radio_(RadioKind.Bluetooth, bt != true, rBt, sBt); }, Bt_, out _, out sBt);
             if (has("dnd")) rDnd = Line("\uE708", "Ne pas déranger", "dnd", Dnd_, Dnd_, out _, out sDnd);
 
@@ -155,9 +155,11 @@ namespace Docks
                 if (rNet != null)
                 {
                     bool cable = Net.Type == Net.Kind.Ethernet, air = Net.Type == Net.Kind.Wifi;
-                    tNet.Text = wifi == null && !air ? "Internet" : "Wi-Fi"; rNet.Glyph = wifi == null && !air ? "\uE839" : "\uE701";
-                    if (rNet.IsEnabled) sNet.Text = air ? Net.Name : cable ? "Câble utilisé" : wifi == false ? "Désactivé" : "Non connecté";
-                    rNet.Active(air || cable && wifi == null ? "Accent" : null);
+                    // Par câble, on annonce Ethernet ; l'interrupteur du Wi-Fi reste dans le détail.
+                    tNet.Text = cable ? "Ethernet" : wifi == null && !air ? "Internet" : "Wi-Fi"; rNet.Glyph = cable || wifi == null && !air ? "\uE839" : "\uE701";
+                    AutomationProperties.SetName(rNet, tNet.Text);
+                    if (rNet.IsEnabled) sNet.Text = air ? Net.Name : cable ? (Net.Internet ? "Connecté" : "Sans internet") : wifi == false ? "Désactivé" : "Non connecté";
+                    rNet.Active(air || cable ? "Accent" : null);
                 }
                 if (rBt != null) { if (rBt.IsEnabled) sBt.Text = bt == null ? "Absent" : bt == true ? "Activé" : "Désactivé"; rBt.Active(bt == true ? "Accent" : null); }
                 if (rDnd != null) { sDnd.Text = dnd ? "Activé" : "Désactivé"; rDnd.Active(dnd ? "Indigo" : null); }
