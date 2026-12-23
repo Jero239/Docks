@@ -726,7 +726,7 @@ Check 'le fichier est chiffré' (-not ([Text.Encoding]::UTF8.GetString([IO.File]
 Click-Row 'Tout effacer'; Start-Sleep 1; Check 'tout effacer vide la liste' ((By-Id 'past').Count -eq 0); Outside; Click-Tile 'clock'; Start-Sleep 1; Shot 'J7-sans-reseau'; Check 'sans réseau, il le dit' ([bool](@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | % { $_.Current.Name } }) -like 'Météo indisponible*')); Outside
 }
 if ($Partie -in 0, 13) {
-Click-Tile 'clock'; Start-Sleep 1; Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('lyon'); Attendre 'les villes trouvées' { (By-Id 'city-found').Count -eq 2 }; $c = Center (By-Id 'city-found')[0]; Click-At $c[0] $c[1]; Start-Sleep 2; Outside; Keys 0x5B 0x44; Start-Sleep 1
+Click-Tile 'clock'; Start-Sleep 1; Click-Row 'Choisir ma ville*'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('lyon'); Attendre 'les villes trouvées' { (By-Id 'city-found').Count -eq 2 }; $c = Center (By-Id 'city-found')[0]; Click-At $c[0] $c[1]; Start-Sleep 2; Outside; Keys 0x5B 0x4D; Start-Sleep 1
 # Tous les widgets, thème par thème : posés, visibles, sans se chevaucher, puis retirés d'un coup
 function Bouton($id, $nom) { $w = @(Win "desk-$id")[0]; $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom)); if (-not $e) { throw "Bouton absent sur $id : $nom" }; $c = Center $e; Click-At $c[0] $c[1] }
 function Ouvrir-Widget($id) { $c = (@(Win "desk-$id")[0]).Current.BoundingRectangle; Click-At ($c.X + 24) ($c.Y + 20); Start-Sleep 1 }
