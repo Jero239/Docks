@@ -31,7 +31,7 @@ namespace Docks
             root.Children.Add(head);
 
             bool self = false;
-            Slider vol = null; CheckBox mute = null, mic = null; var outs = new StackPanel(); string outKey = null;
+            Slider vol = null, gain = null; CheckBox mute = null, mic = null; var outs = new StackPanel(); string outKey = null; bool through = Voicemeeter.On;
             if (Audio.Volume < 0) root.Children.Add(Ui.Wrap("Aucune sortie audio détectée."));
             else
             {
@@ -41,7 +41,10 @@ namespace Docks
             }
             if (Audio.HasMic) root.Children.Add(mic = Ui.Switch("Couper le micro", Audio.MicMuted, on => Audio.MicMuted = on));
 
+            if (through && Audio.HasMic) root.Children.Insert(root.Children.Count - 1, gain = Ui.Slider("Niveau du micro", 0, 1, Voicemeeter.Mic, v => { if (self) return; Voicemeeter.Mic = (float)v; }));
+
             root.Children.Add(outs);
+            if (Voicemeeter.Installed) root.Children.Add(Ui.Switch("Régler Voicemeeter", Settings.Current.Voicemeeter, on => { Settings.Current.Voicemeeter = on; Settings.Save(); }));
             var media = new StackPanel(); root.Children.Add(media);
             root.Children.Add(Ui.Line());
             root.Children.Add(Ui.Row(Settings_, "Réglages du son…", () => { w.Dismiss(); Shell.Open("ms-settings:sound"); }));
@@ -52,13 +55,16 @@ namespace Docks
                 float v = Audio.Volume;
                 if (vol != null && v >= 0) { if (!vol.IsMouseCaptureWithin) vol.Value = v; pct.Text = Math.Round(v * 100) + " %"; mute.IsChecked = Audio.Muted; }
                 if (mic != null) mic.IsChecked = Audio.MicMuted;
-                self = false;
-                var list = Audio.Outputs(); var key = string.Join("|", list.Select(o => o.Id + o.Default));
+                if (gain != null && !gain.IsMouseCaptureWithin) gain.Value = Voicemeeter.Mic;
+                self = false; var mics = Voicemeeter.On ? Voicemeeter.Ins() : new List<AudioDevice>();
+                var list = Audio.Outputs(); var key = string.Join("|", list.Concat(mics).Select(o => o.Id + o.Name + o.Default));
                 if (key == outKey) return;
                 outKey = key; outs.Children.Clear();
                 if (list.Count > 0) outs.Children.Add(Ui.Head("Sortie"));
                 foreach (var o in list)
                     outs.Children.Add(Ui.Row(o.Default ? Check : "\uE7F5", o.Name, () => { Audio.SetOutput(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
+                if (mics.Count > 1) outs.Children.Add(Ui.Head("Micro"));
+                if (mics.Count > 1) foreach (var o in mics) outs.Children.Add(Ui.Row(o.Default ? Check : o.Glyph, o.Name, () => { Voicemeeter.ChooseMic(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
             }
             Update(); w.Refresh += Update; NowPlaying(w, media);
             return root;

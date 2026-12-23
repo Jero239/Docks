@@ -38,6 +38,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |
 | Musique en cours | Titre, pochette, pause, précédent, suivant. N'apparaît que si quelque chose joue |
 | Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
+| Voicemeeter | S'il est ouvert, le volume, la sourdine et le micro du dock agissent directement sur lui : la liste des sorties montre A1, A2… et le curseur règle celle choisie. Titre *Son* : niveau du micro, choix du micro, et *Régler Voicemeeter* pour revenir au son de Windows |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
 | Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, mise à jour |

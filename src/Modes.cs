@@ -48,22 +48,32 @@ namespace Docks
         {
             try
             {
-                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); if (m == null) { await Light(null); return; }
+                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); var calm = Quiet(m?.Dnd); if (m == null) { await Light(null); await calm; return; }
                 if (m.Output != null)
                 {
-                    string Now() => Audio.Outputs().FirstOrDefault(o => o.Default)?.Id;
-                    var was = Now(); if (was != m.Output && Audio.Outputs().Any(o => o.Id == m.Output)) { Audio.SetOutput(m.Output); await Task.Delay(150); undo.Add(async () => { if (Now() != m.Output) return; Audio.SetOutput(was); await Task.Delay(150); }); }
+                    string Now() => Audio.Devices().FirstOrDefault(o => o.Default)?.Id;
+                    var was = Now(); if (was != m.Output && Audio.Devices().Any(o => o.Id == m.Output)) { Audio.SetDevice(m.Output); await Task.Delay(150); undo.Add(async () => { if (Now() != m.Output) return; Audio.SetDevice(was); await Task.Delay(150); }); }
                 }
                 if (m.Volume != null && Audio.Volume >= 0)
                 {
                     float was = Audio.Volume, want = m.Volume.Value / 100f; bool muted = Audio.Muted; Audio.Volume = want; Audio.Muted = false;
                     undo.Add(() => { if (Math.Abs(Audio.Volume - want) < .015) { Audio.Volume = was; Audio.Muted = muted; } return Task.CompletedTask; });
                 }
-                if (m.Dnd is bool dnd && await Task.Run(() => Docks.Dnd.Get()) != dnd && await Task.Run(() => Docks.Dnd.Set(dnd))) undo.Add(() => Task.Run(() => { if (Docks.Dnd.Get() == dnd) Docks.Dnd.Set(!dnd); }));
                 if (m.Awake is bool on && Docks.Awake.Active != on) { Docks.Awake.Set(on); undo.Add(() => { if (Docks.Awake.Active == on) Docks.Awake.Set(!on); return Task.CompletedTask; }); }
-                await Light(m.Light);
+                await Light(m.Light); await calm;
             }
             catch (Exception e) { Log.Write("Mode " + m?.Name, e); }
+        }
+        static Task quiet = Task.CompletedTask; static bool? hushed;
+        /// <summary>Ne pas déranger, à part : le service de Windows met parfois plusieurs secondes à répondre, et le reste ne doit pas l'attendre.</summary>
+        static Task Quiet(bool? want)
+        {
+            quiet = quiet.ContinueWith(_ =>
+            {
+                if (hushed is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); hushed = null; }
+                if (want is bool on && Docks.Dnd.Get() != on && Docks.Dnd.Set(on)) hushed = on;
+            }, TaskScheduler.Default);
+            return Task.WhenAny(quiet, Task.Delay(2500));
         }
         /// <summary>Met les écrans à cette luminosité, ou à celle d'avant le mode (null).</summary>
         static async Task Light(int? percent)
@@ -87,7 +97,7 @@ namespace Docks
             foreach (var m in list)
             {
                 var c = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }; c.Children.Add(Ui.Glyph(m.Glyph, 14)); c.Children.Add(Ui.Text(m.Name, 12).With(t => t.Margin = new Thickness(7, 0, 0, 0)));
-                var b = Ui.Pill("", async () => { await Use(Active == m ? null : m); Show(); }); b.Content = c; b.Padding = new Thickness(6, 4, 6, 4); b.Margin = new Thickness(row.Children.Count == 0 ? 0 : 3, 0, row.Children.Count == list.Count - 1 ? 0 : 3, 0);
+                var b = Ui.Pill("", async () => { var done = Use(Active == m ? null : m); Show(); await done; Show(); }); b.Content = c; b.Padding = new Thickness(6, 4, 6, 4); b.Margin = new Thickness(row.Children.Count == 0 ? 0 : 3, 0, row.Children.Count == list.Count - 1 ? 0 : 3, 0);
                 AutomationProperties.SetName(b, "Mode " + m.Name); AutomationProperties.SetAutomationId(b, "cc-mode-" + row.Children.Count); b.MouseRightButtonUp += (s, e) => { e.Handled = true; go(x => Edit(x, m)); };
                 all.Add((m, b)); row.Children.Add(b);
             }
@@ -131,7 +141,7 @@ namespace Docks
             }
             void Outs()
             {
-                outs.Children.Clear(); var l = Audio.Outputs().Select(o => (id: o.Id, name: o.Name)).ToList(); if (m.Output != null && l.All(o => o.id != m.Output)) l.Add((m.Output, m.OutputName + " (débranché)"));
+                outs.Children.Clear(); var l = Audio.Devices().Select(o => (id: o.Id, name: o.Name)).ToList(); if (m.Output != null && l.All(o => o.id != m.Output)) l.Add((m.Output, m.OutputName + " (débranché)"));
                 l.Insert(0, (null, "Ne pas changer"));
                 foreach (var (id, text) in l) outs.Children.Add(Ui.Row(id == m.Output ? "\uE73E" : id == null ? "\uE711" : "\uE767", text, () => { m.Output = id; m.OutputName = text; Settings.Save(); Outs(); }, null, id == m.Output ? "Accent" : "Fg"));
             }

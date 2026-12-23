@@ -90,6 +90,10 @@ Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
 if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
 if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
+if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai installe un pilote
+  $env:DOCKS_VOICEMEETER = "$env:TEMP\vm"; New-Item -ItemType Directory -Force $env:DOCKS_VOICEMEETER | Out-Null; Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0
+  gcc -shared -O1 -o "$env:DOCKS_VOICEMEETER\VoicemeeterRemote64.dll" "$PSScriptRoot\voicemeeter\faux.c"; if ($LASTEXITCODE -ne 0) { throw 'Faux Voicemeeter non compilé' }
+}
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -952,8 +956,8 @@ function Barre { [Bw]::IsWindowVisible([Bw]::FindWindow('Shell_TrayWnd', [NullSt
 function Devant { $s = New-Object Text.StringBuilder 200; [void][Bw]::GetClassName([Bw]::GetForegroundWindow(), $s, 200); $s.ToString() }
 function Bas { $r = New-Object Bw+R; [void][Bw]::SystemParametersInfo(48, 0, [ref]$r, 0); $r.B }
 function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }
-function Cases { @((@(Win 'main')[0]).FindAll($T::Descendants, $t1) | Sort-Object { $_.Current.BoundingRectangle.X } | % { $_.Current.AutomationId }) }
-function Case-De($like) { foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like $like) { return $e } } }
+function Cases { if (-not @(Win 'main')) { return }; @((@(Win 'main')[0]).FindAll($T::Descendants, $t1) | Sort-Object { $_.Current.BoundingRectangle.X } | % { $_.Current.AutomationId }) }
+function Case-De($like) { if (-not @(Win 'main')) { return }; foreach ($e in (@(Win 'main')[0]).FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like $like) { return $e } } }
 function Repos { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1 }
 function Clic($like, $droit) { Repos; $c = Center (Case-De $like); Click-At $c[0] $c[1] $droit }
 function Suivre { $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
@@ -998,6 +1002,20 @@ Check 'le gardien veille' (@(Get-Process Docks).Count -eq 2); "Gardien : $((Get-
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Check 'relancé : le dock principal est là' (@(Win 'main').Count -eq 1 -and -not (Barre))
 Repos; $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D10-menu'; Outside; $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Attendre 'dock quitté : la barre revient' { Barre }; Start-Sleep 1; Check 'plus rien ne tourne' (@(Get-Process Docks -ErrorAction SilentlyContinue).Count -eq 0)
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre
+}
+if ($Partie -in 0, 12) {
+# Voicemeeter : dès qu'il est ouvert, le son et le micro du dock agissent sur lui
+function Vm($n) { $l = Get-Content "$env:DOCKS_VOICEMEETER\etat.txt" | ? { $_.StartsWith("$n=") }; [double]::Parse($l.Split('=')[1], [Globalization.CultureInfo]::InvariantCulture) }
+function Curseur($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n)); if ($e) { return $e.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern) } } }
+Outside; Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 1; Start-Sleep 7; Click-Tile 'settings'; Start-Sleep 2; Shot 'V1-voicemeeter'
+$k = Curseur 'Volume'; "Curseur : $($k.Current.Value)"; Check 'le curseur montre le niveau de la sortie A1' ([Math]::Abs($k.Current.Value - .5) -lt .02)
+$k.SetValue(1); Start-Sleep 1; Check 'au maximum : 0 dB' ((Vm 'Bus[0].Gain') -eq 0); $k.SetValue(.25); Start-Sleep 1; "A1 : $(Vm 'Bus[0].Gain') dB"; Check 'au quart : 20 dB de moins' ([Math]::Abs((Vm 'Bus[0].Gain') + 20) -lt .3)
+Click-Tile 'cc-mute'; Check 'le son se coupe dans Voicemeeter' ((Vm 'Bus[0].Mute') -eq 1); Click-Tile 'cc-mute'; Check 'et se remet' ((Vm 'Bus[0].Mute') -eq 0)
+Check 'le micro est actif' ((State 'cc-mic') -eq 'activé'); Click-Tile 'cc-mic'; Start-Sleep 1; Check 'le micro se coupe dans Voicemeeter' ((Vm 'Strip[0].Mute') -eq 1 -and (State 'cc-mic') -eq 'désactivé'); Click-Tile 'cc-mic'; Check 'et se remet aussi' ((Vm 'Strip[0].Mute') -eq 0)
+Click-Tile 'cc-outs'; Start-Sleep 1; Shot 'V2-sorties'; Click-Row 'A2  ·  Salon'; Start-Sleep 1; (Curseur 'Volume').SetValue(.5); Start-Sleep 1; Check 'choisir A2 : le curseur la règle, et elle seule' ([Math]::Abs((Vm 'Bus[1].Gain') + 10) -lt .3 -and [Math]::Abs((Vm 'Bus[0].Gain') + 20) -lt .3)
+Click-Tile 'cc-sound'; Start-Sleep 1; Shot 'V3-son'; (Curseur 'Niveau du micro').SetValue(.5); Start-Sleep 1; Check 'le niveau du micro se règle' ([Math]::Abs((Vm 'Strip[0].Gain') + 10) -lt .3)
+Click-Named 'Régler Voicemeeter'; Start-Sleep 1; $av = Vm 'Bus[1].Gain'; $k = Curseur 'Volume'; if ($k) { $k.SetValue(.8) }; Start-Sleep 1; Check 'réglage coupé : Voicemeeter n''est plus touché' ((Vm 'Bus[1].Gain') -eq $av); Click-Named 'Régler Voicemeeter'; Outside
+Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 1; Shot 'V4-ferme'; Outside
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
