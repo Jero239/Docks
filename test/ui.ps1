@@ -1,5 +1,6 @@
 # Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-param([string]$Exe, [string]$Out = "captures")
+# -Partie 1 : barre secondaire et réglages ; 2 : applications et favoris ; 0 : tout.
+param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -94,6 +95,7 @@ function Check($what, $ok) { if (-not $ok) { Shot 'echec'; if (Test-Path "$env:A
 $all = 'apps', 'mouse', 'sound', 'net', 'bt', 'screen', 'dnd', 'awake', 'power', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; sound = 'Son'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; power = 'Veille et arrêt'; downloads = 'Téléchargements'; trash = 'Corbeille' }
 
+if ($Partie -ne 2) {
 # 1. Barre secondaire
 Check 'la barre secondaire est fermée au départ' (-not (Side-Open))
 Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-barre-secondaire'; Check 'la barre secondaire s''ouvre' (Side-Open)
@@ -124,6 +126,8 @@ foreach ($id in $all) {
 Start-Sleep 1; Shot '12-tout-revenu'
 Outside; Start-Sleep 1
 
+}
+if ($Partie -ne 1) {
 # 4. Applications ouvertes et favoris
 Click-Tile 'mouse'; Start-Sleep 1; Shot '13-souris'; Outside
 Click-Tile 'apps'; Start-Sleep 4; $plus = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))) } ) | ? { $_.Current.Name -like 'Garder dans le dock*' } | Select-Object -First 1
@@ -155,8 +159,10 @@ Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; 
 Stop-Process $p; Start-Sleep 1
 $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps')
 [IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
+$c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
 
+}
 # 5. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
