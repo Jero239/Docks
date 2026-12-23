@@ -369,7 +369,7 @@ $clair = Get-ChildItem $dir -Filter *.clip | ? { $b = [IO.File]::ReadAllBytes($_
 Check 'rien n''est lisible sur le disque' (-not $clair)
 
 Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; "Liste : $((Clip-Names) -join ' | ')"; Shot '60-presse-papiers'
-Check 'Win + V ouvre la liste' ((Clip-Rows).Count -eq $n0 + 4); Check 'la dernière copie est en tête' ((Clip-Names)[0] -like 'Deuxième*'); Check 'et sélectionnée' ((Clip-Rows)[0].Current.HasKeyboardFocus)
+Check 'Win + V ouvre la liste' ((Clip-Rows).Count -eq $n0 + 4); Check 'la dernière copie est en tête' (@(Clip-Names)[0] -like 'Deuxième*'); Check 'et sélectionnée' ((Clip-Rows)[0].Current.HasKeyboardFocus)
 Check 'le secret n''y est pas' (-not ((Clip-Names) -like '*secret*'))
 Keys 0x5B 0x56; Check 'Win + V la referme' ((Clip-Rows).Count -eq 0)
 Keys 0x5B 0x56; Start-Sleep 1; Keys 0x28; Keys 0x0D; Start-Sleep 1; "Bloc-notes : $(Note)"; Check 'flèche et Entrée : la première copie est collée' ((Note) -like '*Premier texte copié*'); Check 'la liste s''est fermée' ((Clip-Rows).Count -eq 0)
@@ -396,10 +396,10 @@ function Side($row, $name) { $y = (Center $row)[1]; $b = foreach ($w in $A::Root
 function Row-Of($like) { Clip-Rows | ? { $_.Current.Name -like $like } | Select-Object -First 1 }
 Copy-Text 'Mon adresse : 12 rue des Lilas'; Copy-Text 'Encore une copie'; Copy-Text 'La plus récente'
 Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; Side (Row-Of 'Mon adresse*') 'Épingler'; Start-Sleep 1; "Liste : $((Clip-Names) -join ' | ')"; Shot '64-epingle'
-Check 'la copie épinglée passe en haut' ((Clip-Names)[0] -like 'Mon adresse*'); Check 'gardée comme épinglée' (@(Get-ChildItem $dir -Filter *.pin).Count -eq 1)
-$tot = (Clip-Rows).Count; [Windows.Forms.SendKeys]::SendWait('encore'); Start-Sleep 1; Shot '65-recherche'; Check 'écrire cherche dans la liste' ((Clip-Rows).Count -eq 1 -and (Clip-Names)[0] -eq 'Encore une copie')
+Check 'la copie épinglée passe en haut' (@(Clip-Names)[0] -like 'Mon adresse*'); Check 'gardée comme épinglée' (@(Get-ChildItem $dir -Filter *.pin).Count -eq 1)
+$tot = (Clip-Rows).Count; [Windows.Forms.SendKeys]::SendWait('encore'); Start-Sleep 1; Shot '65-recherche'; Check 'écrire cherche dans la liste' ((Clip-Rows).Count -eq 1 -and @(Clip-Names)[0] -eq 'Encore une copie')
 Keys 0x0D; Start-Sleep 1; Check 'Entrée colle ce qui est trouvé' ((Note) -like '*Encore une copie*')
-Restart-Dock; Check 'c''est bien la dernière copie qui revient, pas l''épinglée' ($CB::GetText() -eq 'Encore une copie'); Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; Check 'l''épingle survit au redémarrage' ((Clip-Names)[0] -like 'Mon adresse*' -and (Clip-Rows).Count -eq $tot)
+Restart-Dock; Check 'c''est bien la dernière copie qui revient, pas l''épinglée' ($CB::GetText() -eq 'Encore une copie'); Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; Check 'l''épingle survit au redémarrage' (@(Clip-Names)[0] -like 'Mon adresse*' -and (Clip-Rows).Count -eq $tot)
 Click-Row 'Tout effacer'; Shot '62-tout-effacer'; Click-Row 'Effacer'; Start-Sleep 1; Keys 0x5B 0x56; Start-Sleep 1; Check 'tout effacer garde l''épinglée' ((Stored) -eq 0 -and (Clip-Rows).Count -eq 1)
 Side (Row-Of 'Mon adresse*') 'Ne plus épingler'; Start-Sleep 1; Check 'plus épinglée' ((Stored) -eq 1); Click-Row 'Tout effacer'; Click-Row 'Effacer'; Start-Sleep 1; Keys 0x5B 0x56; Start-Sleep 1; Shot '63-vide'; Check 'liste vide' ((Clip-Rows).Count -eq 0 -and (Panels-Open) -gt 0); Keys 0x1B
 
@@ -434,7 +434,7 @@ Hover-Np; Shot '72-apercu'; $p1 = By-Id 'peek-window'; "Aperçus : $(@($p1 | % {
 $c = Center $p1[0]; $bm = New-Object Drawing.Bitmap 60, 40; [Drawing.Graphics]::FromImage($bm).CopyFromScreen([int]$c[0] - 30, [int]$c[1], 0, 0, (New-Object Drawing.Size 60, 40)); $blancs = 0; foreach ($x in 0..59) { foreach ($y in 0..39) { $q = $bm.GetPixel($x, $y); if ($q.R -gt 240 -and $q.G -gt 240 -and $q.B -gt 240) { $blancs++ } } }; "Points blancs dans l'aperçu : $blancs / 2400"; Check 'avec la vraie image de la fenêtre' ($blancs -gt 1500)
 [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Check 'il reste quand la souris est dessus' ((By-Id 'peek-window').Count -eq 2); Shot '73-apercu-survol'
 [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 1; Hover-Np; Shot '74-apercu-reduite'; $n1b = foreach ($e in By-Id 'peek-window') { $e }; Check 'la fenêtre réduite y est aussi' (@($n1b).Count -eq 2)
-foreach ($e in $n1b) { if (-not [W]::IsIconic($h)) { break }; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; if ([W]::IsIconic($h)) { Hover-Np } }; Check 'un clic ouvre la fenêtre choisie' (-not [W]::IsIconic($h) -and [W]::GetForegroundWindow() -eq $h); Check 'et ferme l''aperçu' ((By-Id 'peek-window').Count -eq 0)
+foreach ($i in 0, 1) { if (-not [W]::IsIconic($h)) { break }; if ($i) { Hover-Np }; $c = Center @(By-Id 'peek-window')[$i]; Click-At $c[0] ($c[1] + 20); Start-Sleep 1 }; Check 'un clic ouvre la fenêtre choisie' (-not [W]::IsIconic($h) -and [W]::GetForegroundWindow() -eq $h); Check 'et ferme l''aperçu' ((By-Id 'peek-window').Count -eq 0)
 Hover-Np; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Fermer la fenêtre'))) { $e } }; $c = Center @($x)[0]; $k0 = @(Get-Process notepad).Count; Click-At $c[0] $c[1]; Start-Sleep 2; Check 'la croix ferme la fenêtre' (@(Get-Process notepad).Count -eq $k0 - 1); Check 'et l''aperçu se met à jour' ((By-Id 'peek-window').Count -le 1)
 [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Check 'il part quand la souris s''en va' ((By-Id 'peek-window').Count -eq 0)
 # Quitter remet tout dans la barre de Windows
