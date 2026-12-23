@@ -110,7 +110,7 @@ namespace Docks
         }
         /// <summary>Au lancement : rend la barre si la dernière fois s'est mal finie.</summary>
         public static void Mend() { if (S.BarState != null) Show(); }
-        static void GiveBack(int state) { State = state; foreach (var h in All()) Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); }
+        static void GiveBack(int state) { Untuck(); State = state; foreach (var h in All()) Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); }
 
         /// <summary>Docks.exe --garde : attend la fin de Docks, puis rend la barre.</summary>
         public static void Guard(string[] a)
@@ -121,7 +121,74 @@ namespace Docks
         }
         [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
 
-        /// <summary>La montre le temps de s'en servir : elle repart quand la souris et le clavier l'ont quittée.</summary>
+        // ---- Les icônes de la zone de notification, dans leur petite fenêtre, sans montrer la barre
+        static AutomationElement arrow; static bool popping;
+        static IntPtr Overflow => Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null) is var o && Native.IsWindowVisible(o) ? o : IntPtr.Zero;
+        /// <summary>Ouvre la fenêtre des icônes au-dessus d'une case, ou la referme.</summary>
+        public static async void Icons(int x, int bottom)
+        {
+            if (popping || Lent) return; if (Overflow != IntPtr.Zero) { Native.Press(0x1B); return; }
+            popping = true; bool ok = false;
+            try
+            {
+                ok = await System.Threading.Tasks.Task.Run(() => { if (Tuck()) System.Threading.Thread.Sleep(400); return arrow != null && Pop(x, bottom); });
+                // La flèche de Windows ne se trouve que sur une barre affichée : la première fois, elle l'est un instant, entièrement transparente.
+                if (!ok && Native.FindWindow("Shell_TrayWnd", null) is var tray && tray != IntPtr.Zero)
+                {
+                    Lent = true; int was = S.BarState ?? 0;
+                    try { ok = await System.Threading.Tasks.Task.Run(() => { using (Veil(tray)) try { State = was & ~1; Native.ShowWindow(tray, Native.SW_SHOWNOACTIVATE); return Find(tray) && Pop(x, bottom); } finally { Native.ShowWindow(tray, Native.SW_HIDE); if (MainDocks.On) State = was | 1; } }); }
+                    finally { Lent = false; Keep(); }
+                }
+            }
+            catch (Exception e) { Log.Write("Icônes de Windows", e); }
+            finally { popping = false; }
+            if (!ok && MainDocks.On) Lend();
+        }
+        static bool Find(IntPtr tray)
+        {
+            var which = new AndCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "SystemTrayIcon"), new PropertyCondition(AutomationElement.ClassNameProperty, "SystemTray.NormalButton"));
+            for (int i = 0; i < 20; i++, System.Threading.Thread.Sleep(75)) if (AutomationElement.FromHandle(tray).FindFirst(TreeScope.Descendants, which) is AutomationElement e) { arrow = e; return true; }
+            return false;
+        }
+        static bool Pop(int x, int bottom)
+        {
+            using (Veil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null))) // elle s'ouvre là où serait la barre : montrée une fois à sa place
+            {
+                try { ((InvokePattern)arrow.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch (Exception) { arrow = null; return false; /* l'Explorateur a redémarré */ }
+                for (int i = 0; i < 100; i++, System.Threading.Thread.Sleep(8))
+                {
+                    var o = Overflow; if (o == IntPtr.Zero) continue;
+                    for (int n = 0; n < 2; n++, System.Threading.Thread.Sleep(30))
+                    {
+                        Native.GetWindowRect(o, out var r); var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x, bottom)).Bounds;
+                        Native.SetWindowPos(o, IntPtr.Zero, Math.Max(a.Left + 8, Math.Min(a.Right - 8 - r.Width, x - r.Width / 2)), bottom - r.Height, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
+                    }
+                    Native.SetForegroundWindow(o); return true;
+                }
+                arrow = null; return false;
+            }
+        }
+        /// <summary>Rend une fenêtre invisible, jusqu'à ce qu'on la relâche.</summary>
+        static IDisposable Veil(IntPtr h)
+        {
+            int was = h == IntPtr.Zero ? 0 : Native.GetWindowLong(h, Native.GWL_EXSTYLE); if (h != IntPtr.Zero) { Native.SetWindowLong(h, Native.GWL_EXSTYLE, was | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
+            return new Undo(() => { if (h == IntPtr.Zero) return; Native.SetLayeredWindowAttributes(h, 0, 255, 2); if ((was & Native.WS_EX_LAYERED) == 0) Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED); });
+        }
+        class Undo : IDisposable { Action act; public Undo(Action a) { act = a; } public void Dispose() { act?.Invoke(); act = null; } }
+
+        const string Tray = @"Control Panel\NotifyIconSettings", Mark = "DocksPromoted";
+        /// <summary>Les icônes gardées sur la barre rejoignent les autres, sinon on ne pourrait plus les atteindre. Une marque dit lesquelles rendre.</summary>
+        static bool Tuck() => Icons((k, up) => { if (up != 1) return false; k.SetValue(Mark, 1); k.SetValue("IsPromoted", 0); return true; });
+        static void Untuck() => Icons((k, up) => { if (k.GetValue(Mark) == null) return false; k.SetValue("IsPromoted", 1); k.DeleteValue(Mark, false); return true; });
+        static bool Icons(Func<Microsoft.Win32.RegistryKey, int, bool> each)
+        {
+            bool any = false;
+            try { using (var all = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Tray)) foreach (var n in all?.GetSubKeyNames() ?? new string[0]) using (var k = all.OpenSubKey(n, true)) if (k != null) any |= each(k, k.GetValue("IsPromoted") as int? ?? 0); }
+            catch (Exception e) when (e is System.Security.SecurityException || e is UnauthorizedAccessException || e is System.IO.IOException) { /* les icônes restent où elles sont */ }
+            return any;
+        }
+
+        /// <summary>À défaut, montre la barre le temps de s'en servir : elle repart quand la souris et le clavier l'ont quittée.</summary>
         public static async void Lend()
         {
             if (Lent) return; var tray = Native.FindWindow("Shell_TrayWnd", null); if (tray == IntPtr.Zero) return;
@@ -218,9 +285,11 @@ namespace Docks
         {
             var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = hwnd, msg = AppBarMsg, edge = 3 };
             if (S.MainHide) { if (bar) { Native.SHAppBarMessage(1, ref d); bar = false; barKey = null; } return; }
-            var b = Screen.Bounds; int high = (int)Math.Round((Pad * 2 + S.MainSize + 2 * Edge) * px); var key = Device + b + high; if (!bar) { Native.SHAppBarMessage(0, ref d); bar = true; }
-            if (key == barKey) return; barKey = key;
-            d.rc = new RECT { Left = b.Left, Top = b.Bottom - high, Right = b.Right, Bottom = b.Bottom }; Native.SHAppBarMessage(2, ref d); d.rc.Top = d.rc.Bottom - high; Native.SHAppBarMessage(3, ref d); Widgets.Place();
+            var b = Screen.Bounds; int high = (int)Math.Round((Pad * 2 + S.MainSize + 2 * Edge) * px); if (!bar) { Native.SHAppBarMessage(0, ref d); bar = true; }
+            d.rc = new RECT { Left = b.Left, Top = b.Bottom - high, Right = b.Right, Bottom = b.Bottom }; Native.SHAppBarMessage(2, ref d);
+            // Windows garde parfois la place de sa barre, même cachée, et pousse celle du dock au-dessus : la hauteur se compte depuis le bas de l'écran.
+            d.rc.Top = Math.Min(b.Bottom - high, d.rc.Bottom - 1);
+            var key = $"{Device} {b} {d.rc.Left} {d.rc.Top} {d.rc.Right} {d.rc.Bottom}"; if (key == barKey) return; barKey = key; Native.SHAppBarMessage(3, ref d); Widgets.Place();
         }
         protected override void OnClosed(EventArgs e)
         {
@@ -277,7 +346,7 @@ namespace Docks
             foreach (var f in S.MainPins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
             foreach (var (key, ws) in loose) Reuse("win:" + key, () => { var w = ws[0]; var shell = w.Aumid != null ? Apps.AppsFolder + w.Aumid : null; var name = (shell != null ? Icons.DisplayName(shell) : null) ?? (w.Exe != null ? Apps.Describe(w.Exe) : null) ?? w.Title; return App("win:" + key, () => name, shell ?? w.Exe, w.Exe); });
             Reuse("main-sep", () => new Tile("main-sep", TileKind.Separator, null).With(t => { t.Width = 1; t.Height = Tile.Design; }));
-            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = WindowsBar.Lend));
+            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = () => { dock.ClosePanel(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
             Reuse("main-state", () => new Tile("main-state", TileKind.Control, state) { Long = 1.5, LabelText = () => clock.Elapsed.TotalSeconds < soundUntil ? Sound() : "Paramètres" }.With(t => { t.Click = () => Open(t, w => ControlCenter.Build(w, dock)); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; Volume(t); }; }));
             Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = 1.85, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
 
@@ -318,8 +387,10 @@ namespace Docks
         UIElement DockMenu(PanelWindow w) => Ui.Menu(w, ("Réglages du dock…", () => Prefs.Open(dock, "main")), ("Gestionnaire des tâches", () => Shell.Open("taskmgr.exe")), ("Afficher le bureau", () => Combo(0x44)), (null, null), ("Remettre la barre de Windows", () => MainDocks.Set(false)));
         void Open(Tile t, Func<PanelWindow, UIElement> page)
         {
-            Hush(); double x = t != null ? t.Top + t.Size * t.Long / 2 : mouseX; Native.GetWindowRect(hwnd, out var r); dock.OpenAbove(t, page, r.Left + (int)(x * px), r.Bottom - (int)((Edge + Thick + 10) * px), Screen.Bounds, px);
+            Hush(); var (x, y) = Over(t); dock.OpenAbove(t, page, x, y, Screen.Bounds, px);
         }
+        /// <summary>Le point juste au-dessus d'une case, en pixels de l'écran.</summary>
+        (int x, int y) Over(Tile t) { double x = t != null ? t.Top + t.Size * t.Long / 2 : mouseX; Native.GetWindowRect(hwnd, out var r); return (r.Left + (int)(x * px), r.Bottom - (int)((Edge + Thick + 10) * px)); }
 
         // ------------------------------------------------------------------ Souris
 
