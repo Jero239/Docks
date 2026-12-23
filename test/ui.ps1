@@ -144,8 +144,10 @@ function Glide($x0, $y0, $x1, $y1) {
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
   if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 }
-$all = 'apps', 'clock', 'bell', 'mouse', 'pick', 'tray', 'downloads', 'trash'
-$names = @{ apps = 'Applications'; clock = 'Heure et météo'; bell = 'Notifications'; mouse = 'Batterie de la souris'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
+# Un outil de la fenêtre Outils
+function Outil($id) { Click-Tile 'tools'; Start-Sleep 1; Click-Tile "tool-$id" }
+$all = 'apps', 'clock', 'bell', 'mouse', 'tools', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; clock = 'Heure et météo'; bell = 'Notifications'; mouse = 'Batterie de la souris'; tools = 'Outils'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
 if ($Partie -in 0, 1) {
 # 1. Panneau Paramètres, et le détail de chaque partie
@@ -173,6 +175,11 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; S
 foreach ($id in $all) {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
+}
+# Rangées dans Outils au départ ; on peut leur redonner leur propre case
+foreach ($id in 'pick', 'tray') {
+  Check "$id rangé dans Outils" (-not (Tile $id)); Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id dans le dock" ([bool](Tile $id))
+  Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de nouveau rangé" (-not (Tile $id))
 }
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
 Click-Tile 'cc-back'; Click-Tile 'cc-back'; Start-Sleep 1; Shot '12-tout-masque'
@@ -207,7 +214,7 @@ function Drag($x1, $y1, $x2, $y2, $shot) {
   [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1
 }
 # Toutes les cases se rangent en les glissant, même d'un groupe à l'autre
-function Ids { $l = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) { if ($e.Current.AutomationId -match '^(fav:|run:|apps$|clock$|bell$|mouse$|settings$|pick$|tray$|downloads$|trash$)') { [pscustomobject]@{ Id = $e.Current.AutomationId; Y = $e.Current.BoundingRectangle.Y } } } }; @($l | sort Y | % Id) }
+function Ids { $l = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))) { if ($e.Current.AutomationId -match '^(fav:|run:|apps$|clock$|bell$|mouse$|settings$|tools$|pick$|tray$|downloads$|trash$)') { [pscustomobject]@{ Id = $e.Current.AutomationId; Y = $e.Current.BoundingRectangle.Y } } } }; @($l | sort Y | % Id) }
 function Vers($id, $sur, $dy, $shot) { $c = Center (Tile $id); $d = Center (Tile $sur); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$d[1] + $dy) $shot; "Ordre : $((Ids) -join ' ')" | Out-Host }
 $avant = Ids; "Ordre : $($avant -join ' ')"; Check 'toutes les cases sont lues' ($avant.Count -ge 11)
 Vers 'trash' 'apps' -10 '1A-ranger'; Check 'la corbeille passe tout en haut' ((Ids)[0] -eq 'trash')
@@ -230,10 +237,11 @@ Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; 
 
 # Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
 Stop-Process $p; Start-Sleep 1
-$sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps')
+$sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps'); $j.PSObject.Properties.Remove('Tools'); $j.Hidden = @(); $j | Add-Member Order @('trash', 'apps', 's1', 'settings', 's2', 'pick', 'tray', 'downloads') -Force
 [IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
 $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
+$l = Ids; "Ordre : $($l -join ' ')"; Check 'la case Outils prend la place de la pipette et de l''étagère' ($l.IndexOf('tools') -eq $l.IndexOf('downloads') - 1 -and -not ($l -contains 'pick') -and -not ($l -contains 'tray')); Check 'l''ordre choisi reste' ($l[0] -eq 'trash')
 
 # Dock caché : le rebond d'une appli qu'on lance ne doit pas dépasser du bord
 $edge = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Microsoft Edge')) }; $edge = @(@($edge) -ne $null)[0]; Check 'Edge est dans le dock' ([bool]$edge); $c = Center $edge
@@ -433,10 +441,16 @@ $px = New-Object Drawing.Bitmap 1, 1; [Drawing.Graphics]::FromImage($px).CopyFro
 Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 'snip-image') -and (Dock-Id 'snip-text') -and (Dock-Id 'snip-color')); Shot '66-barre'
 $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
-# La même, d'un clic dans le dock
-Copy-Text 'avant'; Click-Tile 'pick'; Check 'la case pipette ouvre la loupe' (@(Win 'snip').Count -ge 1); Check 'sans la barre de capture' (-not (Dock-Id 'snip-color')); [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '6A-pipette-dock'
+# La fenêtre Outils : chaque bouton ouvre le bon outil
+Click-Tile 'tools'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '6B-outils'; foreach ($id in 'shot', 'scroll', 'video', 'text', 'pick', 'clips', 'tray', 'find') { Check "outil $id présent" (Dock-Id "tool-$id") }; Outside
+foreach ($id in 'scroll', 'video', 'text') { Outil $id; Start-Sleep 1; Check "l'outil $id ouvre le choix de zone, sans la barre" (@(Win 'snip').Count -ge 1 -and -not (Dock-Id 'snip-image')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule' (@(Win 'snip').Count -eq 0) }
+Outil 'shot'; Start-Sleep 1; Check 'l''outil Capture ouvre la barre' (Dock-Id 'snip-image'); Keys 0x1B; Start-Sleep 1
+Outil 'find'; Start-Sleep 1; Check 'l''outil Rechercher ouvre la recherche' (Dock-Id 'find'); Keys 0x1B; Start-Sleep 1
+Outil 'clips'; Start-Sleep 1; Shot '6C-outils-copies'; Check 'l''outil Presse-papiers montre les copies' (@(Clip-Rows).Count -gt 0); Click-Tile 'cc-back'; Start-Sleep 1; Check 'retour aux outils' (Dock-Id 'tool-pick'); Outside
+# La pipette, depuis Outils
+Copy-Text 'avant'; Outil 'pick'; Start-Sleep 1; Check 'la pipette ouvre la loupe' (@(Win 'snip').Count -ge 1); Check 'sans la barre de capture' (-not (Dock-Id 'snip-color')); [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '6A-pipette-dock'
 Keys 0x1B; Start-Sleep 1; Check 'Échap annule la pipette' (@(Win 'snip').Count -eq 0 -and $CB::GetText() -eq 'avant')
-Click-Tile 'pick'; Click-At 1500 960; Start-Sleep 1; Check 'la pipette du dock copie le code' ($CB::GetText() -eq $code)
+Outil 'pick'; Start-Sleep 1; Click-At 1500 960; Start-Sleep 1; Check 'la pipette du dock copie le code' ($CB::GetText() -eq $code)
 $langues = powershell -NoProfile -Command "[void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]; ([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag) -join ','"; "Langues de lecture : $langues"
 $bmp = New-Object Drawing.Bitmap 700, 220; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.TextRenderingHint = 'AntiAlias'; $f = New-Object Drawing.Font 'Segoe UI', 16; $g.DrawString("Bonjour tout le monde`nErreur 1234 dans le jeu", $f, [Drawing.Brushes]::Black, 40, 50)
 $cap = "$env:USERPROFILE\Pictures\Screenshots"; New-Item -ItemType Directory -Force $cap | Out-Null; $bmp.Save("$cap\texte.png"); Start-Sleep 3; Shot '69-carte'; Click-Row 'Copier le texte'; Start-Sleep 3; "Lu : $($CB::GetText())"; Shot '70-texte'
@@ -493,10 +507,10 @@ Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Modes*'; Start-Sleep 1; Shot
 # 13. Étagère
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; $bur = [Environment]::GetFolderPath('Desktop'); 'Un', 'Deux', 'Trois' | % { Set-Content "$dl\$_.txt" $_ }
 function File-In($name) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name)); if ($e) { return $e } } }
-Click-Tile 'tray'; Start-Sleep 1; Shot '85-etagere-vide'; Outside
-foreach ($n in 'Un.txt', 'Deux.txt', 'Trois.txt') { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $z = Center (Tile 'tray'); Click-Tile 'downloads'; Start-Sleep 2; $c = Center (File-In $n); Glide ([int]$c[0]) ([int]$c[1]) ([int]$z[0]) ([int]$z[1]); Start-Sleep 1; Outside }
+Outil 'tray'; Start-Sleep 1; Shot '85-etagere-vide'; Outside
+foreach ($n in 'Un.txt', 'Deux.txt', 'Trois.txt') { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $z = Center (Tile 'tools'); Click-Tile 'downloads'; Start-Sleep 2; $c = Center (File-In $n); Glide ([int]$c[0]) ([int]$c[1]) ([int]$z[0]) ([int]$z[1]); Start-Sleep 1; Outside }
 Check 'trois fichiers posés sur l''étagère' (@((Conf).Tray).Count -eq 3); Check 'ils n''ont pas bougé' ((Test-Path "$dl\Un.txt") -and (Test-Path "$dl\Deux.txt") -and (Test-Path "$dl\Trois.txt"))
-Click-Tile 'tray'; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '86-etagere'; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer de l'étagère"))) { $e } }
+Click-Tile 'tools'; Start-Sleep 1; Shot '85-outils-etagere'; Check 'le nombre de fichiers est affiché' ((Tile 'tool-tray').Current.Name -eq 'Étagère (3)'); Click-Tile 'tool-tray'; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '86-etagere'; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer de l'étagère"))) { $e } }
 $c = Center @($x)[0]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'la croix en retire un' (@((Conf).Tray).Count -eq 2 -and (Test-Path "$dl\Un.txt"))
 $c = Center (Tile 'tray-all'); Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '87-glisser-ensemble'; Start-Sleep 3; Check 'les deux arrivent ensemble sur le bureau' ((Test-Path "$bur\Deux.txt") -and (Test-Path "$bur\Trois.txt")); Check 'et l''étagère se vide' (@((Conf).Tray | ? { $_ }).Count -eq 0); Shot '88-etagere-videe'; Outside
 }
@@ -584,8 +598,8 @@ Outside; Start-Sleep 2; Check 'et dans la case' ((Tile 'clock').Current.Name -li
 try { $v = Invoke-RestMethod 'https://api.open-meteo.com/v1/forecast?latitude=45.7485&longitude=4.8467&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=6' -TimeoutSec 15; "Vraie météo : $($v.current.temperature_2m)°, code $($v.current.weather_code), $($v.daily.time.Count) jours" } catch { "Vraie météo injoignable : $_" }
 
 # Deux couleurs, puis on recopie la première
-$codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Click-Tile 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
-[U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $c = Center (Tile 'pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
+$codes = foreach ($at in @(1500, 960), @(1400, 700)) { $CB::Clear(); Outil 'pick'; Start-Sleep 1; Click-At $at[0] $at[1]; Start-Sleep 1; $CB::GetText() }; "Couleurs : $($codes -join ', ')"; Check 'deux couleurs différentes' ($codes[0] -match '^#[0-9A-F]{6}$' -and $codes[1] -match '^#[0-9A-F]{6}$' -and $codes[0] -ne $codes[1])
+Click-Tile 'tools'; Start-Sleep 1; $c = Center (Tile 'tool-pick'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'J5-liste'; Check 'clic droit sur la pipette : la liste des couleurs' ((By-Id 'color').Count -eq 2 -and -not (Tile 'tool-pick')); Click-Tile 'cc-back'; Start-Sleep 1; $l = By-Id 'color'; Shot 'J5-couleurs'; Check 'la dernière en premier' ($l.Count -eq 2 -and $l[0].Current.Name -eq $codes[1] -and $l[1].Current.Name -eq $codes[0])
 $c = Center $l[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic la recopie' ($CB::GetText() -eq $codes[0]); Start-Sleep 9
 
 # Historique : une notification du dock, gardée après un redémarrage, puis effacée

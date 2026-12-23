@@ -180,7 +180,8 @@ namespace Docks
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
         public void SettingsChanged() { BuildTiles(); Place(); }
-        public void TrayChanged() { Settings.Save(); if (faces.TryGetValue("tray", out var f)) f.Active(S.Tray.Count > 0 ? "Accent" : null); }
+        public void TrayChanged() { Settings.Save(); TrayFaces(); }
+        void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
 
         // ------------------------------------------------------------------ Contenu
 
@@ -191,7 +192,7 @@ namespace Docks
         public static readonly (string id, string name)[] Optional =
         {
             ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("mouse", "Batterie de la souris"),
-            ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
+            ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
         UIElement Bell(PanelWindow w) => History.Panel(w, x => Panels.Notices(x, this), Bell);
@@ -222,8 +223,10 @@ namespace Docks
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
-            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = PickColor; t.Menu = w => Panels.Colors(w, this); }));
-            if (Has("tray")) { Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)); faces["tray"].Active(S.Tray.Count > 0 ? "Accent" : null); }
+            if (Has("tools")) Control("tools", "\uE90F", () => "Outils", w => Panels.Tools(w, this));
+            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => Use(SnipMode.Color); t.Menu = w => Panels.Colors(w, this); }));
+            if (Has("tray")) Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this));
+            TrayFaces();
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, null).With(t => LoadIcon(t, Downloads, plain: true))).With(t =>
             {
                 t.LabelText = () => "Téléchargements"; t.Click = () => ShowPanel(t, w => Panels.Downloads(w, Downloads));
@@ -555,7 +558,8 @@ namespace Docks
             bool ok = Shots.Copy(code); var c = (Color)ColorConverter.ConvertFromString(code);
             Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(c), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers.", keep: false);
         }
-        async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
+        /// <summary>Un seul usage de la capture, sans sa barre : la pipette, le texte, la vidéo ou le défilement.</summary>
+        public async void Use(SnipMode m) { HideBubble(); await System.Threading.Tasks.Task.Delay(150); if (m == SnipMode.Video && Recorder.On) Recorder.Stop(true); else StartSnip(m); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
         async void Record(Taken zone)
@@ -865,7 +869,7 @@ namespace Docks
             e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = 0;
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
             var t = Under(p);
-            bool trash = t?.Id == "trash", tray = t?.Id == "tray";
+            bool trash = t?.Id == "trash", tray = t?.Id == "tray" || t?.Id == "tools";
             e.Effects = trash && e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
             bubbleText.Text = trash ? "Mettre à la corbeille" : tray ? "Poser sur l'étagère" : "Ajouter au dock"; PlaceBubble(p.Y, ActualWidth - ColumnWidth - Edge - 10); FadeBubble(1);
             Wake();
@@ -878,7 +882,7 @@ namespace Docks
             // L'effet « None » empêche l'Explorateur de supprimer l'original lui-même.
             e.Effects = DragDropEffects.None;
             if (t?.Id == "trash") Trash.Put(files);
-            else if (t?.Id == "tray") { S.Tray.RemoveAll(x => files.Contains(x, StringComparer.OrdinalIgnoreCase)); S.Tray.AddRange(files); TrayChanged(); }
+            else if (t?.Id == "tray" || t?.Id == "tools") { S.Tray.RemoveAll(x => files.Contains(x, StringComparer.OrdinalIgnoreCase)); S.Tray.AddRange(files); TrayChanged(); }
             else
             {
                 int at = t?.Fav != null ? S.Favorites.IndexOf(t.Fav) : -1;

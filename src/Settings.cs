@@ -65,6 +65,8 @@ namespace Docks
         [DataMember] public City City;
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
+        /// <summary>Faux dans les réglages d'avant la case Outils : elle remplace alors les cases Pipette et Étagère.</summary>
+        [DataMember] public bool Tools;
         /// <summary>Applis retirées du dock : elles n'y reviennent pas quand elles sont ouvertes.</summary>
         [DataMember] public List<Favorite> HiddenApps;
 
@@ -101,6 +103,11 @@ namespace Docks
             if (Current.Notify == false) Current.Muted.Add("mouse");
             Current.Notify = null;
             Current.Hidden = Current.Hidden ?? new List<string>(); Current.Tray = Current.Tray ?? new List<string>(); Current.Colors = Current.Colors ?? new List<string>();
+            if (!Current.Tools)
+            {
+                Current.Tools = true; foreach (var id in new[] { "pick", "tray" }) if (!Current.Hidden.Contains(id)) Current.Hidden.Add(id);
+                int at = Current.Order?.IndexOf("pick") ?? -1; if (at >= 0) Current.Order.Insert(at, "tools");
+            }
             if (Current.Modes == null || Current.Modes.Count == 0) Current.Modes = Docks.Modes.Defaults();
             if (Current.Hidden.Remove("music")) Current.Music = 3; // versions d'avant : un interrupteur dans « Éléments affichés »
             if (Current.Music < 0 || Current.Music > 3) Current.Music = 0;

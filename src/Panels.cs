@@ -414,6 +414,39 @@ namespace Docks
             };
         }
 
+        /// <summary>Tous les petits outils réunis, et les dernières couleurs de la pipette.</summary>
+        public static UIElement Tools(PanelWindow w, DockWindow dock)
+        {
+            const int Side = 88; var S = Settings.Current; var root = new StackPanel { Width = 4 * Side }; var grid = new WrapPanel { ItemWidth = Side };
+            void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Outils", () => x.Navigate(y => Tools(y, dock)), page));
+            Button Add(string id, string glyph, string name, Action click, bool lit = false)
+            {
+                var dot = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BackgroundProperty, lit ? "Accent" : "Fill");
+                var g = Ui.Glyph(glyph, 19); g.HorizontalAlignment = HorizontalAlignment.Center; if (lit) g.Foreground = Brushes.White; dot.Child = g;
+                var t = Ui.Text(name, 12); t.HorizontalAlignment = HorizontalAlignment.Center;
+                var b = new Button { Content = Ui.Stack(dot, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 8, 0, 7) };
+                AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "tool-" + id); b.Click += (s, e) => click(); grid.Children.Add(b); return b;
+            }
+            void Use(SnipMode m) { w.Dismiss(); dock.Use(m); }
+            Add("shot", "\uE722", "Capture", () => { w.Dismiss(); dock.TakeShot(); });
+            Add("scroll", "\uEC8F", "Défiler", () => Use(SnipMode.Scroll));
+            Add("video", "\uE714", "Vidéo", () => Use(SnipMode.Video));
+            Add("text", "\uE8D2", "Texte", () => Use(SnipMode.Text));
+            Add("pick", "\uEF3C", "Pipette", () => Use(SnipMode.Color)).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
+            if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
+            Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => Go(x => Tray(x, dock)), S.Tray.Count > 0);
+            Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
+            root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); if (S.Colors.Count == 0) return root;
+            var row = new WrapPanel { ItemWidth = 4 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
+            foreach (var code in S.Colors)
+            {
+                var dot = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(code)), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+                var b = new Button { Content = dot, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0), MinHeight = 30, ToolTip = code };
+                AutomationProperties.SetName(b, code); AutomationProperties.SetAutomationId(b, "color"); b.Click += (s, e) => { w.Dismiss(); dock.CopyColor(code); }; row.Children.Add(b);
+            }
+            return root;
+        }
+
         /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>
         public static UIElement Tray(PanelWindow w, DockWindow dock)
         {
@@ -422,7 +455,7 @@ namespace Docks
             void Fill()
             {
                 root.Children.Clear(); root.Children.Add(Ui.Title("Étagère")); var l = Settings.Current.Tray; if (l.RemoveAll(p => !Exists(p)) > 0) dock.TrayChanged();
-                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers sur cette case du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
+                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers sur la case " + (Settings.Current.Hidden.Contains("tray") ? "Outils" : "Étagère") + " du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
                 var grid = new WrapPanel { ItemWidth = Side };
                 foreach (var p in l)
                 {

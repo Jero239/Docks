@@ -113,7 +113,7 @@ namespace Docks
         public static bool Open => open.Count > 0;
         public static Action Ended;
 
-        /// <param name="only">Un seul usage, sans la barre du haut : la pipette du dock.</param>
+        /// <param name="only">Un seul usage, sans la barre du haut : la case Pipette et la fenêtre Outils.</param>
         public static void Begin(Action<Taken> then, SnipMode? only = null)
         {
             if (open.Count > 0) return;
