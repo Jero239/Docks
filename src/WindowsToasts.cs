@@ -22,6 +22,8 @@ namespace Docks
     {
         public const int Leave = 0, Move = 1, Restyle = 2;
         public static bool Allowed { get; private set; }
+        /// <summary>Vrai seulement si la lecture marche en ce moment : sinon il ne faut surtout pas cacher la bannière d'origine.</summary>
+        public static bool Reading => Allowed && seen != null && !failing;
         static UserNotificationListener listener; static HashSet<string> seen; static bool failing;
 
         /// <summary>À appeler sur le fil d'affichage : Windows peut poser une question.</summary>
@@ -92,7 +94,16 @@ namespace Docks
         static IntPtr banner, hook; static RECT home; static Func<RECT, POINT?> target;
         static readonly Native.WinEventProc onEvent = (hk, ev, h, obj, child, thread, time) => { if (h == banner && obj == 0) Put(); }; // gardé ici pour ne pas être libéré
 
-        public static bool BannerFound => banner != IntPtr.Zero;
+        static bool told;
+        /// <summary>À appeler quand une notification est arrivée : si la bannière reste introuvable, note les fenêtres de Windows dans le journal.</summary>
+        public static void CheckBanner() { if (banner != IntPtr.Zero || told) return; told = true; Log.Write("Bannière de Windows introuvable ; fenêtres : " + Windows()); }
+        public static string Windows()
+        {
+            var l = new List<string>(); var h = IntPtr.Zero;
+            while ((h = Native.FindWindowEx(IntPtr.Zero, h, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero)
+            { Native.GetWindowThreadProcessId(h, out var pid); Native.GetWindowRect(h, out var r); l.Add($"{Path.GetFileName(Running.ExeOf(pid))} « {Native.Text(h)} » {r.Left},{r.Top} {r.Width}x{r.Height}"); }
+            return string.Join(" | ", l);
+        }
 
         /// <summary>Suit la bannière de Windows ; « where » donne sa place voulue, ou null pour ne pas y toucher.</summary>
         public static void Follow(Func<RECT, POINT?> where)

@@ -428,6 +428,7 @@ namespace Docks
                 foreach (var n in await WindowsToasts.New())
                 {
                     if (hiddenForGame || dndOn) continue; // reste dans le centre de notifications de Windows
+                    WindowsToasts.CheckBanner();
                     Notify(() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent"), n.Title, n.Text,
                         () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }, n.App == n.Title ? null : n.App);
                 }
@@ -438,7 +439,7 @@ namespace Docks
         /// <summary>Où mettre la bannière de Windows : hors de l'écran si le dock la remplace ou en jeu, sinon en haut à droite.</summary>
         POINT? BannerPlace(RECT b)
         {
-            if (hiddenForGame || S.WindowsToasts == WindowsToasts.Restyle && WindowsToasts.Allowed) return new POINT { X = WinForms.SystemInformation.VirtualScreen.Right + 100, Y = b.Top };
+            if (hiddenForGame || S.WindowsToasts == WindowsToasts.Restyle && WindowsToasts.Reading) return new POINT { X = WinForms.SystemInformation.VirtualScreen.Right + 100, Y = b.Top };
             var wa = Screen.WorkingArea; int right = S.AutoHide ? wa.Right : Math.Min(wa.Right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale));
             return new POINT { X = right - b.Width, Y = wa.Top };
         }

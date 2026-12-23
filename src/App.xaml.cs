@@ -71,7 +71,8 @@ namespace Docks
             Try("Écrans réglables", () => string.Join(" | ", Brightness.Read().Result.Select(b => $"{b.Name} {b.Value}/{b.Max}")));
             Try("Applications", () => Apps.All().Result.Count);
             Try("Fenêtres ouvertes", () => string.Join(" | ", Running.Windows().Select(w => w.Title)));
-            Try("Notifications de Windows", () => "accès " + global::Windows.UI.Notifications.Management.UserNotificationListener.Current.GetAccessStatus());
+            Try("Notifications de Windows", () => "accès " + global::Windows.UI.Notifications.Management.UserNotificationListener.Current.GetAccessStatus() + ", fenêtres " + WindowsToasts.Windows());
+            Try("Alléger Windows", () => { Lighten.Measure(); Thread.Sleep(500); Lighten.Measure(); return $"widgets {Lighten.Widgets} {Lighten.Say(Lighten.Of("Widgets.exe"))}, recherche {Lighten.Say(Lighten.Of("SearchHost.exe"))}, barre {Lighten.Say(Lighten.Only("explorer.exe"))}, démarrage : " + string.Join(" | ", Lighten.Startups().Select(s => $"{s.Name} ({s.Exe}) {s.On}")); });
             Try("Disques", () => string.Join(" | ", Disks.Read().Select(d => $"{d.name} {Disks.Size(d.free)} / {Disks.Size(d.total)}")));
             Try("Corbeille", () => Trash.Count());
             Try("Requête batterie", () => BitConverter.ToString(MouseBattery.BuildQuery(false)) + " / " + BitConverter.ToString(MouseBattery.BuildQuery(true), 0, 8));

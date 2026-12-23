@@ -1,5 +1,5 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
-# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 0 : tout.
+# -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
 $ErrorActionPreference = 'Stop'
@@ -75,6 +75,15 @@ Set-ItemProperty $pers EnableTransparency 1; Set-ItemProperty $pers AppsUseLight
 [U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) | Out-Null  # animations, coupées par défaut sur un serveur
 Remove-Item "$env:APPDATA\Docks" -Recurse -ErrorAction SilentlyContinue
 
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if ($Partie -in 0, 4) {
+  # Machine de test : la lecture des notifications y est coupée au départ, alors que Windows 11 la permet.
+  $cs = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener'; New-Item "$cs\NonPackaged" -Force | Out-Null; Set-ItemProperty $cs Value Allow; Set-ItemProperty "$cs\NonPackaged" Value Allow
+  if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }; 1..16 | % { Set-ItemProperty $run ('Essai {0:00}' -f $_) '"C:\Windows\System32\notepad.exe" /x' }
+}
+$pg = $mb.Assembly.GetType('Docks.Lighten').GetMethod('Program')
+$got = foreach ($v in '"C:\Program Files (x86)\Steam\steam.exe" -silent', 'C:\Program Files\A b\x.exe /q', '"C:\U\Discord\Update.exe" --processStart Discord.exe', 'outil') { $pg.Invoke($null, @($v)) }
+if (($got -join ' ') -ne 'steam.exe x.exe Discord.exe outil') { throw "Programmes au démarrage : $($got -join ' ')" }
 "--- Diagnostic"
 Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
@@ -120,6 +129,8 @@ function State($id) { (Tile $id).Current.ItemStatus }
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
 function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
+function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
+function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
 $all = 'apps', 'mouse', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
@@ -208,6 +219,48 @@ $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
 
 }
+if ($Partie -in 0, 4) {
+# 6. Notifications de Windows, envoyées par une vraie application (PowerShell)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class B { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; }
+  [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); }
+"@
+function Banner { $h = [B]::FindWindow('Windows.UI.Core.CoreWindow', 'New notification'); if ($h -eq [IntPtr]::Zero) { return $null }; $r = New-Object B+R; [void][B]::GetWindowRect($h, [ref]$r); $r }
+$envoi = "$env:TEMP\envoi.ps1"; Set-Content $envoi -Encoding UTF8 @'
+param($xml)
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+$d = New-Object Windows.Data.Xml.Dom.XmlDocument; $d.LoadXml([IO.File]::ReadAllText($xml))
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $d))
+'@
+function Send($title, $text, $template = 'ToastGeneric') { [IO.File]::WriteAllText("$env:TEMP\t.xml", "<toast><visual><binding template='$template'><text id='1'>$title</text><text id='2'>$text</text></binding></visual></toast>"); powershell -NoProfile -ExecutionPolicy Bypass -File $envoi "$env:TEMP\t.xml" | Out-Host }
+Send 'Camille' 'On se retrouve à 21 h pour la partie ? Je ramène les manettes et de quoi manger.'; $ok = Wait-Toast 'Camille. On se retrouve*'
+$r = Banner; "Bannière de Windows : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" } else { 'introuvable' })"; Shot '27-windows-1'; Check 'notification de Windows reprise par le dock' $ok
+Send 'Ancien modèle' 'Deuxième message' 'ToastText02'; Send 'Troisième' 'Encore un message'; Start-Sleep 2; Shot '28-windows-empilees'
+$nb = @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif')))).Count; "Notifications affichées ensemble : $nb"; Check 'elles s''empilent' ($nb -ge 2)
+$r = Banner; if ($r) { Check 'la bannière de Windows est hors de l''écran' ($r.L -ge 1920) }
+Start-Sleep 12; Check 'elles partent' (-not (Toast-On))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
+Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 2; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
+if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Dans le style*'; Outside; Start-Sleep 5
+
+# 7. Alléger Windows, avec assez d'applications au démarrage pour devoir faire défiler
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '31-reglages'; Click-Row 'Alléger Windows*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 5; Shot '32-alleger'
+$txt = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Text))) | % { $_.Current.Name } }
+"Mesures : $(@($txt) -match 'Mo ·|Ne tourne pas' -join ' / ')"; Check 'la mémoire est mesurée' ([bool](@($txt) -match '^[1-9]\d* Mo · '))
+function Run-State { ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' -ErrorAction SilentlyContinue).'Essai 01')[0] }
+Click-Named 'Essai 01'; Check 'application coupée au démarrage' ((Run-State) -eq 3); Click-Named 'Essai 01'; Check 'puis remise' ((Run-State) -eq 2)
+Check 'sans rien supprimer' ([bool](Get-ItemProperty $run).'Essai 01')
+$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+Click-Named 'Widgets (météo, actualités)'; Check 'widgets coupés' ((Get-ItemProperty $adv).TaskbarDa -eq 0); Click-Named 'Widgets (météo, actualités)'; Check 'widgets remis' ((Get-ItemProperty $adv).TaskbarDa -eq 1)
+# Le rond de la barre de défilement
+$sb = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::ScrollBar))) }
+$sb = @(@($sb) -ne $null)[0]; Check 'barre de défilement présente' ([bool]$sb); $th = $sb.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Thumb)))
+$v = { $sb.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value }; $v0 = & $v; $c = Center $th; "Rond : $($th.Current.BoundingRectangle), barre : $($sb.Current.BoundingRectangle)"
+[U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..10 | % { [U]::SetCursorPos([int]$c[0], [int]($c[1] + 20 * $_)) | Out-Null; Start-Sleep -Milliseconds 40 }; Shot '33-defilement'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
+"Défilement : $v0 -> $(& $v)"; Check 'le rond fait défiler' ((& $v) -gt $v0 + 5); Outside
+}
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
 $go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
@@ -237,36 +290,9 @@ Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Chi
 
 # 5 quater. Téléchargements
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
-function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
-function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
 Set-Content "$dl\copie.txt" 'x'; Start-Sleep 11; Check 'un fichier copié ne prévient pas' (-not (Toast-On))
 Set-Content "$dl\film.mp4.crdownload" 'xx'; Start-Sleep 5; Check 'rien pendant le téléchargement' (-not (Toast-On)); Rename-Item "$dl\film.mp4.crdownload" 'film.mp4'
 Check 'téléchargement terminé' (Wait-Toast 'Téléchargement terminé*film.mp4'); Start-Sleep 1; Shot '24-telechargement'; Start-Sleep 9
-
-# 5 sexies. Notifications de Windows, envoyées par une vraie application (PowerShell)
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public static class B { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; }
-  [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); }
-"@
-function Banner { $h = [B]::FindWindow('Windows.UI.Core.CoreWindow', 'New notification'); if ($h -eq [IntPtr]::Zero) { return $null }; $r = New-Object B+R; [void][B]::GetWindowRect($h, [ref]$r); $r }
-$envoi = "$env:TEMP\envoi.ps1"; Set-Content $envoi -Encoding UTF8 @'
-param($xml)
-[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
-$d = New-Object Windows.Data.Xml.Dom.XmlDocument; $d.LoadXml([IO.File]::ReadAllText($xml))
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show((New-Object Windows.UI.Notifications.ToastNotification $d))
-'@
-function Send($title, $text, $template = 'ToastGeneric') { [IO.File]::WriteAllText("$env:TEMP\t.xml", "<toast><visual><binding template='$template'><text id='1'>$title</text><text id='2'>$text</text></binding></visual></toast>"); powershell -NoProfile -ExecutionPolicy Bypass -File $envoi "$env:TEMP\t.xml" | Out-Host }
-Send 'Camille' 'On se retrouve à 21 h pour la partie ? Je ramène les manettes et de quoi manger.'; $ok = Wait-Toast 'Camille. On se retrouve*'
-$r = Banner; "Bannière de Windows : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" } else { 'introuvable' })"; Shot '27-windows-1'; Check 'notification de Windows reprise par le dock' $ok
-Send 'Ancien modèle' 'Deuxième message' 'ToastText02'; Send 'Troisième' 'Encore un message'; Start-Sleep 2; Shot '28-windows-empilees'
-$nb = @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif')))).Count; "Notifications affichées ensemble : $nb"; Check 'elles s''empilent' ($nb -ge 2)
-$r = Banner; if ($r) { Check 'la bannière de Windows est hors de l''écran' ($r.L -ge 1920) }
-Start-Sleep 12; Check 'elles partent' (-not (Toast-On))
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Shot '29-reglages-notifs'; Click-Row 'Celles de Windows*'; Outside
-Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 2; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
-if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Dans le style*'; Outside; Start-Sleep 5
 
 # 5 quinquies. Mise à jour en un clic, sur une copie du dock
 if ($Maj) {

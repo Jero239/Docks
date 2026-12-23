@@ -438,6 +438,39 @@ namespace Docks
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 
+        /// <summary>Ce que coûtent la barre de Windows et les applications lancées avec le PC, avec un interrupteur pour chacune.</summary>
+        static UIElement Lighter(PanelWindow w)
+        {
+            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) }; var lines = new List<(TextBlock text, Func<Lighten.Cost> cost)>(); bool busy = false; int beats = 0;
+            void Line(Func<Lighten.Cost> cost) { var t = Ui.Wrap("Mesure…"); t.Margin = new Thickness(8, -4, 60, 6); lines.Add((t, cost)); root.Children.Add(t); }
+            void Page(string page) { w.Dismiss(); Shell.Open("ms-settings:" + page); }
+            root.Children.Add(Ui.Title("Alléger Windows"));
+            root.Children.Add(Ui.Head("Barre de Windows"));
+            root.Children.Add(Ui.Switch("Widgets (météo, actualités)", Lighten.Widgets, v => { if (!Lighten.SetWidgets(v)) Page("taskbar"); }));
+            Line(() => Lighten.Of("Widgets.exe", "WidgetBoard.exe", "WidgetService.exe"));
+            root.Children.Add(Ui.Switch("Images et actus dans la recherche", Lighten.Highlights, v => { if (!Lighten.SetHighlights(v)) Page("search-permissions"); }));
+            Line(() => Lighten.Of("SearchHost.exe"));
+            root.Children.Add(Ui.Text("Barre, bureau et menu Démarrer").With(t => t.Margin = new Thickness(8, 6, 8, 6)));
+            Line(() => Lighten.Only("explorer.exe", "StartMenuExperienceHost.exe", "ShellExperienceHost.exe", "ShellHost.exe"));
+            root.Children.Add(Ui.Wrap("Indispensable à Windows : rien à couper ici."));
+
+            root.Children.Add(Ui.Head("Lancées avec le PC"));
+            var apps = Lighten.Startups();
+            foreach (var a in apps) { root.Children.Add(Ui.Switch(a.Name, a.On, v => Lighten.Set(a, v))); Line(() => Lighten.Of(a.Exe)); }
+            root.Children.Add(Ui.Wrap(apps.Count == 0 ? "Aucune application ajoutée à ta session." : "Une application coupée ne se lancera plus toute seule au prochain démarrage. Tu peux toujours l'ouvrir, ou la remettre ici."));
+            root.Children.Add(Ui.Row(Settings_, "Toutes les applications au démarrage…", () => Page("startupapps")));
+
+            async void Update()
+            {
+                if (busy || beats++ % 2 != 0) return; busy = true;
+                try { var r = await Task.Run(() => { Lighten.Measure(); return lines.Select(l => Lighten.Say(l.cost())).ToList(); }); for (int i = 0; i < r.Count; i++) lines[i].text.Text = r[i]; }
+                catch (Exception e) { Log.Write("Mesure des programmes", e); }
+                finally { busy = false; }
+            }
+            Update(); w.Refresh += Update;
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
         static UIElement Notices(PanelWindow w, DockWindow dock)
         {
             var S = Settings.Current; var root = new StackPanel { Width = Ui.Wide };
@@ -538,6 +571,7 @@ namespace Docks
             root.Children.Add(Shortcut(dock));
             root.Children.Add(Ui.Row("\uEA8F", "Notifications…", () => Sub(x => Notices(x, dock))));
             root.Children.Add(Ui.Row("\uE7B3", "Éléments affichés…", () => Sub(x => Items(x, dock))));
+            root.Children.Add(Ui.Row("\uE945", "Alléger Windows…", () => Sub(Lighter)));
             root.Children.Add(Ui.Row("\uE896", $"Mise à jour… (version {Updater.Current.ToString(3)})", () => Task.Run(() => dock.LookForUpdate(true))));
             void Sub(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Réglages", () => x.Navigate(y => ControlCenter.Settings(y, dock)), page));
             var screens = System.Windows.Forms.Screen.AllScreens;
