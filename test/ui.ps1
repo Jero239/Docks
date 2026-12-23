@@ -89,41 +89,46 @@ function Click-Named($name) {
   $si = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$si)) { $si.ScrollIntoView() }
   $c = Center $e; Click-At $c[0] $c[1]
 }
-function Side-Open { [bool](Tile 'power') -and -not (Tile 'power').Current.IsOffscreen }
 function Outside { Click-At 700 980 }
 function Check($what, $ok) { if (-not $ok) { Shot 'echec'; if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $what" }; "ok : $what" }
-$all = 'apps', 'mouse', 'sound', 'net', 'bt', 'screen', 'dnd', 'awake', 'power', 'downloads', 'trash'
-$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; sound = 'Son'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; power = 'Veille et arrêt'; downloads = 'Téléchargements'; trash = 'Corbeille' }
+function Panels-Open { @($A::RootElement.FindAll($T::Children, $c1)).Count - 1 }
+function State($id) { (Tile $id).Current.ItemStatus }
+$all = 'apps', 'mouse', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
 if ($Partie -ne 2) {
-# 1. Barre secondaire
-Check 'la barre secondaire est fermée au départ' (-not (Side-Open))
-Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-barre-secondaire'; Check 'la barre secondaire s''ouvre' (Side-Open)
-$c = Center (Tile 'dnd'); 1..6 | % { [U]::SetCursorPos([int]$c[0], [int]$c[1] + $_) | Out-Null; Start-Sleep -Milliseconds 60 }; Start-Sleep 1; Shot '03-survol-barre'
-$n = 4
-foreach ($id in 'sound', 'net', 'bt', 'screen', 'power') {
-  Click-Tile $id; Start-Sleep 2; Shot ("{0:00}-{1}" -f $n++, $id)
-  Check "panneau $id ouvert" (@($A::RootElement.FindAll($T::Children, $c1)).Count -ge 2)
-  Click-Tile $id; Check "panneau $id refermé" (@($A::RootElement.FindAll($T::Children, $c1)).Count -eq 1)
+# 1. Panneau Paramètres, et le détail de chaque partie
+Check 'fermé au départ' ((Panels-Open) -eq 0)
+Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net'))
+$n = 3
+foreach ($id in 'net-open', 'bt-open', 'screen', 'sound', 'power', 'settings') {
+  Click-Tile "cc-$id"; Start-Sleep 1; Shot ("{0:00}-{1}" -f $n++, $id); Check "détail $id ouvert" ([bool](Tile 'cc-back') -and -not (Tile 'cc-net'))
+  Click-Tile 'cc-back'; Check "retour depuis $id" ([bool](Tile 'cc-net'))
 }
-Click-Tile 'dnd'; Start-Sleep 1; Check 'ne pas déranger activé' ((Tile 'dnd').Current.Name -match ': activé')
-Click-Tile 'awake'; Check 'écran gardé allumé' ((Tile 'awake').Current.Name -match 'gardé'); Check 'Windows confirme' ([bool]((powercfg /requests | Out-String) -match 'Docks.exe'))
+Click-Tile 'cc-dnd'; Start-Sleep 1; Check 'ne pas déranger activé' ((State 'cc-dnd') -eq 'activé')
+Click-Tile 'cc-awake'; Check 'écran gardé allumé' ((State 'cc-awake') -eq 'activé'); Check 'Windows confirme' ([bool]((powercfg /requests | Out-String) -match 'Docks.exe'))
 Shot '09-actifs'
-Click-Tile 'dnd'; Start-Sleep 1; Check 'ne pas déranger désactivé' ((Tile 'dnd').Current.Name -match 'désactivé')
-Click-Tile 'awake'; Check 'écran libéré' (-not ((powercfg /requests | Out-String) -match 'Docks.exe'))
-Outside; Check 'un clic ailleurs ferme la barre' (-not (Side-Open))
+Click-Tile 'cc-dnd'; Start-Sleep 1; Check 'ne pas déranger désactivé' ((State 'cc-dnd') -eq 'désactivé')
+Click-Tile 'cc-awake'; Check 'écran libéré' (-not ((powercfg /requests | Out-String) -match 'Docks.exe'))
+Outside; Check 'un clic ailleurs ferme le panneau' ((Panels-Open) -eq 0)
 
-# 2. Mode sombre, depuis le panneau Écran
-Click-Tile 'settings'; Click-Tile 'screen'; Start-Sleep 1; Click-Named 'Mode sombre'; Start-Sleep 2
+# 2. Mode sombre
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2
 Check 'passage en clair' ((Get-ItemProperty $pers).AppsUseLightTheme -eq 1); Shot '10-clair'
+Outside
 
 # 3. Désactiver puis réactiver chaque élément : la case doit disparaître, puis revenir
-Outside; Click-Tile 'settings'; Click-Tile 'dock'; Start-Sleep 1; Shot '11-reglages'
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '11-reglages'
 foreach ($id in $all) {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
 }
-Start-Sleep 1; Shot '12-tout-revenu'
+foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
+Click-Tile 'cc-back'; Start-Sleep 1; Shot '12-tout-masque'
+foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id masqué dans Paramètres" (-not (Tile "cc-$id")) }
+Click-Tile 'cc-settings'; Start-Sleep 1; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
+Click-Tile 'cc-back'; Start-Sleep 1
+foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id de retour dans Paramètres" ([bool](Tile "cc-$id")) }
 Outside; Start-Sleep 1
 
 }
@@ -150,7 +155,7 @@ Start-Process explorer.exe $env:WINDIR; Start-Sleep 5; "Applis ouvertes affiché
 Check 'Explorateur retiré et ouvert : pas affiché' (-not ((Runs) -match 'explorer'))
 $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
-Click-Tile 'settings'; Click-Tile 'dock'; Start-Sleep 1; Shot '14-reglages-retirees'
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '14-reglages-retirees'
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
 function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
 Click-Row 'Applications retirées*'; Shot '15-retirees'; Click-Row '*Notepad*'; Start-Sleep 5; Check 'Bloc-notes réaffiché' ([bool]((Runs) -match 'notepad')); Outside

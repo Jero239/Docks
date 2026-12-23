@@ -100,6 +100,44 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- Curseur blanc avec symbole -->
+    <Style x:Key="Level" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+        <Grid>
+          <Border CornerRadius="12" Background="{DynamicResource Track}"/>
+          <Track x:Name="PART_Track">
+            <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
+              <Border CornerRadius="12,0,0,12" Background="White" Margin="0,0,-12,0"/>
+            </ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="24" Height="24" Fill="White"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          </Track>
+          <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource Glyphs}" FontSize="13" Foreground="#FF636366" Width="24" TextAlignment="Center" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Bouton rond du Centre de contrôle -->
+    <Style x:Key="Round" TargetType="Button">
+      <Setter Property="FocusVisualStyle"><Setter.Value><Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+        <Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="-3"/>
+      </ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter>
+      <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Ellipse Fill="{TemplateBinding Background}"/>
+          <Ellipse x:Name="H" Fill="{DynamicResource Fill}" Opacity="0"/>
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="Opacity" Value="1"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- Barre de défilement fine -->
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>

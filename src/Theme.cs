@@ -48,7 +48,7 @@ namespace Docks
                 Set("Fill", "#24FFFFFF"); Set("FillHover", "#33FFFFFF"); Set("Card", "#14FFFFFF");
                 Set("Track", "#33FFFFFF"); Set("Stroke", "#38FFFFFF"); Set("StrokeOuter", "#80000000"); Set("Sep", "#40FFFFFF");
                 Set("Accent", "#FF0A84FF"); Set("Red", "#FFFF453A"); Set("Green", "#FF30D158"); Set("Orange", "#FFFF9F0A"); Set("Indigo", "#FF5E5CE6");
-                Set("Bubble", "#F02C2C2E");
+                Set("Bubble", "#F02C2C2E"); Set("Link", "#FF409CFF");
             }
             else
             {
@@ -57,7 +57,7 @@ namespace Docks
                 Set("Fill", "#14000000"); Set("FillHover", "#21000000"); Set("Card", "#73FFFFFF");
                 Set("Track", "#26000000"); Set("Stroke", "#99FFFFFF"); Set("StrokeOuter", "#2E000000"); Set("Sep", "#30000000");
                 Set("Accent", "#FF007AFF"); Set("Red", "#FFD70015"); Set("Green", "#FF248A3D"); Set("Orange", "#FFC93400"); Set("Indigo", "#FF5856D6");
-                Set("Bubble", "#F5FFFFFF");
+                Set("Bubble", "#F5FFFFFF"); Set("Link", "#FF0064D2");
             }
         }
 

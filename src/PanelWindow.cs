@@ -64,6 +64,8 @@ namespace Docks
         }
 
         public void Replace(UIElement content) => card.Child = content;
+        /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
+        public void Navigate(Func<PanelWindow, UIElement> build) { Refresh = null; card.Child = build(this); }
 
         void Place()
         {
@@ -146,6 +148,10 @@ namespace Docks
             s.MouseWheel += (o, e) => { s.Value += Math.Sign(e.Delta) * s.SmallChange; e.Handled = true; };
             return s;
         }
+
+        /// <summary>Curseur blanc du Centre de contrôle, avec son symbole (dans Tag).</summary>
+        public static Slider Level(string name, string glyph, double min, double max, double v, Action<double> set) =>
+            Slider(name, min, max, v, set).With(s => { s.Style = (Style)Application.Current.Resources["Level"]; s.Margin = new Thickness(0); s.Tag = glyph; });
 
         public static UIElement Menu(PanelWindow w, params (string text, Action run)[] items)
         {

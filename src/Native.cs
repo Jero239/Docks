@@ -34,8 +34,6 @@ namespace Docks
         [DllImport("user32")] public static extern IntPtr GetWindow(IntPtr h, uint c);
         [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
-        [DllImport("user32")] public static extern IntPtr WindowFromPoint(POINT p);
-        [DllImport("user32")] public static extern short GetAsyncKeyState(int k);
         [DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("user32")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
         [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -97,12 +95,14 @@ namespace Docks
         public PROPERTYKEY(string g, uint p) { fmt = new Guid(g); pid = p; }
         public static readonly PROPERTYKEY AppId = new PROPERTYKEY("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3", 5);
         public static readonly PROPERTYKEY FriendlyName = new PROPERTYKEY("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);
+        public static readonly PROPERTYKEY AudioForm = new PROPERTYKEY("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E", 0);
     }
 
     [StructLayout(LayoutKind.Sequential)]
     struct PROPVARIANT
     {
         public ushort vt; ushort r1, r2, r3; public IntPtr p; IntPtr p2;
+        public int Int => vt == 19 ? (int)p.ToInt64() : -1;
         public string Str => vt == 31 && p != IntPtr.Zero ? Marshal.PtrToStringUni(p) : null;
     }
 
@@ -123,6 +123,7 @@ namespace Docks
             if (s.GetValue(ref k, out var v) != 0) return null;
             var r = v.Str; Native.PropVariantClear(ref v); return r;
         }
+        public static int GetInt(this IPropertyStore s, PROPERTYKEY k) => s.GetValue(ref k, out var v) == 0 ? v.Int : -1;
     }
 
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }

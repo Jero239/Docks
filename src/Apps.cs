@@ -202,6 +202,13 @@ namespace Docks
             return list;
         }
 
+        public static string ExeOf(uint pid)
+        {
+            var ph = Native.OpenProcess(0x1000, false, pid); if (ph == IntPtr.Zero) return null;
+            var s = new StringBuilder(1024); int n = s.Capacity; bool ok = Native.QueryFullProcessImageName(ph, 0, s, ref n);
+            Native.CloseHandle(ph); return ok ? s.ToString() : null;
+        }
+
         static AppWindow Identify(IntPtr h, uint pid)
         {
             if (!procs.TryGetValue(pid, out var p))

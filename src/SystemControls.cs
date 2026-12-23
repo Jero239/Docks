@@ -103,7 +103,7 @@ namespace Docks
 
         public static Task<List<Screen_>> Read() => Task.Run(async () =>
         {
-            var list = new List<Screen_>();
+            var list = new List<Screen_>(); var names = MonitorNames();
             await gate.WaitAsync();
             try
             {
@@ -112,16 +112,19 @@ namespace Docks
                     if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n) || n == 0) return true;
                     var arr = new PHYSICAL_MONITOR[n];
                     if (!GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) return true;
+                    var mi = new MONITORINFOEX { size = Marshal.SizeOf<MONITORINFOEX>() };
+                    string model = GetMonitorInfo(hm, ref mi) && names.TryGetValue(mi.device, out var nm) && nm != "" ? nm : null;
                     for (int i = 0; i < n; i++)
                     {
                         if (GetMonitorBrightness(arr[i].h, out var min, out var cur, out var max) && max > min)
                         {
                             int idx = i;
-                            list.Add(new Screen_ { Name = "Écran " + (list.Count + 1), Min = (int)min, Max = (int)max, Value = (int)cur, Write = v => WriteDdc(hm, idx, v) });
+                            list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = (int)min, Max = (int)max, Value = (int)cur, Write = v => WriteDdc(hm, idx, v) });
                         }
                     }
                     DestroyPhysicalMonitors(n, arr);
                     return true;
+                    string Unique(string x) { var y = x; for (int k = 2; list.Any(s => s.Name == y); k++) y = $"{x} ({k})"; return y; }
                 }, IntPtr.Zero);
             }
             finally { gate.Release(); }
@@ -171,6 +174,38 @@ namespace Docks
             using (var s = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods"))
                 foreach (ManagementObject o in s.Get()) o.InvokeMethod("WmiSetBrightness", new object[] { 1u, (byte)v });
         }
+
+        /// <summary>Le nom que l'écran donne lui-même (« DELL AW2523HF »), par sortie Windows (« \\.\DISPLAY1 »).</summary>
+        static unsafe Dictionary<string, string> MonitorNames()
+        {
+            var r = new Dictionary<string, string>();
+            if (GetDisplayConfigBufferSizes(2, out var np, out var nm) != 0) return r;
+            // Structures de Windows : chemin de 72 octets (source : 0, cible : 20), mode de 64 octets.
+            var paths = new byte[np * 72]; var modes = new byte[nm * 64];
+            fixed (byte* p = paths) fixed (byte* m = modes)
+            {
+                if (QueryDisplayConfig(2 /*actifs*/, ref np, p, ref nm, m, IntPtr.Zero) != 0) return r;
+                byte* src = stackalloc byte[84], dst = stackalloc byte[420];
+                for (int i = 0; i < np; i++)
+                {
+                    Ask(src, 1, 84, p + i * 72); Ask(dst, 2, 420, p + i * 72 + 20);
+                    if (DisplayConfigGetDeviceInfo(src) != 0 || DisplayConfigGetDeviceInfo(dst) != 0) continue;
+                    var key = new string((char*)(src + 20)); if (!r.ContainsKey(key)) r[key] = new string((char*)(dst + 36)).Trim();
+                }
+            }
+            return r;
+            void Ask(byte* b, int type, int size, byte* id)
+            {
+                for (int i = 0; i < size; i++) b[i] = 0;
+                *(int*)b = type; *(int*)(b + 4) = size; *(long*)(b + 8) = *(long*)id; *(int*)(b + 16) = *(int*)(id + 8);
+            }
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct MONITORINFOEX { public int size; public RECT a, b; public uint flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string device; }
+        [DllImport("user32", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr h, ref MONITORINFOEX i);
+        [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out uint paths, out uint modes);
+        [DllImport("user32")] static extern unsafe int QueryDisplayConfig(uint f, ref uint np, byte* p, ref uint nm, byte* m, IntPtr topology);
+        [DllImport("user32")] static extern unsafe int DisplayConfigGetDeviceInfo(byte* b);
 
         delegate bool MonitorProc(IntPtr h, IntPtr dc, ref RECT r, IntPtr l);
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)]

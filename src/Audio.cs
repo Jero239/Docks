@@ -4,7 +4,8 @@ using System.Runtime.InteropServices;
 
 namespace Docks
 {
-    class AudioDevice { public string Id, Name; public bool Default; }
+    class AudioDevice { public string Id, Name, Glyph; public bool Default; }
+    class AppSound { public string Exe; public float Volume; public bool Muted; }
 
     /// <summary>Volume, sourdine et choix de la sortie, via l'API Core Audio de Windows.</summary>
     static class Audio
@@ -51,11 +52,63 @@ namespace Docks
                 for (uint i = 0; i < n; i++)
                 {
                     col.Item(i, out var d); d.GetId(out var id);
-                    d.OpenPropertyStore(0, out var ps);
-                    list.Add(new AudioDevice { Id = id, Name = ps.Get(PROPERTYKEY.FriendlyName) ?? "Sortie audio", Default = id == def });
+                    d.OpenPropertyStore(0, out var ps); int form = ps.GetInt(PROPERTYKEY.AudioForm);
+                    var full = ps.Get(PROPERTYKEY.FriendlyName) ?? "Sortie audio";
+                    list.Add(new AudioDevice { Id = id, Name = full, Default = id == def,
+                        Glyph = form == 9 ? "\uE7F4" : form == 3 || form == 5 ? "\uE7F6" : "\uE7F5" });
+                }
+                var names = list.ConvertAll(x => ShortName(x.Name));
+                for (int i = 0; i < list.Count; i++) if (names.FindAll(x => x == names[i]).Count == 1) list[i].Name = names[i];
+                return list;
+            }, list);
+        }
+
+        /// <summary>« Haut-parleurs (Casque X) » devient « Casque X » ; « Écran Y (Carte graphique) » devient « Écran Y ».</summary>
+        public static string ShortName(string s)
+        {
+            int a = s.IndexOf(" ("), b = s.LastIndexOf(')'); if (a <= 0 || b < a + 3) return s;
+            string head = s.Substring(0, a), tail = System.Text.RegularExpressions.Regex.Replace(s.Substring(a + 2, b - a - 2), @"^\d+- ", "");
+            foreach (var g in new[] { "haut-parleur", "écouteur", "casque", "speaker", "headphone", "headset", "earphone" })
+                if (head.StartsWith(g, StringComparison.OrdinalIgnoreCase)) return tail;
+            return head;
+        }
+
+        // ---- Volume de chaque application, sur la sortie en cours
+        static readonly Dictionary<uint, string> exes = new Dictionary<uint, string>();
+        static List<(string exe, ISimpleAudioVolume v)> Sessions()
+        {
+            var list = new List<(string, ISimpleAudioVolume)>();
+            return Try(() =>
+            {
+                if (devices.GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return list;
+                var iid = typeof(IAudioSessionManager2).GUID;
+                if (d.Activate(ref iid, 23, IntPtr.Zero, out var o) != 0) return list;
+                ((IAudioSessionManager2)o).GetSessionEnumerator(out var en); en.GetCount(out var n);
+                for (int i = 0; i < n; i++)
+                {
+                    en.GetSession(i, out var s); s.GetState(out var state);
+                    if (state == 2 /*terminée*/ || s.IsSystemSoundsSession() == 0) continue;
+                    s.GetProcessId(out var pid); if (pid == 0) continue;
+                    if (!exes.TryGetValue(pid, out var exe)) exes[pid] = exe = Running.ExeOf(pid);
+                    if (exe != null) list.Add((exe, (ISimpleAudioVolume)s));
                 }
                 return list;
             }, list);
+        }
+        /// <summary>Un numéro de processus peut resservir : les chemins ne sont gardés que le temps d'une ouverture du panneau.</summary>
+        public static void ForgetApps() => exes.Clear();
+        public static List<AppSound> Apps()
+        {
+            var r = new List<AppSound>();
+            foreach (var (exe, v) in Sessions())
+                if (!r.Exists(a => a.Exe == exe)) Try(() => { v.GetMasterVolume(out var x); v.GetMute(out var m); r.Add(new AppSound { Exe = exe, Volume = x, Muted = m }); return 0; }, 0);
+            r.Sort((a, b) => string.Compare(System.IO.Path.GetFileName(a.Exe), System.IO.Path.GetFileName(b.Exe), StringComparison.OrdinalIgnoreCase));
+            return r;
+        }
+        public static void SetApp(string exe, float volume, bool muted)
+        {
+            var g = Guid.Empty;
+            foreach (var (e, v) in Sessions()) if (e == exe) Try(() => { v.SetMasterVolume(Math.Max(0, Math.Min(1, volume)), ref g); v.SetMute(muted, ref g); return 0; }, 0);
         }
 
         public static void SetOutput(string id)
@@ -101,6 +154,23 @@ namespace Docks
             void GetChannelVolumeLevelScalar(uint c, out float v);
             void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid ctx);
             void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
+        }
+        [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionManager2 { void _0(); void _1(); void GetSessionEnumerator(out IAudioSessionEnumerator e); }
+        [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionEnumerator { void GetCount(out int n); void GetSession(int i, [MarshalAs(UnmanagedType.Interface)] out IAudioSessionControl2 s); }
+        [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IAudioSessionControl2
+        {
+            void GetState(out int s); void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10();
+            [PreserveSig] int GetProcessId(out uint pid);
+            [PreserveSig] int IsSystemSoundsSession();
+        }
+        [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface ISimpleAudioVolume
+        {
+            void SetMasterVolume(float v, ref Guid ctx); void GetMasterVolume(out float v);
+            void SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid ctx); void GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
         }
         [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IPolicyConfig
