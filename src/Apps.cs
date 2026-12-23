@@ -266,11 +266,18 @@ namespace Docks
         /// Vrai quand un jeu (ou une vidéo) est en plein écran : sur n'importe quel écran s'il est au premier plan,
         /// ou s'il couvre encore la place du dock pendant qu'on clique sur un autre écran.
         /// </summary>
+        /// <summary>Le menu Démarrer (ou sa recherche) est ouvert.</summary>
+        public static bool InStart(IntPtr fg)
+        {
+            if (Native.Class(fg) != "Windows.UI.Core.CoreWindow") return false; Native.GetWindowThreadProcessId(fg, out var pid);
+            return new[] { "StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe" }.Contains(System.IO.Path.GetFileName(ExeOf(pid) ?? ""), StringComparer.OrdinalIgnoreCase);
+        }
+        public static bool Fullscreen(IntPtr fg) => System.Windows.Forms.Screen.AllScreens.Any(s => Covers(fg, s.Bounds));
         public static bool InGame(System.Drawing.Rectangle dockScreen, POINT dock, bool was)
         {
             if (Native.SHQueryUserNotificationState(out var state) == 0 && state == 3 /*jeu en plein écran exclusif*/) return true;
             var fg = Native.GetForegroundWindow();
-            if (System.Windows.Forms.Screen.AllScreens.Any(s => Covers(fg, s.Bounds))) return true;
+            if (Fullscreen(fg)) return true;
             return was && Covers(Native.GetAncestor(Native.WindowFromPoint(dock), 2 /*fenêtre principale*/), dockScreen);
         }
         static bool Covers(IntPtr h, System.Drawing.Rectangle m)

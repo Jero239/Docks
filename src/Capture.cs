@@ -60,7 +60,12 @@ namespace Docks
                     keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
-                if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) { keybd_event(9, 0, 0, IntPtr.Zero); keybd_event(9, 0, 2, IntPtr.Zero); }
+                if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) 
+                {
+                    // Deux appuis complets à la place du premier : sans relâcher entre les deux, Windows n'en compterait qu'un.
+                    for (int i = 0; i < 2; i++) { keybd_event(9, 0, 0, IntPtr.Zero); keybd_event(9, 0, 2, IntPtr.Zero); }
+                    return (IntPtr)1;
+                }
                 if (key == eaten) { if (!down) eaten = 0; return (IntPtr)1; }
                 if (Snipping && (key == 0x1B || key == 0x0D)) { if (down) Run(key == 0x1B ? Cancel : Whole); return (IntPtr)1; }
             }

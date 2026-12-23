@@ -80,7 +80,7 @@ Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mo
 
 **Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour…*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
-Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
+Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. La touche `Windows` fait venir le dock par-dessus, avec le menu Démarrer ; il repart quand tu reviens au jeu. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 
 ## Batterie de la souris
 

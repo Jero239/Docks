@@ -359,17 +359,27 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
+        /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si on s'en sert.</summary>
+        bool called; bool InPlay => hiddenForGame || called;
+        static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
+        void CheckGame()
+        {
+            var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
+            if (hiddenForGame && Running.InStart(fg)) called = true;
+            else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (panel != null || IsMouseOver))) called = false;
+            bool full = !called && InGame(); if (full == hiddenForGame) return;
+            hiddenForGame = full; if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
+            Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay);
+            if (called) { slideGoal = 0; Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Wake(); } // au-dessus du jeu
+            else if (S.AutoHide && !full && !IsMouseOver && panel == null) Leave();
+        }
+
         int ticks, btRead; bool? btOn; bool dndOn;
         void Tick()
         {
             if (placed)
             {
-                bool full = InGame();
-                if (full != hiddenForGame)
-                {
-                    hiddenForGame = full;
-                    Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
-                }
+                CheckGame();
             }
             Awake.Tick(); WindowsNotices();
             if (hiddenForGame) return;
@@ -456,7 +466,8 @@ namespace Docks
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
             Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
-            Snip.Ended = () => { Shelf.Shown(!hiddenForGame); Listen(); };
+            Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
@@ -492,7 +503,7 @@ namespace Docks
                 if (how == Rolled.Lost) Notify(() => Toast.Badge("\uEC8F", "Accent"), "Capture arrêtée en route", "La page changeait trop pour continuer. Le début est gardé.", keep: false);
             }
             catch (Exception e) { Log.Write("Capture qui défile", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture impossible", "Le détail est dans le journal du dock.", keep: false); }
-            finally { bar?.Dismiss(false); Shortcuts.Snipping = Snip.Open; Shelf.Shown(!hiddenForGame); Listen(); Shots.Free(); }
+            finally { bar?.Dismiss(false); Shortcuts.Snipping = Snip.Open; Shelf.Shown(!InPlay); Listen(); Shots.Free(); }
         }
         public void CopyColor(string code)
         {
@@ -538,7 +549,7 @@ namespace Docks
             for (int i = 0; i < 20 && Native.GetForegroundWindow() != to; i++) await System.Threading.Tasks.Task.Delay(25);
             if (to != IntPtr.Zero && Native.GetForegroundWindow() == to) await Shortcuts.Paste(); // sinon, la copie est prête pour Ctrl + V
         }
-        void NextNotice() { while (placed && !hiddenForGame && !Scroller.On && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
+        void NextNotice() { while (placed && !InPlay && !Scroller.On && !Toast.Full && notices.Count > 0) notices.Dequeue()(); }
 
         bool asked, reading;
         async void WindowsNotices()
@@ -556,7 +567,7 @@ namespace Docks
                 {
                     UIElement Icon() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent");
                     Action open = () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }; var from = n.App == n.Title ? null : n.App;
-                    if (hiddenForGame || dndOn) { History.Add(Icon(), n.Title, n.Text, open, from, n.Aumid); continue; } // pas montrée, mais à retrouver dans l'historique
+                    if (InPlay || dndOn) { History.Add(Icon(), n.Title, n.Text, open, from, n.Aumid); continue; } // pas montrée, mais à retrouver dans l'historique
                     WindowsToasts.CheckBanner(); Notify(Icon, n.Title, n.Text, open, from, n.Aumid);
                 }
             }
@@ -566,7 +577,7 @@ namespace Docks
         /// <summary>Où mettre la bannière de Windows : hors de l'écran si le dock la remplace ou en jeu, sinon en haut à droite.</summary>
         POINT? BannerPlace(RECT b)
         {
-            if (hiddenForGame || S.WindowsToasts == WindowsToasts.Restyle && WindowsToasts.Reading) return new POINT { X = WinForms.SystemInformation.VirtualScreen.Right + 100, Y = b.Top };
+            if (InPlay || S.WindowsToasts == WindowsToasts.Restyle && WindowsToasts.Reading) return new POINT { X = WinForms.SystemInformation.VirtualScreen.Right + 100, Y = b.Top };
             var wa = Screen.WorkingArea; int right = S.AutoHide ? wa.Right : Math.Min(wa.Right, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale));
             return new POINT { X = right - b.Width, Y = wa.Top };
         }
@@ -670,7 +681,7 @@ namespace Docks
             }
             ClearTaskbar();
         }
-        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar && !hiddenForGame && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd) : new IntPtr[0]);
+        public void ClearTaskbar() => Taskbar.Without(S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd) : new IntPtr[0]);
 
         // ---- Aperçu des fenêtres
         Peek peek; Tile resting; double restSince, awaySince; readonly DispatcherTimer peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };

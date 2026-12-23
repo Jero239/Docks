@@ -1,0 +1,10 @@
+name: essai
+on: { push: { paths: ['test/alttab.ps1'] } }
+jobs:
+  alttab:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./test/alttab.ps1

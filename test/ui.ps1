@@ -451,7 +451,7 @@ $h = (Get-Process -Id $n1.Id).MainWindowHandle; Add-Type 'using System; using Sy
 # Alt + Tab montre quand même toutes les fenêtres, et passe à la précédente
 $h2 = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 -and $_.MainWindowHandle -ne $h } | Select-Object -First 1).MainWindowHandle; $c = Center ($A::FromHandle($h2)); Add-Type 'using System; using System.Runtime.InteropServices; public static class Fw { [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h); }'
 foreach ($x in $h, $h2) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Fw]::SetForegroundWindow($x); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep 1 }; Check 'deux Bloc-notes, la deuxième devant' ([W]::GetForegroundWindow() -eq $h2)
-foreach ($i in 1..4) { $but = if ($i % 2) { $h } else { $h2 }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; Check "Alt + Tab $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
+foreach ($i in 1..4) { $but = if ($i % 2) { $h } else { $h2 }; Keys 0x12 0x09; Start-Sleep -Milliseconds 900; "Devant : $([W]::GetForegroundWindow()), voulu : $but"; Check "Alt + Tab $i : la fenêtre précédente" ([W]::GetForegroundWindow() -eq $but) }
 [U]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80; [U]::keybd_event(9, 0, 0, [IntPtr]::Zero); [U]::keybd_event(9, 0, 2, [IntPtr]::Zero); Start-Sleep 4; Shot '71B-alt-tab'; [U]::keybd_event(9, 0, 0, [IntPtr]::Zero); [U]::keybd_event(9, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 200; [U]::keybd_event(0x1B, 0, 0, [IntPtr]::Zero); [U]::keybd_event(0x1B, 0, 2, [IntPtr]::Zero); [U]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
 Start-Sleep 4; Check 'ensuite la barre de Windows est de nouveau sans doublon' (-not (Bar-Has '*Notepad*'))
 
@@ -673,6 +673,12 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; C
 Glide $x0 $y0 ($x0 + 50) $y0; Start-Sleep 1; Check 'notification à peine poussée : elle revient' ((Toast-On) -and [Slide]::Far -gt $q.X + 30 -and [math]::Abs(@(Win 'notif')[0].Current.BoundingRectangle.X - $q.X) -le 1)
 Glide $x0 $y0 ($x0 + 180) $y0 '2A-pousser-notification'; Start-Sleep 1; "Notification poussée : de $($q.X) à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and -not (Toast-On) -and [Slide]::Far -gt $q.X + 200)
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+
+# Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer
+$jeu = Jeu; Start-Sleep 2; Jouer $jeu; Start-Sleep 2; Check 'le dock est caché par le jeu' (-not (Tile 'settings'))
+Keys 0x5B; Start-Sleep 2; Shot 'S6-touche-windows'; Check 'touche Windows : le dock vient sur le jeu' ([bool](Tile 'settings')); Keys 0x5B; Start-Sleep 2; Check 'et repart avec le menu Démarrer' (-not (Tile 'settings'))
+Keys 0x5B; Start-Sleep 2; $c = Center (Tile 'settings'); Click-At $c[0] $c[1]; Start-Sleep 2; Shot 'S7-panneau-en-jeu'; Check 'on peut s''en servir' ([bool](Tile 'cc-net')); Click-At 700 500; Start-Sleep 3; Check 'un clic dans le jeu le renvoie' (-not (Tile 'settings')); Shot 'S8-retour-au-jeu'
+Remove-Item $go; Start-Sleep 3; Check 'et il revient après la partie' ([bool](Tile 'settings'))
 
 # 5 bis. Raccourci clavier
 Keys 0x11 0x12 0x44; Check 'Ctrl + Alt + D ouvre Paramètres' ([bool](Tile 'cc-net')); Keys 0x11 0x12 0x44; Check 'et le referme' (-not (Tile 'cc-net'))
