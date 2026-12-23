@@ -45,7 +45,7 @@ namespace Docks
             void Try(string n, Func<object> f) { try { o.AppendLine($"{n} : {f()}"); } catch (Exception x) { o.AppendLine($"{n} : ERREUR {x.GetType().Name} {x.Message}"); } }
             Try("Volume", () => Audio.Volume);
             Try("Sorties audio", () => string.Join(" | ", Audio.Outputs().Select(a => a.Name + (a.Default ? " *" : ""))));
-            Try("Ne pas déranger", () => { var v = Dnd.Get(); return Dnd.Supported ? v.ToString() : "non pris en charge"; });
+            Try("Ne pas déranger", () => Dnd.Get());
             Try("Réseau", () => { Net.Refresh(); return Net.Label; });
             Try("Radio Wi-Fi", () => System.Threading.Tasks.Task.Run(() => Radio.Get(Windows_RadioKind.WiFi)).Result?.ToString() ?? "absente");
             Try("Radio Bluetooth", () => System.Threading.Tasks.Task.Run(() => Radio.Get(Windows_RadioKind.Bluetooth)).Result?.ToString() ?? "absente");

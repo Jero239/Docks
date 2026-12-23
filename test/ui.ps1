@@ -78,14 +78,13 @@ Shot '11-bascules'
 Set-ItemProperty $pers AppsUseLightTheme 1
 [U]::SystemParametersInfo(20, 0, $wp, 3) | Out-Null
 Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 5
+$c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Shot '12-repos-clair'
 Open-Panel 'sound' '13-son-clair'
 $rc = (Tile 'power').Current.BoundingRectangle
 [U]::SetCursorPos([int]($rc.X + $rc.Width / 2), [int]($rc.Bottom + 8)) | Out-Null; Start-Sleep 1
 [U]::mouse_event(8, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(16, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2; Shot '14-clic-droit'
 $c3 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Réglages du dock…'
-foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { }
-$c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 $item = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, $c3) }
 if ($item) { @($item)[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Shot '15-reglages' } else { 'Menu du dock introuvable' }
 [Windows.Forms.SendKeys]::SendWait('{ESC}')

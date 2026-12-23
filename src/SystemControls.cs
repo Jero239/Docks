@@ -32,19 +32,26 @@ namespace Docks
     static class Dnd
     {
         const string Off = "Microsoft.QuietHoursProfile.Unrestricted", On = "Microsoft.QuietHoursProfile.PriorityOnly";
-        public static bool Supported { get; private set; } = true;
+        static bool last, failing;
 
+        /// <summary>État actuel ; en cas d'échec passager du service, la dernière valeur connue.</summary>
         public static bool Get()
         {
-            if (!Supported) return false;
-            try { ((IQuietHoursSettings)new QuietHoursSettings()).GetUserSelectedProfile(out var p); return p != null && p != Off; }
-            catch (Exception e) { Supported = false; Log.Write("Ne pas déranger (lecture)", e); return false; }
+            try { Service().GetUserSelectedProfile(out var p); failing = false; return last = p != null && p != Off; }
+            catch (Exception e) { if (!failing) Log.Write("Ne pas déranger (lecture)", e); failing = true; return last; }
         }
         public static bool Set(bool on)
         {
-            try { ((IQuietHoursSettings)new QuietHoursSettings()).SetUserSelectedProfile(on ? On : Off); return Get() == on; }
-            catch (Exception e) { Log.Write("Ne pas déranger (écriture)", e); return false; }
+            try
+            {
+                Service().SetUserSelectedProfile(on ? On : Off);
+                if (Get() == on && !failing) return true;
+                Log.Write("Ne pas déranger : Windows a ignoré le changement");
+            }
+            catch (Exception e) { Log.Write("Ne pas déranger (écriture)", e); }
+            return false;
         }
+        static IQuietHoursSettings Service() => (IQuietHoursSettings)new QuietHoursSettings();
 
         [ComImport, Guid("F53321FA-34F8-4B7F-B9A3-361877CB94CF")] class QuietHoursSettings { }
         [ComImport, Guid("6BFF4732-81EC-4FFB-AE67-B6C1BC29631F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
