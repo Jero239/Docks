@@ -83,16 +83,29 @@ namespace Docks
             if (over is (_, int low)) MaxHeight = (low - area.Top) / scale - 8;
             if (alone) { this.scale = scale = Native.GetDpiForWindow(h) / 96.0; MaxHeight = area.Height * .75 / scale; }
             card.Child = build(this);
-            Opacity = Theme.Motion ? 0 : 1;
+            Opacity = Anim.On ? 0 : 1; if (Anim.On) SetValue(Shift, 16.0);
             Show(); Place(); backdrop.Show(true);
-            if (Theme.Motion) { backdrop.FadeIn(130); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(130))); }
+            if (Anim.On)
+            {
+                backdrop.FadeIn(140); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140))); BeginAnimation(Shift, new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out });
+                Anim.Cascade(card.Child, over == null && !alone ? 12 : 0, over != null ? 12 : alone ? -8 : 0);
+            }
             Native.SetForegroundWindow(hwnd); Activate();
             timer.Start();
         }
 
-        public virtual void Replace(UIElement content) => card.Child = content;
+        public virtual void Replace(UIElement content) { card.Child = content; Anim.Grow(content as FrameworkElement, .95, 260); }
         /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
-        public virtual void Navigate(Func<PanelWindow, UIElement> build) { Refresh = null; card.Child = build(this); }
+        public virtual void Navigate(Func<PanelWindow, UIElement> build) 
+        {
+            bool from = IsPage(card.Child); Refresh = null; card.Child = build(this); bool to = IsPage(card.Child); Anim.Enter(card.Child as FrameworkElement, to ? 26 : from ? -26 : 0, to || from ? 0 : 8);
+        }
+        /// <summary>Marque une page où l'on entre : elle arrive de la droite, et celle d'avant revient de la gauche.</summary>
+        public const string Deep = "page"; static bool IsPage(UIElement e) => (e as FrameworkElement)?.Tag as string == Deep;
+
+        // De combien le panneau est encore décalé vers ce qui l'a ouvert, quand il arrive ou s'en va.
+        static readonly DependencyProperty Shift = DependencyProperty.Register("Shift", typeof(double), typeof(PanelWindow), new PropertyMetadata(0.0, (o, e) => ((PanelWindow)o).Place()));
+
 
         /// <summary>Où commencer à droite si le panneau ne tient pas à gauche.</summary>
         public void Turn(int left) { other = left; Place(); }
@@ -106,6 +119,7 @@ namespace Docks
             if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
             if (over is (int x, int bottom)) { r.Left = Math.Max(area.Left + m, Math.Min(area.Right - m - w, x - w / 2)); r.Top = Math.Max(area.Top + m, bottom - h); }
             if (other is int o && r.Left < area.Left + m) r.Left = Math.Min(o, area.Right - m - w);
+            int off = (int)Math.Round((double)GetValue(Shift) * scale); if (over != null) r.Top += off; else if (alone) r.Top -= off; else r.Left += other != null && r.Left >= other ? -off : off;
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             backdrop.Place(r); if (!closing) Widgets.Cover(this, new System.Drawing.Rectangle(r.Left, r.Top, w, h));
@@ -115,8 +129,16 @@ namespace Docks
         public virtual void Dismiss()
         {
             if (closing) return;
-            closing = true; timer.Stop(); Widgets.Cover(this, null); backdrop.Show(false); Close(); backdrop.Dispose();
+            closing = true; timer.Stop(); Widgets.Cover(this, null); Leaves?.Invoke(); if (!Anim.On || !IsVisible) { End(); return; }
+            // Il ne compte déjà plus : il ne reste que son image, qui s'efface.
+            leaving.Add(this); IsHitTestVisible = false; Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TRANSPARENT | Native.WS_EX_NOACTIVATE);
+            var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(130)); a.CurrentTimeInvalidated += (s, e) => { if (!ended) backdrop.SetOpacity(Opacity); }; a.Completed += (s, e) => End(); BeginAnimation(OpacityProperty, a); BeginAnimation(Shift, new DoubleAnimation(10, TimeSpan.FromMilliseconds(130)) { EasingFunction = Anim.In });
         }
+        /// <summary>Le panneau vient d'être fermé ; il finit peut-être de s'effacer.</summary>
+        public event Action Leaves; bool ended; static readonly System.Collections.Generic.List<PanelWindow> leaving = new System.Collections.Generic.List<PanelWindow>();
+        void End() { if (ended) return; ended = true; leaving.Remove(this); backdrop.Show(false); Close(); backdrop.Dispose(); }
+        /// <summary>Avant une capture : rien ne doit être encore en train de s'effacer.</summary>
+        public static void Vanish() { foreach (var p in leaving.ToArray()) p.End(); }
     }
 
     /// <summary>Petites briques communes à tous les panneaux.</summary>

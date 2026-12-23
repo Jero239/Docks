@@ -41,7 +41,7 @@ namespace Docks
             var t = Ui.Text(title, 13, true); var d = Ui.Wrap(text, "Fg2"); d.Margin = new Thickness(0, 2, 0, 0); d.MaxHeight = 50; d.TextTrimming = TextTrimming.CharacterEllipsis;
             if (text == "") d.Visibility = Visibility.Collapsed;
             var texts = Ui.Stack(string.IsNullOrEmpty(from) ? null : Ui.Text(from, 11, false, "Fg2"), t, d); texts.VerticalAlignment = VerticalAlignment.Center; texts.Margin = new Thickness(12, 0, 6, 0);
-            var row = new DockPanel { Width = 320 }; DockPanel.SetDock(close, Dock.Right); row.Children.Add(close); row.Children.Add(icon); row.Children.Add(texts); Body = row;
+            var row = new DockPanel { Width = 320 }; DockPanel.SetDock(close, Dock.Right); row.Children.Add(close); row.Children.Add(icon); row.Children.Add(texts); Body = row; Anim.Grow(icon as FrameworkElement, .5, 420, 140);
 
             MouseEnter += (s, e) => timer.Stop(); MouseLeave += (s, e) => { if (!closing) timer.Start(); };
             MouseLeftButtonUp += (s, e) => { Pushed(); Dismiss(true); click?.Invoke(); };

@@ -186,7 +186,7 @@ namespace Docks
             Loaded += (s, e) => { Place(); drop.Show(!hidden); };
             settle.Tick += (s, e) => { settle.Stop(); Reserve(); }; peeking.Tick += (s, e) => WatchPeek();
             MouseMove += (s, e) => Move(e.GetPosition(canvas)); MouseLeave += (s, e) => { if (!dragging) Leave(); };
-            MouseLeftButtonDown += (s, e) => { pressAt = e.GetPosition(canvas); pressed = Under(pressAt); if (pressed == null) { dock.ClosePanel(); return; } EndPeek(); restSince = double.MaxValue; startWas = Running.InStart(Native.GetForegroundWindow()); pressed.Opacity = .7; CaptureMouse(); };
+            MouseLeftButtonDown += (s, e) => { pressAt = e.GetPosition(canvas); pressed = Under(pressAt); Wake(); if (pressed == null) { dock.ClosePanel(); return; } EndPeek(); restSince = double.MaxValue; startWas = Running.InStart(Native.GetForegroundWindow()); pressed.Opacity = .7; CaptureMouse(); };
             MouseLeftButtonUp += (s, e) => Up(e.GetPosition(canvas)); LostMouseCapture += (s, e) => EndDrag();
             MouseRightButtonUp += (s, e) => { EndPeek(); var t = Under(e.GetPosition(canvas)); if (t?.Id == "main-start") { Combo(0x58 /*X*/); return; } Open(t, t?.Menu ?? DockMenu); };
             MouseDown += (s, e) => { if (e.ChangedButton != MouseButton.Middle) return; var t = Under(e.GetPosition(canvas)); if (t?.Kind == TileKind.App) Launch(t); else if (t?.Id == "main-state") { Audio.Muted = !Audio.Muted; Volume(t); } };
@@ -411,7 +411,7 @@ namespace Docks
             zoom = Ease(zoom, S.Zoom > 1.01 && Theme.Motion ? zoomGoal : 0, 22); slide = Ease(slide, slideGoal, 14);
             foreach (var t in tiles.ToList())
             {
-                t.Appear = Ease(t.Appear, t.Leaving ? 0 : 1, 14); t.Offset = Math.Abs(t.Offset) < .3 ? 0 : Ease(t.Offset, 0, 18);
+                t.Appear = Ease(t.Appear, t.Leaving ? 0 : 1, 14); t.Offset = Math.Abs(t.Offset) < .3 ? 0 : Ease(t.Offset, 0, 18); t.Push = Ease(t.Push, t == pressed && !dragging ? 1 : 0, 26);
                 if (t.Leaving && t.Appear <= 0) { tiles.Remove(t); canvas.Children.Remove(t); if (t.Dot != null) canvas.Children.Remove(t.Dot); }
             }
             if (notice != null) { busy = true; if (now > noticeEnd) { if (hover != notice) Hush(); else Bubble(notice); notice = null; } else bubbleText.Text = notice.Label; }
@@ -436,14 +436,14 @@ namespace Docks
             double bottom = ActualHeight - Edge - Pad + slide * (Thick + Edge + 4);
             for (int i = 0; i < n; i++)
             {
-                var t = tiles[i]; double a = t.Appear, x = anchor + left[i] + t.Offset, sz = big[i] * (t.IsSeparator ? 1 : a), jump = 0; t.Top = x; t.Size = big[i];
+                var t = tiles[i]; double a = t.Appear, x = anchor + left[i] + t.Offset, full = big[i] * (t.IsSeparator ? 1 : a), sz = full * (1 - .12 * t.Push), jump = 0; t.Top = x; t.Size = big[i];
                 if (t.IsSeparator) { t.Scale.ScaleY = (size - 8) / Tile.Design; t.Opacity = a; Canvas.SetLeft(t, x + SepSize / 2); Canvas.SetTop(t, bottom - size + 4); continue; }
                 if (t.BounceStart >= 0)
                 {
                     double el = now - t.BounceStart; bool done = el > (t.Windows.Count > 0 ? .55 : 6) || !Theme.Motion; if (done) t.BounceStart = -1; else { jump = Math.Abs(Math.Sin(el / .6 * Math.PI)) * size * .42 * (el > 3 ? .5 : 1) * (1 - slide); busy = true; }
                 }
                 double y = bottom - big[i] / 2 - sz / 2 - jump; if (t == pressed && dragging) { x = dragAt.X - sz / 2; y = Math.Max(bubble.DesiredSize.Height + 6, Math.Min(y, dragAt.Y - sz / 2)); }
-                t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design); Canvas.SetLeft(t, x); Canvas.SetTop(t, y);
+                t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design); Canvas.SetLeft(t, x + (full - sz) * t.Long / 2); Canvas.SetTop(t, y); if (t.Leaving) t.Opacity = Math.Min(t.Opacity, a);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, anchor + left[i] + t.Offset + big[i] / 2 - t.Dot.Width / 2); Canvas.SetTop(t.Dot, bottom + Pad / 2 - t.Dot.Height / 2); }
             }
             double gx = anchor - Pad, gy = bottom + Pad - Thick, gw = sum - Gap + 2 * Pad; Put(glass, gx, gy, gw, Thick); Put(outer, gx - 1, gy - 1, gw + 2, Thick + 2); drop.SetShape(gx * px, gy * px, gw * px, Thick * px, Radius * px);
@@ -474,7 +474,7 @@ namespace Docks
     {
         readonly TextBlock hour = Ui.Text("", 25, true), date = Ui.Text("", 17);
         public TimeFace() { VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(hour); Children.Add(date); Update(); }
-        public void Update() { var n = DateTime.Now; hour.Text = n.ToString("HH:mm"); date.Text = n.ToString("ddd d MMM", Day.French); }
+        public void Update() { var n = DateTime.Now; Anim.Say(hour, n.ToString("HH:mm")); date.Text = n.ToString("ddd d MMM", Day.French); }
     }
 
     /// <summary>Le réseau et le son, d'un coup d'oeil.</summary>

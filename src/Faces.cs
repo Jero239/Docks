@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Path = System.Windows.Shapes.Path;
@@ -23,11 +24,17 @@ namespace Docks
     /// <summary>Un anneau rempli de 0 à 1, depuis le haut.</summary>
     class Dial : FrameworkElement
     {
-        double value; string color = "Accent"; public double Thick = 9;
-        public void Set(double v, string c) { v = Math.Max(0, Math.Min(1, v)); if (Math.Abs(v - value) < .0005 && c == color) return; value = v; color = c; InvalidateVisual(); }
+        static readonly DependencyProperty Part = DependencyProperty.Register("Part", typeof(double), typeof(Dial), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+        double goal; string color = "Accent"; public double Thick = 9;
+        public void Set(double v, string c)
+        {
+            v = Math.Max(0, Math.Min(1, v)); if (Math.Abs(v - goal) < .0005 && c == color) return; bool far = Math.Abs(v - goal) > .015; goal = v; if (c != color) { color = c; InvalidateVisual(); }
+            // Un petit pas (le minuteur, chaque seconde) se dessine d'un coup : inutile d'animer pour si peu.
+            if (far && Anim.On) BeginAnimation(Part, new DoubleAnimation(v, TimeSpan.FromMilliseconds(700)) { EasingFunction = Anim.Out }); else { BeginAnimation(Part, null); SetValue(Part, v); }
+        }
         protected override void OnRender(DrawingContext dc)
         {
-            double r = (Math.Min(ActualWidth, ActualHeight) - Thick) / 2; if (r <= 0) return; var o = new Point(ActualWidth / 2, ActualHeight / 2);
+            double value = (double)GetValue(Part), r = (Math.Min(ActualWidth, ActualHeight) - Thick) / 2; if (r <= 0) return; var o = new Point(ActualWidth / 2, ActualHeight / 2);
             dc.DrawEllipse(null, new Pen((Brush)FindResource("Track"), Thick), o, r, r); if (value <= 0) return; double a = Math.Min(.9999, value) * 2 * Math.PI;
             var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(new Point(o.X, o.Y - r), false, false); x.ArcTo(new Point(o.X + r * Math.Sin(a), o.Y - r * Math.Cos(a)), new Size(r, r), 0, value > .5, SweepDirection.Clockwise, true, false); }
             dc.DrawGeometry(null, new Pen((Brush)FindResource(color), Thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, g);
@@ -556,7 +563,7 @@ namespace Docks
         static (UIElement, Action) Water()
         {
             var dial = new Dial { Thick = 7 }; var n = Mid(Num("", 23)); Action tick = null; var root = Mid(Ui.Stack(Around(dial, 86, Mid(Ui.Stack(n, Mid(Ui.Text("verres d'eau", 9.5, false, "Fg2"))))), Keys(Key("\uE738", "Un verre de moins", () => { Drunk--; tick(); }), Key("\uE710", "Un verre d'eau", () => { Drunk++; tick(); })).With(k => k.Margin = new Thickness(0, 8, 0, -2))));
-            tick = () => { n.Text = Drunk + "/" + Glasses; dial.Set(Drunk / (double)Glasses, "Accent"); }; return (root, tick);
+            tick = () => { Anim.Say(n, Drunk + "/" + Glasses); dial.Set(Drunk / (double)Glasses, "Accent"); }; return (root, tick);
         }
     }
 }

@@ -142,7 +142,7 @@ namespace Docks
             void Fill()
             {
                 tabs.Children.Clear(); page.Children.Clear(); beats.Clear(); none.IsEnabled = open.Count > 0;
-                foreach (var c in kinds.Select(k => k.cat).Distinct()) tabs.Children.Add(Ui.Pill(c, () => { cat = c; Fill(); }, c == cat ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(16, 5, 16, 5); AutomationProperties.SetAutomationId(b, "widgets-" + c); }));
+                foreach (var c in kinds.Select(k => k.cat).Distinct()) tabs.Children.Add(Ui.Pill(c, () => { cat = c; Fill(); Anim.Cascade(page, 0, 12); }, c == cat ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(16, 5, 16, 5); AutomationProperties.SetAutomationId(b, "widgets-" + c); }));
                 foreach (var k in kinds.Where(k => k.cat == cat))
                 {
                     var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; if (k.small) pair.Children.Add(Sample(k.id, false, k.name + (k.big ? ", petit" : ""))); if (k.big) pair.Children.Add(Sample(k.id, true, k.name + (k.small ? ", grand" : "")));
@@ -156,7 +156,7 @@ namespace Docks
                 var ring = new Border { CornerRadius = new CornerRadius(26), BorderThickness = new Thickness(4), Padding = new Thickness(2), Child = card, IsHitTestVisible = false, LayoutTransform = new ScaleTransform(Scale, Scale) };
                 var check = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Ui.Glyph("\uE73E", 12).With(g => g.Foreground = Brushes.White) }; check.SetResourceReference(Border.BackgroundProperty, "Accent");
                 var both = new Grid(); both.Children.Add(ring); both.Children.Add(check); var b = new Button { Content = both, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(5) };
-                AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, "widget-" + id + (big ? "-big" : "")); Mark(); b.Click += (s, e) => { Toggle(id, big); Mark(); none.IsEnabled = open.Count > 0; }; return b;
+                AutomationProperties.SetName(b, label); AutomationProperties.SetAutomationId(b, "widget-" + id + (big ? "-big" : "")); Mark(); b.Click += (s, e) => { Toggle(id, big); Mark(); if (Has(id, big)) Anim.Pop(check, .2); none.IsEnabled = open.Count > 0; }; return b;
                 void Mark() { bool on = Has(id, big); check.Visibility = on ? Visibility.Visible : Visibility.Hidden; if (on) ring.SetResourceReference(Border.BorderBrushProperty, "Accent"); else ring.BorderBrush = Brushes.Transparent; AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); }
             }
         }
@@ -201,7 +201,7 @@ namespace Docks
             Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
             // Placé d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
             Native.SetWindowPos(Hwnd, new IntPtr(1), Spot.X, Spot.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            fade &= Theme.Motion; Opacity = fade ? 0 : 1; backdrop = new Backdrop(Hwnd); Show(); Put(); backdrop.Show(true); if (fade) { backdrop.FadeIn(200); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))); }
+            fade &= Theme.Motion; Opacity = fade ? 0 : 1; backdrop = new Backdrop(Hwnd); Show(); Put(); backdrop.Show(true); if (fade) { backdrop.FadeIn(200); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))); Anim.Grow(card.Child as FrameworkElement, .84, 460, 0, false); }
         }
         public void Leave()
         {

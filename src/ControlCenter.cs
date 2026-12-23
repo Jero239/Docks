@@ -50,7 +50,7 @@ namespace Docks
         {
             var d = new DockPanel(); var back = Ui.Row("\uE76B", from, goBack, null, "Accent"); back.Margin = new Thickness(0, 0, 0, 4);
             AutomationProperties.SetAutomationId(back, "cc-back");
-            DockPanel.SetDock(back, Dock.Top); d.Children.Add(back); d.Children.Add(build(w)); return d;
+            DockPanel.SetDock(back, Dock.Top); d.Children.Add(back); d.Children.Add(build(w)); d.Tag = PanelWindow.Deep; return d;
         }
 
         // ------------------------------------------------------------------ Briques
@@ -64,7 +64,7 @@ namespace Docks
         /// <summary>Bouton rond : coloré quand la fonction est active.</summary>
         internal class Round : Button
         {
-            readonly TextBlock glyph;
+            readonly TextBlock glyph; string was;
             public Round(string g, string name, string id, Action click)
             {
                 Style = (Style)Application.Current.Resources["Round"]; Content = glyph = Ui.Glyph(g, 15); glyph.Tag = g;
@@ -73,7 +73,7 @@ namespace Docks
             public string Glyph { set => glyph.Text = value; }
             public void Active(string color)
             {
-                SetResourceReference(BackgroundProperty, color ?? "Fill");
+                if (IsLoaded && color != was) Anim.Pop(glyph); was = color; SetResourceReference(BackgroundProperty, color ?? "Fill");
                 if (color == null) glyph.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else glyph.Foreground = Brushes.White;
                 AutomationProperties.SetItemStatus(this, color == null ? "désactivé" : "activé");
             }

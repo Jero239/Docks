@@ -108,7 +108,7 @@ namespace Docks
         public void Set(Track t)
         {
             if (t == Track) return; Track = t; Children.Clear(); if (t == null) return;
-            Children.Add(Music.Picture(t, 54, 13)); if (t.Playing) return;
+            var pic = Music.Picture(t, 54, 13); Children.Add(pic); if (IsLoaded) Anim.Grow(pic as FrameworkElement, .8); if (t.Playing) return;
             var play = Ui.Glyph("\uE768", 22); play.Foreground = Brushes.White; Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Child = play });
         }
     }

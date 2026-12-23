@@ -551,7 +551,7 @@ namespace Docks
         async void StartSnip(SnipMode? only)
         {
             if (Snip.Open || Scroller.On) return;
-            panel?.Dismiss(); if (Shelf.Any || Loose.On) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
+            panel?.Dismiss(); PanelWindow.Vanish(); if (Shelf.Any || Loose.On) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
             Snip.Begin(got =>
             {
                 if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
@@ -840,7 +840,7 @@ namespace Docks
         PanelWindow Show(Tile t)
         {
             var p = new PanelWindow(); panel = p; panelTile = t;
-            p.Closed += (s, e) => { if (panel == p) { panel = null; panelTile = null; MainDocks.Rest(); Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } }; return p;
+            p.Leaves += () => { if (panel == p) { panel = null; panelTile = null; MainDocks.Rest(); Hotkey(!hiddenForGame); UpdateState(); Slow(); if (!IsMouseOver) Leave(); } }; return p;
         }
         void GetCursor(out double y) { Native.GetCursorPos(out var p); Native.GetWindowRect(hwnd, out var r); y = (p.Y - r.Top) / pxScale; }
 
@@ -869,7 +869,7 @@ namespace Docks
 
         void OnDown(object s, MouseButtonEventArgs e)
         {
-            pressAt = e.GetPosition(canvas); pressed = Under(pressAt);
+            pressAt = e.GetPosition(canvas); pressed = Under(pressAt); Wake();
             if (pressed == null) { panel?.Dismiss(); return; }
             EndPeek(); restSince = double.MaxValue; pressed.Opacity = .7; CaptureMouse();
         }
@@ -991,7 +991,7 @@ namespace Docks
             foreach (var t in tiles.ToList())
             {
                 t.Appear = Ease(t.Appear, t.Leaving ? 0 : 1, 14);
-                t.Offset = Math.Abs(t.Offset) < .3 ? 0 : Ease(t.Offset, 0, 18);
+                t.Offset = Math.Abs(t.Offset) < .3 ? 0 : Ease(t.Offset, 0, 18); t.Push = Ease(t.Push, t == pressed && !dragging ? 1 : 0, 26);
                 if (t.Leaving && t.Appear <= 0) { tiles.Remove(t); canvas.Children.Remove(t); if (t.Dot != null) canvas.Children.Remove(t.Dot); }
             }
             if (noticeTile != null) { busy = true; if (now > noticeEnd) { if (hover != noticeTile) HideBubble(); noticeTile = null; if (S.AutoHide && !IsMouseOver && panel == null) slideGoal = 1; } else bubbleText.Text = noticeTile.Label; }
@@ -1028,7 +1028,7 @@ namespace Docks
             double hide = slide * (ColumnWidth + Edge + 4), right = ActualWidth - Edge - Pad + hide;
             for (int i = 0; i < n; i++)
             {
-                var t = tiles[i]; double a = t.Appear, sz = size[i] * (t.IsSeparator ? 1 : a), y = anchor + top[i] + t.Offset;
+                var t = tiles[i]; double a = t.Appear, full = size[i] * (t.IsSeparator ? 1 : a), sz = full * (1 - .12 * t.Push), y = anchor + top[i] + t.Offset;
                 t.Top = y; t.Size = size[i];
                 if (t.IsSeparator)
                 {
@@ -1045,7 +1045,7 @@ namespace Docks
                 }
                 if (t == pressed && dragging) { x = Math.Min(x, dragPoint.X - sz / 2); y = dragPoint.Y - sz * t.Tall / 2; }
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design);
-                Canvas.SetLeft(t, x - bounce); Canvas.SetTop(t, y);
+                Canvas.SetLeft(t, x - bounce); Canvas.SetTop(t, y + (full - sz) * t.Tall / 2); if (t.Leaving) t.Opacity = Math.Min(t.Opacity, a);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, right + Pad / 2 - 2); Canvas.SetTop(t.Dot, anchor + top[i] + t.Offset + size[i] / 2 - 2); }
             }
 

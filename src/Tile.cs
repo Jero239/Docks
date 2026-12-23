@@ -30,7 +30,7 @@ namespace Docks
         public List<AppWindow> Windows = new List<AppWindow>();
 
         // État d'animation, piloté par le dock
-        public double Appear = 0, Offset = 0, Top, Size, BounceStart = -1;
+        public double Appear = 0, Push = 0, Offset = 0, Top, Size, BounceStart = -1;
         public bool Leaving;
         public readonly ScaleTransform Scale = new ScaleTransform(1, 1);
         public readonly Ellipse Dot;
@@ -87,7 +87,9 @@ namespace Docks
     /// <summary>Case de réglage : symbole sur un carré arrondi, coloré seulement quand la fonction est active.</summary>
     class ControlFace : Border
     {
-        readonly TextBlock glyph;
+        readonly TextBlock glyph; string was;
+        /// <summary>Le symbole, pour le faire bouger.</summary>
+        public TextBlock Sign => glyph;
         public ControlFace(string g)
         {
             Margin = new Thickness(5); CornerRadius = new CornerRadius(14); BorderThickness = new Thickness(1);
@@ -96,10 +98,10 @@ namespace Docks
             Child = glyph; Active(null);
             SetResourceReference(BorderBrushProperty, "Card");
         }
-        public string Glyph { set => glyph.Text = value; }
+        public string Glyph { set { if (glyph.Text == value) return; glyph.Text = value; if (IsLoaded) Anim.Pop(glyph); } }
         public void Active(string color)
         {
-            SetResourceReference(BackgroundProperty, color ?? "Face");
+            if (IsLoaded && color != was) Anim.Pop(glyph); was = color; SetResourceReference(BackgroundProperty, color ?? "Face");
             if (color == null) glyph.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else glyph.Foreground = Brushes.White;
         }
     }
@@ -137,13 +139,15 @@ namespace Docks
             g.Freeze(); return g;
         }
 
+        static readonly DependencyProperty Level = DependencyProperty.Register("Level", typeof(double), typeof(BatteryRing), new PropertyMetadata(0.0, (o, e) => ((BatteryRing)o).arc.Data = ((BatteryRing)o).Arc((double)e.NewValue)));
+        int drawn = -1;
         public void Update()
         {
             int p = MouseBattery.Percent; bool ok = p >= 0;
             number.Text = ok ? p.ToString() : "–";
             icon.Text = MouseBattery.Charging ? "\uE945" : "\uE962";
             arc.Visibility = ok ? Visibility.Visible : Visibility.Hidden;
-            if (ok) arc.Data = Arc(p / 100.0);
+            if (ok && p != drawn) { drawn = p; if (Anim.On) BeginAnimation(Level, new DoubleAnimation(p / 100.0, TimeSpan.FromMilliseconds(900)) { EasingFunction = Anim.Out }); else { BeginAnimation(Level, null); SetValue(Level, p / 100.0); } }
             var color = !ok ? "Fg2" : p <= 15 && !MouseBattery.Charging ? "Red" : p <= 30 && !MouseBattery.Charging ? "Orange" : "Green";
             arc.SetResourceReference(Shape.StrokeProperty, color);
             icon.SetResourceReference(TextBlock.ForegroundProperty, MouseBattery.Charging ? "Green" : "Fg");

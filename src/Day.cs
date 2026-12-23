@@ -118,7 +118,7 @@ namespace Docks
             hour = Line(FontWeights.Bold); minute = Line(FontWeights.Light); date = Ui.Text("", small, false, "Fg");
             Children.Add(new Viewbox { Child = date, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(0, size * .13, 0, 0) }); Update();
         }
-        public void Update() { var n = DateTime.Now; hour.Text = n.ToString("HH"); minute.Text = n.ToString("mm"); date.Text = n.ToString("ddd d MMM", Day.French); }
+        public void Update() { var n = DateTime.Now; Anim.Say(hour, n.ToString("HH")); Anim.Say(minute, n.ToString("mm")); date.Text = n.ToString("ddd d MMM", Day.French); }
     }
 
     /// <summary>La case de l'heure ; le temps qu'il fait vient dessous si une ville est choisie.</summary>
@@ -149,11 +149,11 @@ namespace Docks
             var sky = Card(null); AutomationProperties.SetAutomationId(sky, "weather"); object drawn = null; DateTime today = default; int off = 0; var month = Card(null);
             void Tick()
             {
-                var n = DateTime.Now; time.Text = n.ToString("HH:mm"); date.Text = Cap(n.ToString("dddd d MMMM yyyy", French)); if (n.Date != today) { today = n.Date; Month(); }
+                var n = DateTime.Now; Anim.Say(time, n.ToString("HH:mm")); date.Text = Cap(n.ToString("dddd d MMMM yyyy", French)); if (n.Date != today) { today = n.Date; Month(); }
                 var now = Weather.Now ?? (object)(Settings.Current.City == null ? "ville" : Weather.Failed ? "échec" : "attente"); if (!Equals(now, drawn)) { drawn = now; sky.Child = Sky(w); }
             }
-            void Month() => month.Child = Calendar(today, off, d => { off = d == 0 ? 0 : off + d; Month(); });
-            month.MouseWheel += (s, e) => { off += e.Delta > 0 ? -1 : 1; Month(); e.Handled = true; };
+            void Month(int way = 0) { month.Child = Calendar(today, off, d => { int was = off; off = d == 0 ? 0 : off + d; Month(Math.Sign(off - was)); }); if (way != 0) Anim.Enter((FrameworkElement)((StackPanel)month.Child).Children[1], 30 * way, 0); }
+            month.MouseWheel += (s, e) => { int way = e.Delta > 0 ? -1 : 1; off += way; Month(way); e.Handled = true; };
             Tick(); w.Refresh += Tick; _ = Weather.Refresh(); foreach (var x in new UIElement[] { time, date, sky, month }) root.Children.Add(x); return root;
         }
 

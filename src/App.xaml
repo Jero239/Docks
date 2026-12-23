@@ -1,5 +1,5 @@
 <Application x:Class="Docks.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="clr-namespace:Docks" ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
     <FontFamily x:Key="Font">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="FontNum">Segoe UI Variable Display, Segoe UI</FontFamily>
@@ -11,6 +11,7 @@
 
     <!-- Ligne cliquable d'un panneau ou d'un menu -->
     <Style x:Key="Row" TargetType="Button">
+      <Setter Property="d:Anim.Press" Value="0.97"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -18,12 +19,13 @@
       <Setter Property="MinHeight" Value="32"/>
       <Setter Property="Padding" Value="8,4"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="B" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-        </Border>
+        <Grid x:Name="B">
+          <Border CornerRadius="8" Background="{TemplateBinding Background}"/>
+          <Border x:Name="H" CornerRadius="8" Background="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
+          <Border Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Fill}"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource FillHover}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="H" Property="Background" Value="{DynamicResource FillHover}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -31,6 +33,7 @@
 
     <!-- Bouton plein (gris ou accentué via Background) -->
     <Style x:Key="Pill" TargetType="Button">
+      <Setter Property="d:Anim.Press" Value="0.95"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
       <Setter Property="Background" Value="{DynamicResource Fill}"/>
@@ -39,11 +42,10 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Grid>
           <Border CornerRadius="10" Background="{TemplateBinding Background}"/>
-          <Border x:Name="H" CornerRadius="10" Background="{DynamicResource Fill}" Opacity="0"/>
+          <Border CornerRadius="10" Background="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
           <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="Opacity" Value="1"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -58,15 +60,14 @@
         <Grid Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentPresenter VerticalAlignment="Center" Margin="8,0"/>
-          <Border x:Name="T" Grid.Column="1" Width="38" Height="22" CornerRadius="11" Background="{DynamicResource Track}" Margin="0,0,8,0" VerticalAlignment="Center">
-            <Ellipse x:Name="K" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="2,0"/>
+          <Border Grid.Column="1" Width="38" Height="22" CornerRadius="11" Background="{DynamicResource Track}" Margin="0,0,8,0" VerticalAlignment="Center">
+            <Grid>
+              <Border CornerRadius="11" Background="{DynamicResource Accent}" Opacity="0"/>
+              <Border Width="18" Height="18" CornerRadius="9" Background="White" HorizontalAlignment="Left" Margin="2,0" d:Anim.Knob="34"/>
+            </Grid>
           </Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True">
-            <Setter TargetName="T" Property="Background" Value="{DynamicResource Accent}"/>
-            <Setter TargetName="K" Property="HorizontalAlignment" Value="Right"/>
-          </Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -93,7 +94,7 @@
             <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Filled}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
             <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
             <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
-              <Ellipse Width="22" Height="22" Fill="White" Stroke="#30000000" StrokeThickness="0.5"/>
+              <Ellipse Width="22" Height="22" Fill="White" Stroke="#30000000" StrokeThickness="0.5" d:Anim.Held="1.16"/>
             </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
           </Track>
         </Grid>
@@ -111,7 +112,7 @@
               <Border CornerRadius="12,0,0,12" Background="White" Margin="0,0,-12,0"/>
             </ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
             <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
-            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="24" Height="24" Fill="White"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="24" Height="24" Fill="White" d:Anim.Held="1.12"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
           </Track>
           <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource Glyphs}" FontSize="13" Foreground="#FF636366" Width="24" TextAlignment="Center" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
         </Grid>
@@ -124,15 +125,14 @@
       <Setter Property="FocusVisualStyle"><Setter.Value><Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
         <Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="-3"/>
       </ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter>
-      <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/>
+      <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="d:Anim.Press" Value="0.88"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Grid>
           <Ellipse Fill="{TemplateBinding Background}"/>
-          <Ellipse x:Name="H" Fill="{DynamicResource Fill}" Opacity="0"/>
+          <Ellipse Fill="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="Opacity" Value="1"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -149,12 +149,8 @@
             <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
             <Track.Thumb><Thumb Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb">
               <Grid Height="18" Background="Transparent">
-                <Ellipse x:Name="Dot" Width="14" Height="14" Fill="White" Stroke="#40000000" StrokeThickness="0.5"/>
+                <Ellipse Width="14" Height="14" Fill="White" Stroke="#40000000" StrokeThickness="0.5" d:Anim.Held="1.3"/>
               </Grid>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Width" Value="18"/><Setter TargetName="Dot" Property="Height" Value="18"/></Trigger>
-                <Trigger Property="IsDragging" Value="True"><Setter TargetName="Dot" Property="Width" Value="18"/><Setter TargetName="Dot" Property="Height" Value="18"/></Trigger>
-              </ControlTemplate.Triggers>
             </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
           </Track>
         </Grid>
@@ -167,12 +163,10 @@
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Height" Value="32"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
-        <Border x:Name="B" CornerRadius="9" Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent">
-          <ScrollViewer x:Name="PART_ContentHost" Margin="6,0" VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
-        </ControlTemplate.Triggers>
+        <Grid>
+          <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent"><ScrollViewer x:Name="PART_ContentHost" Margin="6,0" VerticalAlignment="Center"/></Border>
+          <Border CornerRadius="9" BorderThickness="2" BorderBrush="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" d:Anim.Ring="1.04"/>
+        </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
@@ -181,9 +175,11 @@
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Border x:Name="B" CornerRadius="8" Background="Transparent" Padding="6,3" Margin="0,0,4,0"><ContentPresenter/></Border>
+        <Grid Background="Transparent">
+          <Border CornerRadius="8" Background="{DynamicResource Fill}" Opacity="0" Margin="0,0,4,0" d:Anim.Hover="1"/>
+          <Border x:Name="B" CornerRadius="8" Background="Transparent" Padding="6,3" Margin="0,0,4,0"><ContentPresenter/></Border>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Fill}"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource FillHover}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
