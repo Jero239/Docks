@@ -38,6 +38,9 @@ namespace Docks
         public static void Clear() { foreach (var s in open.ToArray()) s.Dismiss(false); }
         public static void Shown(bool on) { shown = on; foreach (var s in open) s.Reveal(on); }
         public static void Arrange() { if (open.Count == 0) return; var (right, bottom) = Corner(); int y = bottom; for (int i = open.Count - 1; i >= 0; i--) { y -= open[i].High; open[i].MoveTo(right, y); y -= (int)(8 * open[i].k); } }
+        protected override bool Swipes => true;
+        /// <summary>Poussée vers la droite puis emmenée ailleurs : c'est le fichier qu'on voulait glisser.</summary>
+        protected override void Turned() { if (press == null) return; press = null; Drag(); }
         protected override void Gone() { open.Remove(this); Arrange(); }
 
         string path; Point? press; readonly Image thumb = new Image { Stretch = Stretch.Uniform, MaxWidth = 204, MaxHeight = 130 };
@@ -63,6 +66,7 @@ namespace Docks
             { if (b == null) continue; DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
             Body = Ui.Stack(clip, foot);
 
+            PreviewMouseLeftButtonDown += (s, e) => press = null;
             clip.MouseLeftButtonDown += (s, e) => { press = e.GetPosition(this); clip.CaptureMouse(); };
             clip.MouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(this) - press.Value).Length < 6) return; press = null; clip.ReleaseMouseCapture(); Drag(); };
             clip.MouseLeftButtonUp += (s, e) => { clip.ReleaseMouseCapture(); if (press != null) { press = null; Edit(); } };

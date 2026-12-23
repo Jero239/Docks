@@ -30,6 +30,7 @@ namespace Docks
 
         public static void Clear() { foreach (var t in open.ToArray()) t.Dismiss(false); }
         static void Arrange() { int y = first; foreach (var t in open) { t.MoveTo(edge, y); y += t.High + (int)(8 * t.k); } }
+        protected override bool Swipes => true;
         protected override void Gone() { timer.Stop(); open.Remove(this); Arrange(); }
 
         Toast(UIElement icon, string title, string text, Action click, string from) : base("notif", title + ". " + text, new Thickness(12, 10, 8, 10))

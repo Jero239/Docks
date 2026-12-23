@@ -138,6 +138,7 @@ function Opacity($v) {
   Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
 }
 function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
+Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; public static class Slide { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static volatile int Far; public static volatile bool Gone; public static void Watch(IntPtr h) { Far = 0; Gone = false; var th = new Thread(() => { R r; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 20000) { if (!GetWindowRect(h, out r)) { Gone = true; return; } if (r.L > Far) Far = r.L; Thread.Sleep(4); } }); th.IsBackground = true; th.Start(); } }'
 function Glide($x0, $y0, $x1, $y1) {
   [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
@@ -291,7 +292,6 @@ Keys 0x5B 0x10 0x53; Keys 0x0D; Start-Sleep 2; Check 'Entrée prend tout l''écr
 Copy-Item $f1.FullName "$cap\Impr ecran.png"; Start-Sleep 3; Check 'une capture faite autrement est rangée aussi' (@(Win 'capture').Count -eq 4); Shot '43-quatre'
 
 # Glisser la dernière capture sur le bureau
-Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; public static class Slide { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static volatile int Far; public static volatile bool Gone; public static void Watch(IntPtr h) { Far = 0; Gone = false; var th = new Thread(() => { R r; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 20000) { if (!GetWindowRect(h, out r)) { Gone = true; return; } if (r.L > Far) Far = r.L; Thread.Sleep(4); } }); th.IsBackground = true; th.Start(); } }'
 $bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $q = $w.Current.BoundingRectangle
 [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); Glide ([int]($q.X + 100)) ([int]($q.Y + 60)) 1400 960 '44-glisser'; Start-Sleep 2; Check 'déposée sur le bureau' (Test-Path "$bur\Impr ecran.png"); Check 'le fichier d''origine reste' (Test-Path "$cap\Impr ecran.png")
 "Capture déposée : de $($q.X) à $([Slide]::Far)"; Check 'une fois déposée, elle glisse à droite et disparaît' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60 -and @(Win 'capture').Count -eq 3)
@@ -299,6 +299,15 @@ $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-
 $x = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer d'ici")); $c = Center $x; [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot '59-survol-croix'; Click-At ([int]$c[0]) ([int]$c[1]); Start-Sleep 1
 "Croix : de $($q.X) à $([Slide]::Far)"; Check 'la croix la fait glisser aussi' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60 -and @(Win 'capture').Count -eq 2)
 Remove-Item "$cap\Impr ecran.png"; Start-Sleep 1; Copy-Item $f1.FullName "$cap\Impr ecran.png"; Start-Sleep 3; Check 'une nouvelle capture prend la place' (@(Win 'capture').Count -eq 3)
+# La pousser vers la droite pour la renvoyer
+function Derniere { @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1 }
+$w = Derniere; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); $x0 = [int]($q.X + 90); $y0 = [int]($q.Y + 60)
+Glide $x0 $y0 ($x0 + 40) $y0; Start-Sleep 1; "Petite poussée : de $($q.X) à $([Slide]::Far), revenue à $((Derniere).Current.BoundingRectangle.X)"; Check 'à peine poussée, elle suit puis revient' ([Slide]::Far -gt $q.X + 25 -and @(Win 'capture').Count -eq 3 -and [math]::Abs((Derniere).Current.BoundingRectangle.X - $q.X) -le 1)
+Glide $x0 $y0 ($x0 + 130) ($y0 + 8) '5A-pousser'; Start-Sleep 1; "Poussée : jusqu'à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 150 -and @(Win 'capture').Count -eq 2); Check 'son fichier reste' (Test-Path "$cap\Impr ecran.png"); Check 'l''éditeur ne s''est pas ouvert' (@(Win 'editor').Count -eq 0)
+$q = (Derniere).Current.BoundingRectangle; $avant = @(Get-ChildItem $bur -Filter *.png).Count; [U]::SetCursorPos([int]($q.X + 60), [int]($q.Y + 60)) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); foreach ($d in 10, 20, 30, 40) { [U]::SetCursorPos([int]($q.X + 60 + $d), [int]($q.Y + 60)) | Out-Null; Start-Sleep -Milliseconds 40 }
+1..25 | % { [U]::SetCursorPos([int]($q.X + 100 + (1250 - $q.X - 100) * $_ / 25), [int]($q.Y + 60 + (930 - $q.Y - 60) * $_ / 25)) | Out-Null; Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 200; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2
+Check 'partie à droite puis ramenée vers le bureau : le fichier est déposé' (@(Get-ChildItem $bur -Filter *.png).Count -eq $avant + 1 -and @(Win 'capture').Count -eq 1)
+foreach ($n in 'Impr ecran 2', 'Impr ecran 3') { Copy-Item $f1.FullName "$cap\$n.png"; Start-Sleep 3 }; Check 'de nouveau trois captures' (@(Win 'capture').Count -eq 3)
 
 # L'ouvrir et l'annoter
 Open-Last; Start-Sleep 2; $ed = @(Win 'editor')[0]; Check 'l''éditeur s''ouvre' ([bool]$ed); $z = $ed.Current.BoundingRectangle; "Éditeur : $z"
@@ -541,6 +550,9 @@ foreach ($i in 1..5) {
   $ms = [int]((Get-Date) - $t0).TotalMilliseconds; "Partie $i : dock caché $ms ms après le clic (plus 700)"; Check "partie $i : le dock se cache vite" ($ms -lt 1500)
   Remove-Item $go; $t0 = Get-Date; while (-not (Tile 'settings') -and ((Get-Date) - $t0).TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }; Check "partie $i : il revient" ([bool](Tile 'settings'))
 }
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; Start-Sleep 1; $w = @(Win 'notif')[0]; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); $x0 = [int]($q.X + 120); $y0 = [int]($q.Y + $q.Height / 2)
+Glide $x0 $y0 ($x0 + 50) $y0; Start-Sleep 1; Check 'notification à peine poussée : elle revient' ((Toast-On) -and [Slide]::Far -gt $q.X + 30 -and [math]::Abs(@(Win 'notif')[0].Current.BoundingRectangle.X - $q.X) -le 1)
+Glide $x0 $y0 ($x0 + 180) $y0 '2A-pousser-notification'; Start-Sleep 1; "Notification poussée : de $($q.X) à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and -not (Toast-On) -and [Slide]::Far -gt $q.X + 200)
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
 
 # 5 bis. Raccourci clavier

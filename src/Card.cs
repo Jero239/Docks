@@ -31,6 +31,42 @@ namespace Docks
             var outer = new Border { CornerRadius = new CornerRadius(19), BorderThickness = new Thickness(1), Child = inner };
             outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); base.Content = outer;
             new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            PreviewMouseLeftButtonDown += (s, e) => { if (!Swipes || closing) return; Native.GetCursorPos(out var p); grip = last = p; pulling = false; };
+            PreviewMouseMove += (s, e) => Pull(e);
+            PreviewMouseLeftButtonUp += (s, e) => { if (pulling) { e.Handled = true; Release(); } grip = null; };
+            LostMouseCapture += (s, e) => { if (pulling && e.OriginalSource == this) Release(); };
+        }
+
+        // ---- La tenir et la pousser vers la droite pour la renvoyer
+        POINT? grip; POINT last; bool pulling; double speed; int moved;
+        /// <summary>Vrai : on peut la faire partir en la glissant vers la droite.</summary>
+        protected virtual bool Swipes => false;
+        /// <summary>Le geste part finalement ailleurs que vers la droite.</summary>
+        protected virtual void Turned() { }
+
+        void Pull(System.Windows.Input.MouseEventArgs e)
+        {
+            if (grip == null || closing) return;
+            if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) { if (pulling) Release(); grip = null; return; }
+            Native.GetCursorPos(out var p); double x = p.X - grip.Value.X, y = p.Y - grip.Value.Y;
+            if (!pulling)
+            {
+                if (Math.Sqrt(x * x + y * y) < 6 * k) return;
+                if (x < Math.Abs(y) * 1.2) { grip = null; return; } // une autre direction : le geste habituel, s'il y en a un
+                pulling = true; speed = 0; moved = Environment.TickCount; CaptureMouse(); // un bouton tenu lâche prise, sans clic
+            }
+            e.Handled = true;
+            if (x < -6 * k || Math.Abs(y) > 70 * k && Math.Abs(y) > x) { pulling = false; grip = null; ReleaseMouseCapture(); Slide(0, 1, 160, EasingMode.EaseOut, null); Turned(); return; }
+            int now = Environment.TickCount, dt = now - moved; if (dt > 0) { speed = .5 * speed + .5 * (p.X - last.X) * 1000.0 / dt; last = p; moved = now; }
+            // Elle suit la souris, et pâlit en approchant du bord.
+            double away = Math.Max(1, Away), to = Math.Max(0, Math.Min(away, x)); BeginAnimation(Shift, null); BeginAnimation(OpacityProperty, null); Opacity = 1 - .6 * to / away; backdrop.SetOpacity(Opacity); SetValue(Shift, to); Put();
+        }
+        /// <summary>Lâchée assez loin, ou lancée d'un geste vif, elle continue sa route ; sinon elle revient.</summary>
+        void Release()
+        {
+            pulling = false; ReleaseMouseCapture(); if (closing) return; Native.GetCursorPos(out var p); double x = p.X - (grip ?? p).X; grip = null;
+            if (Environment.TickCount - moved > 120) speed = 0;
+            if (x > w * .3 || x > 20 * k && speed > 700 * k) Dismiss(true); else Slide(0, 1, 220, EasingMode.EaseOut, null);
         }
         readonly Border inner;
         protected UIElement Body { set => inner.Child = value; }
@@ -46,7 +82,7 @@ namespace Docks
             k = Native.GetDpiForWindow(hwnd) / 96.0; w = (int)Math.Ceiling(ActualWidth * k); High = (int)Math.Ceiling(ActualHeight * k);
             arrange(); placed = true; Put(); backdrop.Show(true);
             if (!Theme.Motion) return;
-            Slide(Slides ? Away : 0, 0, Slides ? 280 : 130, EasingMode.EaseOut, null);
+            SetValue(Shift, Slides ? Away : 0); Slide(0, 1, Slides ? 280 : 130, EasingMode.EaseOut, null);
         }
 
         public void MoveTo(int right, int top)
@@ -75,12 +111,14 @@ namespace Docks
                 return neighbour ? Math.Max(40 * k, s.Right - edge) : s.Right - edge + w;
             }
         }
-        void Slide(double from, double to, int ms, EasingMode mode, Action done)
+        /// <summary>De là où elle est jusqu'à ce décalage et cette opacité.</summary>
+        void Slide(double to, double opacity, int ms, EasingMode mode, Action done)
         {
-            var time = TimeSpan.FromMilliseconds(ms); var ease = new CubicEase { EasingMode = mode }; bool leave = to > from;
-            var o = new DoubleAnimation(leave ? 1 : 0, leave ? 0 : 1, time) { EasingFunction = new QuadraticEase { EasingMode = mode } };
+            if (!Theme.Motion) ms = 1;
+            var time = TimeSpan.FromMilliseconds(ms); var ease = new CubicEase { EasingMode = mode };
+            var o = new DoubleAnimation(Opacity, opacity, time) { EasingFunction = new QuadraticEase { EasingMode = mode } };
             o.CurrentTimeInvalidated += (s, e) => backdrop.SetOpacity(Opacity); if (done != null) o.Completed += (s, e) => done();
-            BeginAnimation(OpacityProperty, o); BeginAnimation(Shift, new DoubleAnimation(from, to, time) { EasingFunction = ease });
+            BeginAnimation(OpacityProperty, o); BeginAnimation(Shift, new DoubleAnimation((double)GetValue(Shift), to, time) { EasingFunction = ease });
         }
 
         /// <summary>Faux : elle apparaît sur place, en fondu.</summary>
@@ -91,7 +129,8 @@ namespace Docks
             if (closing) return;
             closing = true; IsHitTestVisible = false; Gone();
             if (!slide || !Theme.Motion || !IsVisible) { End(); return; }
-            Slide(0, Away, 260, EasingMode.EaseIn, End);
+            // Déjà lancée par la souris, elle ne ralentit pas avant de repartir.
+            bool thrown = (double)GetValue(Shift) > 1; Slide(Away, 0, thrown ? 180 : 260, thrown ? EasingMode.EaseOut : EasingMode.EaseIn, End);
         }
         void End() { backdrop.Show(false); Close(); backdrop.Dispose(); }
 
