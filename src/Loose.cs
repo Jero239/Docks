@@ -32,7 +32,7 @@ namespace Docks
         /// <summary>Tirée hors du panneau : elle suit la souris jusqu'à ce qu'on la lâche.</summary>
         public static void Pull()
         {
-            Native.GetCursorPos(out var p); var (_, _, k) = dock.Desk; S.TrayAt = new Spot { Kind = "tray", X = p.X - (int)(60 * k), Y = p.Y - (int)(24 * k) }; Open(); open?.Tow();
+            Native.GetCursorPos(out var p); var (_, _, k) = dock.Desk; S.TrayAt = new Spot { Kind = "tray", X = p.X - (int)(60 * k), Y = p.Y - (int)(24 * k) }; Open(); open?.Tow(p);
         }
         public static void Refresh() => open?.fill();
         /// <summary>Cachée pendant un jeu ou une capture.</summary>
@@ -55,7 +55,7 @@ namespace Docks
             void Lit(bool on) => card.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Stroke");
             DragOver += (s, e) => { e.Handled = true; e.Effects = DockWindow.Offer(e); Lit(e.Effects != DragDropEffects.None); }; DragLeave += (s, e) => Lit(false);
             Drop += (s, e) => { e.Handled = true; Lit(false); dock.Shelve(e); };
-            MouseLeftButtonDown += (s, e) => Grab(); MouseMove += (s, e) => Follow(); MouseLeftButtonUp += (s, e) => Release(); LostMouseCapture += (s, e) => Release(); SizeChanged += (s, e) => Put();
+            MouseLeftButtonDown += (s, e) => Grab(); MouseMove += (s, e) => Follow(); MouseLeftButtonUp += (s, e) => { Follow(); Release(); }; LostMouseCapture += (s, e) => Release(); SizeChanged += (s, e) => Put();
         }
 
         void Appear()
@@ -86,9 +86,10 @@ namespace Docks
         POINT? grip; POINT from;
         void Grab() { Native.GetCursorPos(out var p); grip = p; from = new POINT { X = at.X, Y = at.Y }; CaptureMouse(); }
         /// <summary>Le panneau d'où on la tire se ferme et fait perdre la capture de la souris : on suit donc le curseur tant que le bouton reste enfoncé.</summary>
-        void Tow()
+        /// <param name="p">Où était la souris au départ : elle a pu avancer pendant que la fenêtre s'ouvrait.</param>
+        void Tow(POINT p)
         {
-            Native.GetCursorPos(out var p); grip = p; from = new POINT { X = at.X, Y = at.Y };
+            grip = p; from = new POINT { X = S.TrayAt.X, Y = S.TrayAt.Y };
             void Step(object s, EventArgs e) { if (!gone && grip != null && (Native.GetAsyncKeyState(1) < 0 || Native.GetAsyncKeyState(2) < 0)) { Follow(); return; } CompositionTarget.Rendering -= Step; Follow(); Release(); }
             CompositionTarget.Rendering += Step;
         }

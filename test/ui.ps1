@@ -559,7 +559,11 @@ $c = Center (By-Name 'photo.png'); Glide ([int]$c[0]) ([int]$c[1]) 700 960; Star
 Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 7; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Check 'gardée à sa place après un redémarrage' (@(Win 'loose-tray').Count -eq 1 -and (Loose-At).X -eq $r.X -and (Loose-At).Y -eq $r.Y)
 Click-Tile 'loose-close'; Start-Sleep 1; Check 'la croix la ferme' (@(Win 'loose-tray').Count -eq 0 -and @((Conf).Tray).Count -eq 1); Outil 'tray'; Start-Sleep 1; Check 'Outils la rouvre' (@(Win 'loose-tray').Count -eq 1)
 Click-Tile 'loose-dock'; Start-Sleep 1; Check 'remise dans le dock' (@(Win 'loose-tray').Count -eq 0); Outil 'tray'; Start-Sleep 1; Check 'elle s''ouvre de nouveau dans le dock' ([bool](Tile 'cc-back'))
-$c = Center (Tile 'tray-off'); Glide ([int]$c[0] - 200) ([int]$c[1]) 1000 500; Start-Sleep 1; $r = Loose-At; "Étagère tirée : $r"; Shot 'S8D-tiree'; Check 'on peut aussi la tirer hors du dock' ([math]::Abs($r.X - 940) -lt 40 -and [math]::Abs($r.Y - 476) -lt 40); Click-Row 'Vider l''étagère'; Start-Sleep 1; Click-Tile 'loose-dock'; Start-Sleep 1; Check 'rangée et vide' (@(Win 'loose-tray').Count -eq 0 -and @((Conf).Tray | ? { $_ }).Count -eq 0); Stop-Process $src
+foreach ($but in @(1000, 500), @(700, 300), @(1200, 600)) {
+  if (@(Win 'loose-tray').Count) { Click-Tile 'loose-dock'; Start-Sleep 1; Outil 'tray'; Start-Sleep 1 }
+  $c = Center (Tile 'tray-off'); Glide ([int]$c[0] - 200) ([int]$c[1]) $but[0] $but[1]; Start-Sleep 1; $r = Loose-At; "Étagère tirée vers $but : $r"; Shot 'S8D-tiree'; Check 'on peut aussi la tirer hors du dock' ([math]::Abs($r.X - $but[0] + 60) -lt 12 -and [math]::Abs($r.Y - $but[1] + 24) -lt 12)
+}
+Click-Row 'Vider l''étagère'; Start-Sleep 1; Click-Tile 'loose-dock'; Start-Sleep 1; Check 'rangée et vide' (@(Win 'loose-tray').Count -eq 0 -and @((Conf).Tray | ? { $_ }).Count -eq 0); Stop-Process $src
 
 foreach ($n in 'Un.txt', 'Deux.txt', 'Trois.txt') { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $z = Center (Tile 'tools'); Click-Tile 'downloads'; Start-Sleep 2; $c = Center (File-In $n); Glide ([int]$c[0]) ([int]$c[1]) ([int]$z[0]) ([int]$z[1]); Start-Sleep 1; Outside }
 Check 'trois fichiers posés sur l''étagère' (@((Conf).Tray).Count -eq 3); Check 'ils n''ont pas bougé' ((Test-Path "$dl\Un.txt") -and (Test-Path "$dl\Deux.txt") -and (Test-Path "$dl\Trois.txt"))
