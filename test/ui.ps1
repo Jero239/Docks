@@ -143,8 +143,8 @@ function Glide($x0, $y0, $x1, $y1) {
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
   if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 }
-$all = 'apps', 'mouse', 'tray', 'downloads', 'trash'
-$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
+$all = 'apps', 'mouse', 'pick', 'tray', 'downloads', 'trash'
+$names = @{ apps = 'Applications'; mouse = 'Batterie de la souris'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
 if ($Partie -in 0, 1) {
 # 1. Panneau Paramètres, et le détail de chaque partie
@@ -409,6 +409,10 @@ $px = New-Object Drawing.Bitmap 1, 1; [Drawing.Graphics]::FromImage($px).CopyFro
 Keys 0x5B 0x10 0x53; Check 'la barre propose image, texte et couleur' ((Dock-Id 'snip-image') -and (Dock-Id 'snip-text') -and (Dock-Id 'snip-color')); Shot '66-barre'
 $c = Center (Tile 'snip-color'); Click-At $c[0] $c[1]; [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '67-pipette'; Click-At 1500 960; Start-Sleep 1
 "Couleur : attendue $code, copiée $($CB::GetText())"; Check 'la pipette copie le code de la couleur' ($CB::GetText() -eq $code); Check 'et le dit' ((Toast-Text) -like "*$code*"); Shot '68-couleur'
+# La même, d'un clic dans le dock
+Copy-Text 'avant'; Click-Tile 'pick'; Check 'la case pipette ouvre la loupe' (@(Win 'snip').Count -ge 1); Check 'sans la barre de capture' (-not (Dock-Id 'snip-color')); [U]::SetCursorPos(1500, 960) | Out-Null; Start-Sleep -Milliseconds 500; Shot '6A-pipette-dock'
+Keys 0x1B; Start-Sleep 1; Check 'Échap annule la pipette' (@(Win 'snip').Count -eq 0 -and $CB::GetText() -eq 'avant')
+Click-Tile 'pick'; Click-At 1500 960; Start-Sleep 1; Check 'la pipette du dock copie le code' ($CB::GetText() -eq $code)
 $langues = powershell -NoProfile -Command "[void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]; ([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag) -join ','"; "Langues de lecture : $langues"
 $bmp = New-Object Drawing.Bitmap 700, 220; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.TextRenderingHint = 'AntiAlias'; $f = New-Object Drawing.Font 'Segoe UI', 16; $g.DrawString("Bonjour tout le monde`nErreur 1234 dans le jeu", $f, [Drawing.Brushes]::Black, 40, 50)
 $cap = "$env:USERPROFILE\Pictures\Screenshots"; New-Item -ItemType Directory -Force $cap | Out-Null; $bmp.Save("$cap\texte.png"); Start-Sleep 3; Shot '69-carte'; Click-Row 'Copier le texte'; Start-Sleep 3; "Lu : $($CB::GetText())"; Shot '70-texte'

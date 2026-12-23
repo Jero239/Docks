@@ -184,7 +184,7 @@ namespace Docks
         public static readonly (string id, string name)[] Optional =
         {
             ("apps", "Applications"), ("mouse", "Batterie de la souris"),
-            ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
+            ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
         CoverFace Cover => tiles.FirstOrDefault(t => t.Id == "music" && !t.Leaving)?.Child as CoverFace;
@@ -212,6 +212,7 @@ namespace Docks
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
+            if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => t.Click = PickColor));
             if (Has("tray")) { Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this)); faces["tray"].Active(S.Tray.Count > 0 ? "Accent" : null); }
             if (Has("downloads")) Reuse("downloads", () => Tile.Icon("downloads", TileKind.Folder, Icons.Get(Downloads))).With(t =>
             {
@@ -437,26 +438,28 @@ namespace Docks
         public void Captures()
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = Snip.Cancel; Shortcuts.Whole = Snip.Whole;
-            Shelf.Read = ReadText; Shortcuts.Snip = async () =>
-            {
-                if (Snip.Open) return;
-                if (Recorder.On) { Recorder.Stop(true); return; } // le même raccourci arrête la vidéo
-                panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
-                Snip.Begin(async got =>
-                {
-                    if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
-                    if (got.Mode == SnipMode.Video) { Record(got); return; }
-                    if (got.Mode == SnipMode.Color)
-                    {
-                        var code = Snip.Code(got.Color); bool ok = Shots.Copy(code);
-                        Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(got.Color), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers."); return;
-                    }
-                    var img = got.Image; Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
-                });
-            };
-            Snip.Ended = () => Shelf.Shown(!hiddenForGame);
+            Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo
+            Snip.Ended = () => { Shelf.Shown(!hiddenForGame); Listen(); };
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
+        async void StartSnip(SnipMode? only)
+        {
+            if (Snip.Open) return;
+            panel?.Dismiss(); if (Shelf.Any) { Shelf.Shown(false); await System.Threading.Tasks.Task.Delay(80); } // les captures déjà rangées n'ont rien à faire sur la nouvelle
+            Snip.Begin(async got =>
+            {
+                if (got.Mode == SnipMode.Text) { ReadText(got.Image); return; }
+                if (got.Mode == SnipMode.Video) { Record(got); return; }
+                if (got.Mode == SnipMode.Color)
+                {
+                    var code = Snip.Code(got.Color); bool ok = Shots.Copy(code);
+                    Notify(() => new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(21), Background = new SolidColorBrush(got.Color), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }.With(b => b.SetResourceReference(Border.BorderBrushProperty, "Stroke")), code, ok ? "Couleur copiée." : "Non copiée : un autre programme utilise le presse-papiers."); return;
+                }
+                var img = got.Image; Shots.Copy(img); try { Shelf.Add(await Shots.Save(img)); } catch (Exception e) { Log.Write("Enregistrement de la capture", e); Notify(() => Toast.Badge("\uE783", "Red"), "Capture non enregistrée", "Elle est quand même copiée : colle-la avec Ctrl + V."); }
+            }, only);
+            Listen(); // Échap doit marcher même si les raccourcis sont coupés
+        }
+        async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
         async void Record(Taken zone)
@@ -478,7 +481,7 @@ namespace Docks
             if (string.IsNullOrEmpty(text)) { Notify(() => Toast.Badge("\uE8D2", "Orange"), text == null ? "Lecture du texte indisponible" : "Aucun texte trouvé", text == null ? "Ajoute « Reconnaissance optique de caractères » à ta langue, dans les paramètres de langue de Windows." : "Essaie avec une zone plus grande ou un texte plus net."); return; }
             bool ok = Shots.Copy(text); Notify(() => Toast.Badge("\uE8D2", ok ? "Green" : "Red"), ok ? "Texte copié" : "Texte non copié", ok ? text.Replace("\r\n", " ") : "Un autre programme utilise le presse-papiers. Réessaie.");
         }
-        void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips) && !hiddenForGame); }
+        void Listen() { Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open) && !hiddenForGame); }
 
         // ---- Presse-papiers
         public void KeepClips()

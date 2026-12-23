@@ -16,6 +16,7 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic molette : nouvelle fenêtre |
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
+| Pipette | Un clic, puis un clic sur une couleur : son code est copié | |
 | Étagère | Les fichiers que tu y as posés, à ressortir un par un ou tous ensemble. Ils restent dans leur dossier en attendant | Glisser des fichiers dessus : les poser |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 

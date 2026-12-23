@@ -92,14 +92,15 @@ namespace Docks
     /// <summary>Écran figé et assombri : on glisse pour choisir une zone, on clique pour prendre une fenêtre. En haut, ce qu'on veut en faire.</summary>
     class Snip : Window
     {
-        static readonly List<Snip> open = new List<Snip>(); static Action<Taken> done; static SnipMode mode;
+        static readonly List<Snip> open = new List<Snip>(); static Action<Taken> done; static SnipMode mode; static bool alone;
         public static bool Open => open.Count > 0;
         public static Action Ended;
 
-        public static void Begin(Action<Taken> then)
+        /// <param name="only">Un seul usage, sans la barre du haut : la pipette du dock.</param>
+        public static void Begin(Action<Taken> then, SnipMode? only = null)
         {
             if (open.Count > 0) return;
-            done = then; mode = SnipMode.Image;
+            done = then; mode = only ?? SnipMode.Image; alone = only != null;
             try
             {
                 var windows = Running.Windows().Where(a => !Native.IsIconic(a.Hwnd)).Select(a => Native.DwmGetWindowRect(a.Hwnd, 9 /*bords visibles*/, out var r, 16) == 0 ? r : default).Where(r => r.Width > 0).ToList();
@@ -237,7 +238,7 @@ namespace Docks
         }
         void Draw(Point? at)
         {
-            bar.Visibility = dragging && from != null && mode != SnipMode.Color ? Visibility.Hidden : Visibility.Visible;
+            bar.Visibility = alone || dragging && from != null && mode != SnipMode.Color ? Visibility.Hidden : Visibility.Visible;
             loupe.Visibility = Visibility.Hidden; if (mode == SnipMode.Color) { frame.Visibility = size.Visibility = Visibility.Hidden; if (at != null && !bar.IsMouseOver) Lens(at.Value); return; }
             var full = new RectangleGeometry(new Rect(0, 0, image.PixelWidth / k, image.PixelHeight / k));
             var t = at == null ? new Rect() : Target(at.Value); var r = new Rect(t.X / k, t.Y / k, t.Width / k, t.Height / k); bool on = t.Width > 0 && t.Height > 0;
