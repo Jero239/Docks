@@ -86,7 +86,14 @@ namespace Docks
             MouseRightButtonUp += (s, e) => { var t = Under(e.GetPosition(canvas)); ShowPanel(t, t?.Menu ?? (w => Panels.DockMenu(w, this))); };
             MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) Middle(Under(e.GetPosition(canvas))); };
             MouseWheel += (s, e) => { var t = Under(e.GetPosition(canvas)); if (t?.Wheel != null) { t.Wheel(e.Delta > 0); Notice(t, 1.2); } };
-            DragOver += OnDragOver; Drop += OnDrop; DragLeave += (s, e) => Leave();
+            DragOver += OnDragOver; Drop += OnDrop; DragLeave += (s, e) => dragOut.Start();
+            // Glisser d'une case à l'autre donne aussi un « départ » : le dock ne se range que si la souris l'a vraiment quitté.
+            dragOut.Tick += (s, e) =>
+            {
+                Native.GetCursorPos(out var at); Native.GetWindowRect(hwnd, out var r); FadeBubble(0);
+                if ((WinForms.Control.MouseButtons & WinForms.MouseButtons.Left) != 0 && at.X >= r.Right - (ColumnWidth + 2 * Edge) * pxScale && at.X <= r.Right && at.Y >= r.Top && at.Y <= r.Bottom) return;
+                dragOut.Stop(); if (!IsMouseOver) Leave();
+            };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Place));
             second.Tick += (s, e) => Tick(); peeking.Tick += (s, e) => WatchPeek();
@@ -96,7 +103,7 @@ namespace Docks
         void Rest()
         {
             Captures(); KeepClips(); second.Start(); Tick();
-            Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { if (updated) Updater.Clean(); LookForUpdate(false); });
+            var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 
         // ------------------------------------------------------------------ Fenêtre et écran
@@ -223,7 +230,7 @@ namespace Docks
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
-            if (Has("tools")) Control("tools", "\uE90F", () => "Outils", w => Panels.Tools(w, this));
+            if (Has("tools")) Control("tools", "\uE90F", () => "Outils" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tools(w, this));
             if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => Use(SnipMode.Color); t.Menu = w => Panels.Colors(w, this); }));
             if (Has("tray")) Control("tray", "\uE7B8", () => "Étagère" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tray(w, this));
             TrayFaces();
@@ -864,27 +871,37 @@ namespace Docks
             dragPoint = p; Wake();
         }
         Point dragPoint;
+        readonly DispatcherTimer dragOut = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
 
         // ---- Déposer des fichiers, applis ou dossiers depuis l'Explorateur
         void OnDragOver(object s, DragEventArgs e)
         {
-            e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = 0;
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; return; }
+            e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = 0; dragOut.Stop(); Wake();
             var t = Under(p);
+            // Une image sans fichier (navigateur, discussion) ne peut aller que sur l'étagère.
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop) && !(Drops.Any(e.Data) && (t?.Id == "tray" || t?.Id == "tools"))) { e.Effects = DragDropEffects.None; FadeBubble(0); return; }
             bool trash = t?.Id == "trash", tray = t?.Id == "tray" || t?.Id == "tools";
-            e.Effects = trash && e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
+            if (tray) e.Effects = Offer(e); else e.Effects = trash && e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : DragDropEffects.Copy;
             bubbleText.Text = trash ? "Mettre à la corbeille" : tray ? "Poser sur l'étagère" : "Ajouter au dock"; PlaceBubble(p.Y, ActualWidth - ColumnWidth - Edge - 10); FadeBubble(1);
             Wake();
         }
+        /// <summary>L'étagère ne déplace rien : elle garde un lien, ou une copie.</summary>
+        public static DragDropEffects Offer(DragEventArgs e) => !Drops.Any(e.Data) ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : e.AllowedEffects & DragDropEffects.Link;
+        /// <summary>Pose sur l'étagère ce qu'on vient de lâcher. Faux si rien n'est nouveau.</summary>
+        public bool Shelve(DragEventArgs e)
+        {
+            var files = Drops.Files(e.Data).Where(f => !S.Tray.Contains(f, StringComparer.OrdinalIgnoreCase)).ToArray();
+            e.Effects = files.Length > 0 ? Offer(e) : DragDropEffects.None; if (files.Length == 0) return false; // « None » : ce qui vient de l'étagère y reste
+            S.Tray.AddRange(files); TrayChanged(); return true;
+        }
         void OnDrop(object s, DragEventArgs e)
         {
-            e.Handled = true;
-            if (!(e.Data.GetData(DataFormats.FileDrop) is string[] files)) return;
-            var t = Under(e.GetPosition(canvas));
+            e.Handled = true; dragOut.Stop(); var t = Under(e.GetPosition(canvas));
+            if (t?.Id == "tray" || t?.Id == "tools") { if (Shelve(e)) Notice(t, 1.6); Leave(); return; }
+            if (!(e.Data.GetData(DataFormats.FileDrop) is string[] files)) { e.Effects = DragDropEffects.None; Leave(); return; }
             // L'effet « None » empêche l'Explorateur de supprimer l'original lui-même.
             e.Effects = DragDropEffects.None;
             if (t?.Id == "trash") Trash.Put(files);
-            else if (t?.Id == "tray" || t?.Id == "tools") { S.Tray.RemoveAll(x => files.Contains(x, StringComparer.OrdinalIgnoreCase)); S.Tray.AddRange(files); TrayChanged(); }
             else
             {
                 int at = t?.Fav != null ? S.Favorites.IndexOf(t.Fav) : -1;

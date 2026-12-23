@@ -437,7 +437,7 @@ namespace Docks
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => Go(x => Tray(x, dock)), S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
-            root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); if (S.Colors.Count == 0) return root;
+            root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => Go(x => Tray(x, dock))); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
             foreach (var code in S.Colors)
             {
@@ -445,7 +445,15 @@ namespace Docks
                 var b = new Button { Content = dot, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0), MinHeight = 30, ToolTip = code };
                 AutomationProperties.SetName(b, code); AutomationProperties.SetAutomationId(b, "color"); b.Click += (s, e) => { w.Dismiss(); dock.CopyColor(code); }; row.Children.Add(b);
             }
-            return root;
+            return catcher;
+        }
+        /// <summary>Ce qu'on dépose sur cette page va sur l'étagère.</summary>
+        static UIElement Catch(PanelWindow w, UIElement page, DockWindow dock, Action then)
+        {
+            var b = new Border { Child = page, Background = Brushes.Transparent, AllowDrop = true };
+            b.DragOver += (s, e) => { e.Handled = true; e.Effects = DockWindow.Offer(e); };
+            b.Drop += (s, e) => { e.Handled = true; w.Caught = true; if (dock.Shelve(e)) then(); };
+            return b;
         }
 
         /// <summary>La mémoire utilisée, un bouton pour en rendre, et les applications qui en prennent le plus.</summary>
@@ -472,7 +480,7 @@ namespace Docks
                 try
                 {
                     var open = Open(); var l = await Task.Run(() => { var r = Memory.Read(open); foreach (var e in r.Take(10)) e.Name = Apps.Describe(e.Exe) ?? Path.GetFileNameWithoutExtension(e.Exe); return r; }); Gauge();
-                    if (sort) { rows.Clear(); list.Children.Clear(); foreach (var e in l.Take(10)) Line(e); return; }
+                    if (sort) { rows.Clear(); list.Children.Clear(); foreach (var e in l.Take(10).Where(x => x.Bytes >= 20 << 20)) Line(e); return; }
                     foreach (var k in rows.Keys.ToList())
                     {
                         var e = l.FirstOrDefault(x => string.Equals(x.Exe, k, StringComparison.OrdinalIgnoreCase)); var r = rows[k];
@@ -516,12 +524,12 @@ namespace Docks
         /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>
         public static UIElement Tray(PanelWindow w, DockWindow dock)
         {
-            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; Fill(); return root;
+            const int Side = 104; var root = new StackPanel { Width = 4 * Side }; Fill(); return Catch(w, root, dock, Fill);
             bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
             void Fill()
             {
                 root.Children.Clear(); root.Children.Add(Ui.Title("Étagère")); var l = Settings.Current.Tray; if (l.RemoveAll(p => !Exists(p)) > 0) dock.TrayChanged();
-                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers sur la case " + (Settings.Current.Hidden.Contains("tray") ? "Outils" : "Étagère") + " du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
+                if (l.Count == 0) { root.Children.Add(Ui.Wrap("Glisse des fichiers ici, ou sur la case " + (Settings.Current.Hidden.Contains("tray") ? "Outils" : "Étagère") + " du dock. Ils t'attendent ici, le temps de changer de dossier ou d'application.")); return; }
                 var grid = new WrapPanel { ItemWidth = Side };
                 foreach (var p in l)
                 {

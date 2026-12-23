@@ -526,6 +526,33 @@ $c = Center (By-Name 'Forcer Cachette'); Click-At $c[0] $c[1]; Start-Sleep 4; Ch
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; $bur = [Environment]::GetFolderPath('Desktop'); 'Un', 'Deux', 'Trois' | % { Set-Content "$dl\$_.txt" $_ }
 function File-In($name) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name)); if ($e) { return $e } } }
 Outil 'tray'; Start-Sleep 1; Shot '85-etagere-vide'; Outside
+# Une image glissée depuis une autre application : à gauche un vrai fichier, à droite une image sans fichier, comme dans un navigateur
+@'
+using System; using System.Drawing; using System.IO; using System.Text; using System.Windows.Forms;
+static class P {
+  [STAThread] static void Main(string[] a) {
+    var f = new Form { Text = "Source", StartPosition = FormStartPosition.Manual, Left = 300, Top = 200, Width = 400, Height = 300 };
+    f.MouseDown += (s, e) => { var d = new DataObject(); if (e.X < 190) d.SetData(DataFormats.FileDrop, new[] { a[0] }); else {
+      var h = new byte[4 + 592]; h[0] = 1; Encoding.Unicode.GetBytes("..\\du:web.png").CopyTo(h, 4 + 72); d.SetData("FileGroupDescriptorW", new MemoryStream(h)); d.SetData("FileContents", new MemoryStream(File.ReadAllBytes(a[0]))); }
+      f.DoDragDrop(d, DragDropEffects.Copy | DragDropEffects.Link); };
+    Application.Run(f); } }
+'@ | Set-Content "$g\s.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$g\Source.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "$g\s.cs"
+$img = New-Object Drawing.Bitmap 320, 200; $q = [Drawing.Graphics]::FromImage($img); $q.Clear([Drawing.Color]::Coral); $img.Save("$g\photo.png"); $src = Start-Process "$g\Source.exe" "`"$g\photo.png`"" -PassThru; Start-Sleep 3
+Outil 'tray'; Start-Sleep 1; $c = Center (Tile 'cc-back'); Glide 380 380 ([int]$c[0]) ([int]$c[1] + 45) '8E-vers-etagere'; Start-Sleep 2; Shot '8F-posee'
+Check 'image posée directement dans la fenêtre de l''étagère' (@((Conf).Tray).Count -eq 1); Check 'qui reste ouverte et la montre' ([bool](Tile 'cc-back') -and [bool](By-Name 'photo.png')); Outside; Start-Sleep 1; Check 'un clic ailleurs la ferme' (-not (Tile 'cc-back'))
+Click-Tile 'tools'; Start-Sleep 1; Check 'la fenêtre se ferme aussi si on clique sans rien apporter' ([bool](Tile 'tool-pick')); Click-At 380 480; Start-Sleep 1; Check 'fermée' (-not (Tile 'tool-pick'))
+# Dock masqué : il doit rester sorti tant qu'on glisse au-dessus, d'une case à l'autre
+$haut = Center (Tile 'apps'); $but = Center (Tile 'tools'); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 2
+$cle = Tile 'tools'; $x0 = $cle.Current.BoundingRectangle.X; Check 'le dock est caché' ($x0 -ge 1920)
+[U]::SetCursorPos(600, 380) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100; 1..10 | % { [U]::SetCursorPos(600 + 131 * $_, 380) | Out-Null; Start-Sleep -Milliseconds 30 }; [U]::SetCursorPos(1919, 380) | Out-Null; Start-Sleep -Milliseconds 300; [U]::SetCursorPos(1918, 382) | Out-Null; Start-Sleep 1
+$max = 0; 0..60 | % { [U]::SetCursorPos([int]$but[0], [int]($haut[1] + ($but[1] - $haut[1]) * $_ / 60)) | Out-Null; Start-Sleep -Milliseconds 50; $x = $cle.Current.BoundingRectangle.X; if ($x -gt $max) { $max = $x } }
+Start-Sleep -Milliseconds 600; $x = $cle.Current.BoundingRectangle.X; if ($x -gt $max) { $max = $x }; Shot '8G-masque-glisser'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1; "Case Outils : cachée à $x0, au plus à droite $max pendant le glisser"
+Check 'le dock ne se referme pas pendant qu''on glisse' ($max -lt 1890); $l = @((Conf).Tray); "Étagère : $($l -join ' | ')"; Check 'image sans fichier posée aussi' ($l.Count -eq 2 -and $l[1] -like "$env:APPDATA\Docks\etagere\*.png"); Check 'elle est entière' ((Get-FileHash $l[1]).Hash -eq (Get-FileHash "$g\photo.png").Hash)
+[U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 4; Check 'puis le dock se range' ($cle.Current.BoundingRectangle.X -ge 1920)
+[U]::SetCursorPos(1919, 500) | Out-Null; Start-Sleep 1; $c = Center (Tile 'settings'); Click-At $c[0] $c[1]; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Outside; Start-Sleep 1
+Outil 'tray'; Start-Sleep 2; Shot '8H-deux-images'; Click-Row 'Vider l''étagère'; Start-Sleep 1; Outside; Check 'étagère vidée' (@((Conf).Tray | ? { $_ }).Count -eq 0); Stop-Process $src
+
 foreach ($n in 'Un.txt', 'Deux.txt', 'Trois.txt') { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $z = Center (Tile 'tools'); Click-Tile 'downloads'; Start-Sleep 2; $c = Center (File-In $n); Glide ([int]$c[0]) ([int]$c[1]) ([int]$z[0]) ([int]$z[1]); Start-Sleep 1; Outside }
 Check 'trois fichiers posés sur l''étagère' (@((Conf).Tray).Count -eq 3); Check 'ils n''ont pas bougé' ((Test-Path "$dl\Un.txt") -and (Test-Path "$dl\Deux.txt") -and (Test-Path "$dl\Trois.txt"))
 Click-Tile 'tools'; Start-Sleep 1; Shot '85-outils-etagere'; Check 'le nombre de fichiers est affiché' ((Tile 'tool-tray').Current.Name -eq 'Étagère (3)'); Click-Tile 'tool-tray'; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '86-etagere'; $x = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer de l'étagère"))) { $e } }

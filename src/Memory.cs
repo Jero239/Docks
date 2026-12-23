@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace Docks
 {
-    /// <summary>Une application et la mémoire qu'elle prend, avec les programmes qu'elle a lancés sans fenêtre à eux.</summary>
+    /// <summary>Une application et la mémoire qu'elle prend, avec les programmes sans fenêtre qu'elle a lancés.</summary>
     class Eater { public string Exe, Name; public long Bytes; public readonly List<uint> Pids = new List<uint>(); }
 
     /// <summary>Qui prend la mémoire, et de quoi en rendre.</summary>
@@ -29,8 +29,9 @@ namespace Docks
             var l = new Dictionary<string, Eater>(StringComparer.OrdinalIgnoreCase);
             foreach (var id in exes.Keys)
             {
-                // Un numéro de programme peut resservir : le vrai parent est né avant.
-                var top = id; while (!open.Contains(exes[top]) && exes.ContainsKey(all[top].Parent) && all[all[top].Parent].Start < all[top].Start) top = all[top].Parent;
+                // Un programme caché compte avec l'application à fenêtre qui l'a lancé, sinon à part.
+                var top = id; while (!open.Contains(exes[top]) && exes.ContainsKey(all[top].Parent) && all[all[top].Parent].Start < all[top].Start) top = all[top].Parent; // un numéro peut resservir : le vrai parent est né avant
+                if (!open.Contains(exes[top])) top = id;
                 if (!l.TryGetValue(exes[top], out var e)) l[exes[top]] = e = new Eater { Exe = exes[top] };
                 e.Bytes += all[id].Memory; e.Pids.Add(id);
             }

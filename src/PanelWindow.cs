@@ -24,6 +24,17 @@ namespace Docks
         /// <summary>Garde le panneau ouvert pendant qu'on en fait glisser un fichier vers une autre fenêtre.</summary>
         public bool Hold { get => hold; set { hold = value; if (!value && !IsActive) Dismiss(); } }
 
+        /// <summary>On vient de déposer quelque chose dans le panneau : il reste ouvert.</summary>
+        public bool Caught;
+        [System.Runtime.InteropServices.DllImport("user32")] static extern short GetAsyncKeyState(int k);
+        /// <summary>Un clic ailleurs ferme le panneau, mais au relâchement : on peut être en train de lui apporter un fichier.</summary>
+        async void Leaving()
+        {
+            Caught = false; while (!closing && (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)) await System.Threading.Tasks.Task.Delay(30);
+            await System.Threading.Tasks.Task.Delay(60); if (closing || Hold || IsActive) return; // le temps que le dépôt arrive
+            if (Caught) { Native.SetForegroundWindow(hwnd); Activate(); } else Dismiss();
+        }
+
         /// <summary>Appelé deux fois par seconde tant que le panneau est ouvert.</summary>
         public event Action Refresh;
 
@@ -45,7 +56,7 @@ namespace Docks
                 Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TOOLWINDOW);
             };
             SizeChanged += (s, e) => Place();
-            Deactivated += (s, e) => { if (!Hold) Dismiss(); };
+            Deactivated += (s, e) => { if (Hold) return; if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) Leaving(); else Dismiss(); };
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Dismiss(); } };
             timer.Tick += (s, e) => Refresh?.Invoke();
         }
