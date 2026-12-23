@@ -8,6 +8,8 @@ Un dock façon macOS, à droite de l'écran, pour Windows 11. Un seul fichier `D
 2. Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires › Exécuter quand même**.
 3. Clic sur **Paramètres** (les curseurs) › **Réglages du dock** › **Ouvrir au démarrage de Windows**.
 
+S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend toujours la place des autres, au démarrage de Windows aussi. Ouvert directement depuis le zip, le dock se range dans `%LOCALAPPDATA%\Programs\Docks`.
+
 ## Ce qu'il contient
 
 | Case | Clic | Autres gestes |

@@ -9,6 +9,7 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace Docks
 {
@@ -25,6 +26,38 @@ namespace Docks
         /// <summary>Vrai si cette version reste à télécharger.</summary>
         public static bool Online => link != null;
         static string readyFile, link, digest;
+
+        /// <summary>
+        /// Plusieurs copies de Docks.exe peuvent traîner sur le PC : c'est toujours la plus récente qui doit tourner, même si Windows ou un raccourci en lance une ancienne.
+        /// Renvoie la copie à lancer à la place de celle-ci, ou null si c'est la bonne ; elle devient alors celle du démarrage de Windows.
+        /// </summary>
+        public static string Better()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Docks"))
+                {
+                    var known = k.GetValue("Exe") as string; if (!Same(known, Exe) && VersionOf(known) > Current) return known;
+                    // Ouvert depuis le zip : Windows efface ce dossier au redémarrage, la mise à jour avec.
+                    if (Exe.IndexOf(@"\AppData\Local\Temp\", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Docks\Docks.exe");
+                        if (!(VersionOf(home) >= Current)) { Directory.CreateDirectory(Path.GetDirectoryName(home)); File.Copy(Exe, home, true); }
+                        return home;
+                    }
+                    k.SetValue("Exe", Exe);
+                }
+                if (Settings.AutoStart && !Same(Settings.AutoStartExe, Exe)) Settings.AutoStart = true;
+            }
+            catch (Exception e) { Log.Write("Recherche de la copie la plus récente", e); }
+            return null;
+        }
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        static Version VersionOf(string exe)
+        {
+            try { if (File.Exists(exe)) { var a = AssemblyName.GetAssemblyName(exe); if (a.Name == "Docks") return a.Version; } } catch (Exception) { /* pas un Docks.exe */ }
+            return null;
+        }
 
         public static bool Concerns(string path)
         {

@@ -723,7 +723,8 @@ Check 'téléchargement terminé' (Wait-Toast 'Téléchargement terminé*film.mp
 # 5 quinquies. Mise à jour en un clic, sur une copie du dock
 if ($Maj) {
   Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Mise à jour*'; Check 'pas de version plus récente' (Wait-Toast 'Docks est à jour*'); Outside
-  Stop-Process $p; Start-Sleep 1; $dir = "$env:TEMP\essai-maj"; New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $Exe "$dir\Docks.exe"
+  Stop-Process $p; Start-Sleep 1; $dir = "$env:LOCALAPPDATA\essai-maj"; New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item $Exe "$dir\Docks.exe"
+  Set-ItemProperty $run Docks "`"$Exe`"" # activé autrefois depuis une autre copie
   $p = Start-Process "$dir\Docks.exe" -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
   Compress-Archive (Resolve-Path $Maj) "$env:TEMP\Docks.zip" -Force; Move-Item "$env:TEMP\Docks.zip" "$dl\Docks (1).zip"
   Check 'nouvelle version repérée' (Wait-Toast 'Nouvelle version*99.0.0*'); Start-Sleep 1; Shot '25-mise-a-jour'
@@ -732,6 +733,16 @@ if ($Maj) {
   $p = Get-Process Docks | Select-Object -First 1; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
   Check 'la version 99 tourne, à la même place' ($p.Path -eq "$dir\Docks.exe" -and $p.MainModule.FileVersionInfo.FileVersion -like '99.0.0*'); Check 'le dock est revenu' ([bool](Tile 'settings')); Shot '26-apres-mise-a-jour'
   Check 'plus aucun reste' (-not (Test-Path "$dir\Docks.exe.old") -and -not (Test-Path "$env:APPDATA\Docks\maj"))
+  # Au redémarrage du PC : la bonne version et les mêmes réglages
+  Check 'Windows lancera la version à jour' ((Get-ItemProperty $run).Docks -eq "`"$dir\Docks.exe`"")
+  function Relancer($quoi) { Stop-Process -Name Docks; Start-Sleep 1; Start-Process $quoi; Start-Sleep 7; $script:p = Get-Process Docks | Select-Object -First 1; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; "Lancé : $quoi ; tourne : $($script:p.Path), $(@(Get-Process Docks).Count) fois" | Out-Host }
+  Relancer $Exe; Check 'une ancienne copie laisse la place à la version à jour' ($p.Path -eq "$dir\Docks.exe" -and (Tile 'settings')); Check 'et ne reprend pas le démarrage' ((Get-ItemProperty $run).Docks -eq "`"$dir\Docks.exe`"")
+  $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.IconSize = 61; $j | ConvertTo-Json -Depth 9 | Set-Content "$sf.avant" -Encoding UTF8
+  Set-Content $sf '{"IconSize":3'; Relancer "$dir\Docks.exe"; Check 'réglages coupés en plein enregistrement : ceux d''avant reviennent' ((Tile 'settings').Current.BoundingRectangle.Width -ge 55)
+  Remove-Item $sf; Relancer "$dir\Docks.exe"; Check 'réglages disparus : pareil' ((Tile 'settings').Current.BoundingRectangle.Width -ge 55)
+  # Ouvert depuis le zip : s'installe à une place fixe
+  Stop-Process -Name Docks; Start-Sleep 1; Remove-Item 'HKCU:\Software\Docks' -Recurse; Remove-Item $dir -Recurse; $z = "$env:USERPROFILE\AppData\Local\Temp\Temp1_Docks.zip"; New-Item -ItemType Directory -Force $z | Out-Null; Copy-Item $Exe "$z\Docks.exe"
+  $fixe = "$env:LOCALAPPDATA\Programs\Docks\Docks.exe"; Relancer "$z\Docks.exe"; Check 'depuis le zip : tourne à une place fixe' ($p.Path -eq $fixe -and (Tile 'settings')); Check 'et Windows la lancera' ((Get-ItemProperty $run).Docks -eq "`"$fixe`"")
 }
 
 }
@@ -742,5 +753,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|0x800706BA|Bannière de Windows introuvable' } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable' } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

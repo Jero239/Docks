@@ -23,11 +23,16 @@ namespace Docks
 
             if (e.Args.Contains("--diagnostic")) { Diagnostic(); Shutdown(); return; }
 
+            if (!e.Args.Contains("--updated") && Updater.Better() is string better)
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better) { UseShellExecute = false }).Dispose(); Shutdown(); return; }
+                catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
+
             single = new Mutex(true, "Docks.SingleInstance", out var first);
             bool updated = e.Args.Contains("--updated");
             if (!first && updated) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancienne version se ferme
             if (!first) { Shutdown(); return; }
 
+            if (updated) Updater.Better(); // la retient comme la bonne copie
             Settings.Load();
             var S = Settings.Current;
             if (S.Favorites == null) { S.Favorites = Apps.Defaults(); S.HiddenApps = new List<Favorite>(); Settings.Save(); }

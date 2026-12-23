@@ -69,22 +69,24 @@ namespace Docks
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
         [OnDeserializing] void Defaults(StreamingContext c) { IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
-        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json");
+        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;
 
         public static void Load()
         {
-            try
-            {
-                if (File.Exists(File_))
-                    using (var s = File.OpenRead(File_))
-                        Current = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s);
-            }
-            catch (Exception e)
-            {
-                Log.Write("Réglages illisibles, copie gardée dans settings.json.bak", e);
-                try { File.Copy(File_, File_ + ".bak", true); } catch { }
-            }
+            // La copie d'avant sert si l'arrêt du PC a coupé le dernier enregistrement.
+            foreach (var f in new[] { File_, Before })
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    using (var s = File.OpenRead(f)) Current = (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s);
+                    if (Current != null) break;
+                }
+                catch (Exception e)
+                {
+                    Log.Write("Réglages illisibles, copie gardée dans " + System.IO.Path.GetFileName(f) + ".illisible", e);
+                    try { File.Copy(f, f + ".illisible", true); } catch { }
+                }
             Current = Current ?? new Settings();
             Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
             Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
@@ -105,13 +107,14 @@ namespace Docks
             {
                 Directory.CreateDirectory(Log.Dir);
                 var tmp = File_ + ".tmp";
-                using (var s = File.Create(tmp)) new DataContractJsonSerializer(typeof(Settings)).WriteObject(s, Current);
-                if (File.Exists(File_)) File.Replace(tmp, File_, null); else File.Move(tmp, File_);
+                using (var s = File.Create(tmp)) { new DataContractJsonSerializer(typeof(Settings)).WriteObject(s, Current); s.Flush(true); }
+                if (File.Exists(File_)) File.Replace(tmp, File_, Before); else File.Move(tmp, File_);
             }
             catch (Exception e) { Log.Write("Enregistrement des réglages", e); }
         }
 
         const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        public static string AutoStartExe { get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return (k?.GetValue("Docks") as string)?.Trim('"'); } }
         public static bool AutoStart
         {
             get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k?.GetValue("Docks") != null; }
