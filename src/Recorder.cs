@@ -57,9 +57,11 @@ namespace Docks
             try
             {
                 loop = Loop.Open();
-                // La carte graphique d'abord ; si elle refuse cette taille, le processeur.
-                int video, audio; try { writer = Writer(path, w, h, loop != null, true, out video, out audio); }
-                catch (Exception e) when (!(e is IOException)) { Log.Write("Encodage par la carte graphique refusé, essai avec le processeur", e); writer = Writer(path, w, h, loop != null, false, out video, out audio); }
+                // La carte graphique d'abord ; si elle refuse cette taille, le processeur ; et sans le son si c'est lui qui gêne.
+                int video = 0, audio = 0;
+                foreach (var (hardware, sound) in new[] { (true, true), (false, true), (false, false) })
+                    try { if (!sound) { loop?.Dispose(); loop = null; } writer = Writer(path, w, h, loop != null, hardware, out video, out audio); break; }
+                    catch (Exception e) when (sound) { Log.Write($"Encodage refusé (carte graphique : {hardware})", e); }
 
                 screen = GetDC(IntPtr.Zero); dc = CreateCompatibleDC(screen);
                 var info = new BITMAPINFO { size = 40, w = w, h = -h, planes = 1, bits = 32 }; dib = CreateDIBSection(dc, ref info, 0, out var px, IntPtr.Zero, 0); if (dib == IntPtr.Zero) throw new Win32Exception();
