@@ -151,17 +151,17 @@ namespace Docks
 
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             undo = Act("\uE7A7", "Annuler (Ctrl + Z)", Undo); redo = Act("\uE7A6", "Rétablir (Ctrl + Y)", Redo); right.Children.Add(undo); right.Children.Add(redo);
-            copy = Ui.Pill("Copier", Copy); copy.Margin = new Thickness(8, 0, 8, 0); copy.ToolTip = "Ctrl + C"; copy.Focusable = false; copy.MinWidth = 74; right.Children.Add(copy);
-            save = Ui.Pill("Enregistrer", () => _ = Save(), "Accent"); save.ToolTip = "Ctrl + S. L'original est gardé à côté."; save.Focusable = false; save.MinWidth = 104; right.Children.Add(save);
+            copy = Ui.Pill("Copier", Copy); copy.Margin = new Thickness(8, 0, 8, 0); copy.Focusable = false; copy.MinWidth = 74; right.Children.Add(copy);
+            save = Ui.Pill("Enregistrer", () => _ = Save(), "Accent"); save.Focusable = false; save.MinWidth = 104; right.Children.Add(save);
             DockPanel.SetDock(right, Dock.Right); line.Children.Add(right);
 
             var mid = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             foreach (var (hex, name) in Colors)
             {
                 var c = Parse(hex); var ring = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(2), Child = new Ellipse { Width = 16, Height = 16, Fill = new SolidColorBrush(c), StrokeThickness = 1 }.With(e => e.SetResourceReference(Shape.StrokeProperty, "Sep")) };
-                var b = new Button { Content = ring, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(1), MinHeight = 28, Focusable = false, ToolTip = name }; AutomationProperties.SetName(b, name); b.Click += (s, e) => { color = c; if (box != null) box.Foreground = new SolidColorBrush(c); Marked(); }; dots[c] = ring; mid.Children.Add(b);
+                var b = new Button { Content = ring, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(1), MinHeight = 28, Focusable = false }; AutomationProperties.SetName(b, name); b.Click += (s, e) => { color = c; if (box != null) box.Foreground = new SolidColorBrush(c); Marked(); }; dots[c] = ring; mid.Children.Add(b);
             }
-            var width = Ui.Slider("Épaisseur", 2, 16, thick, v => { thick = v; if (box != null) box.FontSize = TextSize; }); width.Width = 110; width.Focusable = false; width.VerticalAlignment = VerticalAlignment.Center; width.Margin = new Thickness(12, 0, 12, 0); width.ToolTip = "Épaisseur, ou taille du texte"; mid.Children.Add(width);
+            var width = Ui.Slider("Épaisseur", 2, 16, thick, v => { thick = v; if (box != null) box.FontSize = TextSize; }); width.Width = 110; width.Focusable = false; width.VerticalAlignment = VerticalAlignment.Center; width.Margin = new Thickness(12, 0, 12, 0); mid.Children.Add(width);
             line.Children.Add(mid);
 
             // Demandé en fermant s'il reste des modifications.

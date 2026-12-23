@@ -271,6 +271,7 @@ function Glide($x0, $y0, $x1, $y1) {
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
   if ($args[0]) { Shot $args[0] }; Start-Sleep -Milliseconds 150; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500
 }
+function Open-Last { $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $c = Center ($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Ouvrir'))); Click-At $c[0] $c[1] }
 function Files { @(Get-ChildItem $cap -Filter *.png -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
 function Size($f) { $i = [Drawing.Image]::FromFile($f.FullName); "$($i.Width)x$($i.Height)"; $i.Dispose() }
 Keys 0x5B 0x10 0x53; Check 'Win + Maj + S : l''écran se fige' (@(Win 'snip').Count -eq 1); Shot '40-choix-fenetre'
@@ -283,11 +284,17 @@ Keys 0x5B 0x10 0x53; Keys 0x0D; Start-Sleep 2; Check 'Entrée prend tout l''écr
 Copy-Item $f1.FullName "$cap\Impr ecran.png"; Start-Sleep 3; Check 'une capture faite autrement est rangée aussi' (@(Win 'capture').Count -eq 4); Shot '43-quatre'
 
 # Glisser la dernière capture sur le bureau
+Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; public static class Slide { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static volatile int Far; public static volatile bool Gone; public static void Watch(IntPtr h) { Far = 0; Gone = false; var th = new Thread(() => { R r; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 20000) { if (!GetWindowRect(h, out r)) { Gone = true; return; } if (r.L > Far) Far = r.L; Thread.Sleep(4); } }); th.IsBackground = true; th.Start(); } }'
 $bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $q = $w.Current.BoundingRectangle
-Glide ([int]($q.X + 100)) ([int]($q.Y + 60)) 1400 960 '44-glisser'; Start-Sleep 2; Check 'déposée sur le bureau' (Test-Path "$bur\Impr ecran.png"); Check 'le fichier d''origine reste' (Test-Path "$cap\Impr ecran.png")
+[Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); Glide ([int]($q.X + 100)) ([int]($q.Y + 60)) 1400 960 '44-glisser'; Start-Sleep 2; Check 'déposée sur le bureau' (Test-Path "$bur\Impr ecran.png"); Check 'le fichier d''origine reste' (Test-Path "$cap\Impr ecran.png")
+"Capture déposée : de $($q.X) à $([Slide]::Far)"; Check 'une fois déposée, elle glisse à droite et disparaît' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60 -and @(Win 'capture').Count -eq 3)
+$w = @(Win 'capture') | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -Last 1; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle)
+$x = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Retirer d'ici")); $c = Center $x; [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot '59-survol-croix'; Click-At ([int]$c[0]) ([int]$c[1]); Start-Sleep 1
+"Croix : de $($q.X) à $([Slide]::Far)"; Check 'la croix la fait glisser aussi' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60 -and @(Win 'capture').Count -eq 2)
+Remove-Item "$cap\Impr ecran.png"; Start-Sleep 1; Copy-Item $f1.FullName "$cap\Impr ecran.png"; Start-Sleep 3; Check 'une nouvelle capture prend la place' (@(Win 'capture').Count -eq 3)
 
 # L'ouvrir et l'annoter
-Click-Row 'Ouvrir'; Start-Sleep 2; $ed = @(Win 'editor')[0]; Check 'l''éditeur s''ouvre' ([bool]$ed); $z = $ed.Current.BoundingRectangle; "Éditeur : $z"
+Open-Last; Start-Sleep 2; $ed = @(Win 'editor')[0]; Check 'l''éditeur s''ouvre' ([bool]$ed); $z = $ed.Current.BoundingRectangle; "Éditeur : $z"
 $cx = [int]($z.X + $z.Width / 2); $cy = [int]($z.Y + $z.Height / 2 + 40)
 Glide ($cx - 300) ($cy - 150) ($cx - 100) ($cy - 60)
 Click-Tile 'tool-arrow'; Glide ($cx - 250) ($cy + 120) ($cx - 60) ($cy + 20)
@@ -300,7 +307,7 @@ $i0 = [Drawing.Bitmap]::FromFile($f1.FullName); $i1 = [Drawing.Bitmap]::FromFile
 foreach ($y in 0..29) { foreach ($x in 0..39) { if ($i0.GetPixel($x * 10, $y * 10) -ne $i1.GetPixel($x * 10, $y * 10)) { $diff++ } } }; "Points changés : $diff / 1200"; $i0.Dispose(); $i1.Dispose(); Check 'les annotations sont dans le fichier' ($diff -gt 60)
 Click-Tile 'tool-crop'; Glide ($cx - 200) ($cy - 100) ($cx + 100) ($cy + 50); Shot '47-recadre'
 Add-Type 'using System; using System.Runtime.InteropServices; public static class Z { [DllImport("user32")] static extern IntPtr GetWindow(IntPtr h, int c); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); public static bool Glass(IntPtr h) { IntPtr o = GetWindow(h, 4), n = GetWindow(h, 2); while (n != IntPtr.Zero && n != o && !IsWindowVisible(n)) n = GetWindow(n, 2); return o != IntPtr.Zero && n == o; } }'
-$eh = [IntPtr]$ed.Current.NativeWindowHandle; Check 'le verre est juste sous l''éditeur' ([Z]::Glass($eh)); Click-At 600 170; Click-At ([int]$z.X + 60) ([int]$z.Y + 16); Check 'et le reste quand on y revient' ([Z]::Glass($eh))
+$eh = [IntPtr]$ed.Current.NativeWindowHandle; Check 'le verre est juste sous l''éditeur' ([Z]::Glass($eh)); Click-At 600 170; Open-Last; Start-Sleep 1; Check 'rouvrir la même capture ramène l''éditeur' (@(Win 'editor').Count -eq 1); Check 'et le verre suit' ([Z]::Glass($eh))
 Click-Row 'Agrandir'; Start-Sleep 1; $g = @(Win 'editor')[0].Current.BoundingRectangle; $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; "Agrandi : $g ; place libre : $wa"; Check 'agrandi sans couvrir le dock' ($g.X -eq $wa.X -and $g.Y -eq $wa.Y -and $g.Width -eq $wa.Width -and $g.Height -eq $wa.Height); Shot '56-editeur-agrandi'
 Click-Row 'Agrandir'; Start-Sleep 1; Check 'puis remis à sa taille' (@(Win 'editor')[0].Current.BoundingRectangle -eq $z)
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Opacity 0; Shot '57-opacite-reglages'; Outside; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '58-opacite-0-partout'; Click-At ([int]$z.X + 60) ([int]$z.Y + 16)

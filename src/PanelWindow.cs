@@ -133,7 +133,7 @@ namespace Docks
         }
         public static Button Icon(string glyph, string name, Action click, double size = 15)
         {
-            var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Row"], Width = 36, MinHeight = 32, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = name };
+            var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Row"], Width = 36, MinHeight = 32, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
             AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
         }
 

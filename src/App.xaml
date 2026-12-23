@@ -191,7 +191,7 @@
     <DataTemplate x:Key="AppTemplate">
       <DockPanel Height="34">
         <Button DockPanel.Dock="Right" Style="{StaticResource Row}" MinHeight="28" Width="28" Padding="0" Tag="pin" HorizontalContentAlignment="Center"
-                AutomationProperties.Name="{Binding PinHelp}" ToolTip="{Binding PinHelp}">
+                AutomationProperties.Name="{Binding PinHelp}">
           <TextBlock Text="{Binding PinGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="12" Foreground="{DynamicResource Accent}"/>
         </Button>
         <Image Source="{Binding Icon, IsAsync=True}" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>

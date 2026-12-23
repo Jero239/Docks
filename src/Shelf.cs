@@ -43,12 +43,12 @@ namespace Docks
         {
             RenderOptions.SetBitmapScalingMode(thumb, BitmapScalingMode.HighQuality);
             if (!Set(file)) throw new InvalidDataException(file);
-            var clip = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Width = 204, Height = 130, Child = thumb, Cursor = Cursors.Hand, ToolTip = "Glisse-la où tu veux, ou clique pour l'ouvrir" };
+            var clip = new Border { CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Width = 204, Height = 130, Child = thumb, Cursor = Cursors.Hand };
             clip.SetResourceReference(Border.BackgroundProperty, "Fill");
             var edit = Ui.Pill("Ouvrir", Edit); edit.MinHeight = 28;
             Button Small(string g, string n, Action a) => Ui.Icon(g, n, a, 13).With(b => { b.Width = 30; b.MinHeight = 28; });
             var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false }; foot.Children.Add(edit);
-            foreach (var b in new[] { Small("\uE711", "Retirer d'ici (le fichier reste dans Images)", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", "Copier l'image", () => { if (Alive()) Shots.Copy(Shots.Load(path)); }) })
+            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", "Copier l'image", () => { if (Alive()) Shots.Copy(Shots.Load(path)); }) })
             { DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
             Body = Ui.Stack(clip, foot);
 
@@ -63,13 +63,19 @@ namespace Docks
         bool Alive() { if (File.Exists(path)) return true; Dismiss(true); return false; }
         void Edit() { if (Alive()) Editor.Open(path); }
 
-        void Drag() { if (!Alive()) return; Opacity = .5; try { Dragging.File(this, path, thumb.Source, DragDropEffects.Copy); } finally { Opacity = 1; } } // copie seulement : on peut la déposer plusieurs fois
+        /// <summary>Une fois déposée quelque part, elle s'en va par la droite ; lâchée dans le vide, elle reste.</summary>
+        void Drag()
+        {
+            if (!Alive()) return;
+            var done = DragDropEffects.None; Opacity = .5; try { done = Dragging.File(this, path, thumb.Source, DragDropEffects.Copy); } finally { Opacity = 1; }
+            if (done != DragDropEffects.None) Dismiss(true);
+        }
     }
 
     /// <summary>Glisser un fichier hors du dock, avec sa miniature qui suit la souris.</summary>
     static class Dragging
     {
-        public static void File(UIElement from, string path, ImageSource image, DragDropEffects allowed)
+        public static DragDropEffects File(UIElement from, string path, ImageSource image, DragDropEffects allowed)
         {
             // Les clics traversent la miniature, pour déposer sur ce qui est dessous.
             var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = new Image { Source = image, MaxWidth = 150, MaxHeight = 100 } };
@@ -77,8 +83,8 @@ namespace Docks
             void Follow() { Native.GetCursorPos(out var p); Native.SetWindowPos(h, Native.HWND_TOPMOST, p.X + 14, p.Y + 14, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); }
             GiveFeedbackEventHandler move = (s, e) => { Follow(); e.UseDefaultCursors = true; e.Handled = true; };
             Follow(); ghost.Show(); from.GiveFeedback += move;
-            try { DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, new[] { path }), allowed); }
-            catch (Exception e) { Log.Write("Glisser un fichier", e); }
+            try { return DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, new[] { path }), allowed); }
+            catch (Exception e) { Log.Write("Glisser un fichier", e); return DragDropEffects.None; }
             finally { from.GiveFeedback -= move; ghost.Close(); }
         }
     }

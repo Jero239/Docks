@@ -146,7 +146,6 @@ namespace Docks
             if (has("awake"))
             {
                 rAwake = Small("\uEC32", "Éveillé", "Garder l'écran allumé", "awake", () => { Awake.Set(!Awake.Active); Show(); });
-                rAwake.ToolTip = "Garder l'écran allumé. Clic droit : choisir une durée.";
                 rAwake.MouseRightButtonUp += (s, e) => { e.Handled = true; go(Durations); };
             }
             rMic = Small("\uE720", "Micro", "Micro", "mic", () => { Audio.MicMuted = !Audio.MicMuted; Show(); });
@@ -226,7 +225,7 @@ namespace Docks
         {
             var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false, open = false; Slider vol = null; Button mute = null;
             vol = Ui.Level("Volume", "\uE995", 0, 1, Math.Max(0, Audio.Volume), v => { if (self) return; Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); });
-            mute = new Button { Style = (Style)Application.Current.Resources["Row"], Width = 26, MinHeight = 24, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "Couper ou remettre le son" };
+            mute = new Button { Style = (Style)Application.Current.Resources["Row"], Width = 26, MinHeight = 24, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetName(mute, "Couper le son"); AutomationProperties.SetAutomationId(mute, "cc-mute"); mute.Click += (s, e) => { Audio.Muted = !Audio.Muted; Update(); };
             void Update()
             {
@@ -279,7 +278,7 @@ namespace Docks
                         if (i++ < 5) icons.Children.Add(AppIcon(a.Exe, 18).With(x => x.Margin = new Thickness(5, 0, 0, 0)));
                         var name = Apps.Describe(a.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(a.Exe);
                         var s = Ui.Level("Volume de " + name, "\uE995", 0, 1, a.Volume, v => { if (!self) Audio.SetApp(a.Exe, (float)v, false); });
-                        var b = new Button { Content = AppIcon(a.Exe, 24), Style = (Style)Application.Current.Resources["Row"], Width = 34, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(-4, 0, 8, 0), ToolTip = "Couper ou remettre " + name };
+                        var b = new Button { Content = AppIcon(a.Exe, 24), Style = (Style)Application.Current.Resources["Row"], Width = 34, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(-4, 0, 8, 0) };
                         AutomationProperties.SetName(b, "Couper " + name); b.Click += (o, e) => { var c = Audio.Apps().FirstOrDefault(x => x.Exe == a.Exe); if (c != null) Audio.SetApp(a.Exe, c.Volume, !c.Muted); Update(); };
                         list.Children.Add(new DockPanel { Margin = new Thickness(0, 10, 0, 0) }.With(d => { d.Children.Add(b); d.Children.Add(Ui.Stack(Ui.Text(name, 12).With(t => t.Margin = new Thickness(0, 0, 0, 4)), s)); }));
                         rows.Add((a.Exe, s, b));
@@ -323,7 +322,7 @@ namespace Docks
                 gc.Values = Perf.Cpu; gg.Values = Perf.Gpu; gm.Values = Perf.Ram;
             }
             Update(); w.Refresh += Update;
-            var b = Plain(g, "Performances, ouvrir le Gestionnaire des tâches", "cc-perf", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }); b.Margin = new Thickness(-6, -3, -6, -3); b.ToolTip = "Ouvrir le Gestionnaire des tâches";
+            var b = Plain(g, "Performances, ouvrir le Gestionnaire des tâches", "cc-perf", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }); b.Margin = new Thickness(-6, -3, -6, -3);
             return Card(b);
         }
 
