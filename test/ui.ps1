@@ -346,8 +346,16 @@ function Clip-Names { @(Clip-Rows | % { $_.Current.Name }) }
 function Stored { @(Get-ChildItem $dir -Filter *.clip -ErrorAction SilentlyContinue).Count }
 function Copy-Text($s) { $CB::SetText($s); Start-Sleep -Milliseconds 700 }
 $n0 = Stored; "Déjà gardé au départ : $n0"
-$np = Get-Process notepad | ? MainWindowHandle -ne 0 | Select-Object -First 1; $nw = $A::FromHandle($np.MainWindowHandle)
-function Note { $e = $nw.FindFirst($T::Descendants, (New-Object Windows.Automation.OrCondition (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Document)))); $v = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } else { $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) } }
+# Le texte du Bloc-notes, demandé directement à sa zone de saisie
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class NP { delegate bool E(IntPtr h, IntPtr l); [DllImport("user32")] static extern IntPtr WindowFromPoint(long p); [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder s);
+  [DllImport("user32", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  public static IntPtr At(int x, int y) { return WindowFromPoint(((long)y << 32) | (uint)x); }
+  public static string Class(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
+  public static string Text(IntPtr h) { var s = new StringBuilder(20000); SendMessage(h, 13, (IntPtr)20000, s); return s.ToString(); } }
+"@
+$zone = [NP]::At(700, 500); "Zone de saisie : $([NP]::Class($zone))"; Check 'le Bloc-notes est prêt' ([NP]::Class($zone) -like '*Edit*'); function Note { [NP]::Text($zone) }
 
 Copy-Text 'Premier texte copié'; Copy-Text "Deuxième texte copié,`r`nsur deux lignes"
 $bmp = New-Object Drawing.Bitmap 640, 360; $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::SteelBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 200, 60, 240, 240); $CB::SetImage($bmp); Start-Sleep 1
