@@ -340,14 +340,23 @@ $n = @(Win 'notif')[0]; Start-Sleep 1; $x0 = $n.Current.BoundingRectangle.X; $ma
 if ($Partie -in 0, 3) {
 # 5. Notification, puis un faux jeu : fenêtre sans bord qui couvre tout l'écran
 $go = "$env:TEMP\jeu.txt"; Remove-Item $go -ErrorAction SilentlyContinue
-$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; while (-not (Test-Path '$go')) { Start-Sleep -Milliseconds 100 }; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$f.BackColor = 'DarkGreen'; `$f.TopMost = `$true; `$t = New-Object Windows.Forms.Timer; `$t.Interval = 200; `$t.Add_Tick({ if (-not (Test-Path '$go')) { `$f.Close() } }); `$t.Start(); [void]`$f.ShowDialog()"
+function Jeu { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; while (-not (Test-Path '$go')) { Start-Sleep -Milliseconds 100 }; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; `$f.BackColor = 'DarkGreen'; `$f.TopMost = `$true; `$t = New-Object Windows.Forms.Timer; `$t.Interval = 200; `$t.Add_Tick({ if (-not (Test-Path '$go')) { `$f.Close() } }); `$t.Start(); [void]`$f.ShowDialog()" }
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Fg { [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); public static uint Pid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; } }'
+# Lance la partie : attend que le jeu couvre l'écran, puis clique dedans pour qu'il passe au premier plan.
+function Jouer($g) { Set-Content $go 1; $t0 = Get-Date; do { Start-Sleep -Milliseconds 100; $g.Refresh(); $ouvert = $g.MainWindowHandle -ne 0 } until ($ouvert -or ((Get-Date) - $t0).TotalSeconds -gt 15); "Jeu ouvert en $([int]((Get-Date) - $t0).TotalMilliseconds) ms" | Out-Host; Click-At 700 500; Check 'le jeu est au premier plan' ([Fg]::Pid() -eq $g.Id) | Out-Host }
+$jeu = Jeu
 Start-Sleep 3; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Shot '18-reglages'
 Check 'pas de notification au départ' (-not (Toast-On))
 Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Check 'la notification s''affiche' (Toast-On); Shot '19-notification'
 Outside; Start-Sleep 1; Check 'elle reste quand on clique ailleurs' (Toast-On); Shot '20-notification-seule'
-Set-Content $go 1; Start-Sleep 1; Click-At 700 500; Start-Sleep 1; Shot '21-en-jeu'
+Jouer $jeu; Start-Sleep 1; Shot '21-en-jeu'
 Check 'en jeu : pas de notification' (-not (Toast-On)); Check 'en jeu : pas de dock' (-not (Tile 'settings'))
 Remove-Item $go; Start-Sleep 3; Check 'après le jeu : le dock revient' ([bool](Tile 'settings'))
+foreach ($i in 1..5) {
+  $jeu = Jeu; Start-Sleep 2; Jouer $jeu; $t0 = Get-Date; while ((Tile 'settings') -and ((Get-Date) - $t0).TotalSeconds -lt 6) { Start-Sleep -Milliseconds 50 }
+  $ms = [int]((Get-Date) - $t0).TotalMilliseconds; "Partie $i : dock caché $ms ms après le clic (plus 700)"; Check "partie $i : le dock se cache vite" ($ms -lt 1500)
+  Remove-Item $go; $t0 = Get-Date; while (-not (Tile 'settings') -and ((Get-Date) - $t0).TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }; Check "partie $i : il revient" ([bool](Tile 'settings'))
+}
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Row 'Notifications*'; Start-Sleep 1; Click-Row 'Voir un exemple*'; Outside; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
 
 # 5 bis. Raccourci clavier
