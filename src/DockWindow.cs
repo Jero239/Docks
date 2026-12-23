@@ -102,7 +102,7 @@ namespace Docks
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
         void Rest()
         {
-            MainDocks.Start(this); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
+            MainDocks.Start(this); Shade.Start(); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
         }
 

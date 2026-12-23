@@ -101,7 +101,7 @@ namespace Docks
         public static void SignOut() => Shell.Hidden("shutdown.exe", "/l");
     }
 
-    class Screen_ { public string Name; public int Value, Min, Max; public Func<int, bool> Write; }
+    class Screen_ { public string Name; public int Value, Min, Max; public bool Soft; public Func<int, bool> Write; }
 
     /// <summary>Luminosité : écrans externes (DDC/CI) et écran intégré (WMI). Lent, donc jamais sur le fil de l'interface.</summary>
     static class Brightness
@@ -110,6 +110,7 @@ namespace Docks
         static readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         // Juste après un changement, beaucoup d'écrans donnent encore l'ancienne valeur.
         static readonly Dictionary<string, (int v, DateTime at)> recent = new Dictionary<string, (int, DateTime)>();
+        static readonly Dictionary<string, (uint min, uint cur, uint max)> known = new Dictionary<string, (uint, uint, uint)>();
         /// <summary>Change quand un mode a touché à la luminosité : les curseurs affichés se relisent.</summary>
         public static int Stamp;
 
@@ -121,20 +122,23 @@ namespace Docks
             {
                 EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hm, IntPtr dc, ref RECT r, IntPtr l) =>
                 {
-                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n) || n == 0) return true;
-                    var arr = new PHYSICAL_MONITOR[n];
-                    if (!GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) return true;
                     var mi = new MONITORINFOEX { size = Marshal.SizeOf<MONITORINFOEX>() };
-                    string model = GetMonitorInfo(hm, ref mi) && names.TryGetValue(mi.device, out var nm) && nm != "" ? nm : null;
+                    bool who = GetMonitorInfo(hm, ref mi); string model = who && names.TryGetValue(mi.device, out var nm) && nm != "" ? nm : null; int had = list.Count;
+                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n)) n = 0; var arr = new PHYSICAL_MONITOR[n]; if (n > 0 && !GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) n = 0;
                     for (int i = 0; i < n; i++)
                     {
-                        if (GetMonitorBrightness(arr[i].h, out var min, out var cur, out var max) && max > min)
+                        // Un écran occupé peut ne pas répondre du premier coup ; s'il l'a déjà fait, on garde ce qu'il avait dit.
+                        uint min = 0, cur = 0, max = 0; bool said = false; var key = mi.device + "|" + i; for (int t = 0; t < 3 && !said; t++) { if (t > 0) Thread.Sleep(60); said = GetMonitorBrightness(arr[i].h, out min, out cur, out max) && max > min; }
+                        if (said) known[key] = (min, cur, max); else if (known.TryGetValue(key, out var k)) { (min, cur, max) = k; said = true; }
+                        if (said)
                         {
                             int idx = i;
                             list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = (int)min, Max = (int)max, Value = (int)cur, Write = v => WriteDdc(hm, idx, v) });
                         }
                     }
-                    DestroyPhysicalMonitors(n, arr);
+                    if (n > 0) DestroyPhysicalMonitors(n, arr); if (!who) return true; var device = mi.device;
+                    if (list.Count > had) Shade.Clear(device); // il se règle lui-même
+                    else list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = Shade.Least, Max = 100, Value = Shade.Level(device), Write = v => Shade.Set(device, v), Soft = model == null });
                     return true;
                     string Unique(string x) { var y = x; for (int k = 2; list.Any(s => s.Name == y); k++) y = $"{x} ({k})"; return y; }
                 }, IntPtr.Zero);
@@ -144,7 +148,9 @@ namespace Docks
             {
                 using (var s = new ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
                     foreach (var o in s.Get())
-                        list.Insert(0, new Screen_ { Name = "Écran intégré", Min = 0, Max = 100, Value = Convert.ToInt32(o["CurrentBrightness"]), Write = WriteWmi });
+                    {
+                        list.RemoveAll(x => x.Soft); list.Insert(0, new Screen_ { Name = "Écran intégré", Min = 0, Max = 100, Value = Convert.ToInt32(o["CurrentBrightness"]), Write = WriteWmi });
+                    }
             }
             catch (ManagementException) { /* pas d'écran intégré */ }
             catch (COMException) { }
