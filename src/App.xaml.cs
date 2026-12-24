@@ -24,20 +24,21 @@ namespace Docks
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
-            DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; };
+            DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; if (a.Exception.HResult == Revive.RenderThreadFailure) Revive.Restart("affichage perdu"); };
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, a) => { Log.Write("Erreur de tâche", a.Exception); a.SetObserved(); };
 
             if (e.Args.Contains("--diagnostic")) { Diagnostic(); Shutdown(); return; }
 
             if (e.Args.Contains(FolderIcons.All) || e.Args.Contains(FolderIcons.None)) { FolderIcons.Admin(e.Args.Contains(FolderIcons.All)); Shutdown(); return; }
 
-            if (!e.Args.Contains("--updated") && Updater.Better() is string better)
+            bool again = Revive.Asked(e.Args);
+            if (!again && !e.Args.Contains("--updated") && Updater.Better() is string better)
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better) { UseShellExecute = false }).Dispose(); Shutdown(); return; }
                 catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
 
             single = new Mutex(true, "Docks.SingleInstance", out var first);
             bool updated = e.Args.Contains("--updated");
-            if (!first && updated) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancienne version se ferme
+            if (!first && (updated || again)) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancien dock se ferme
             if (!first) { Shutdown(); return; }
 
             if (updated) Updater.Better(); // la retient comme la bonne copie
@@ -51,6 +52,7 @@ namespace Docks
             dock = new DockWindow(updated);
             dock.Show();
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(MouseBattery.Start));
+            Revive.Watch(); if (again) Revive.Resume(e.Args);
             if (updated)
             {
                 dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"La version {Updater.Current.ToString(3)} est installée.");

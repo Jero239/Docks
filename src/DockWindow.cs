@@ -120,6 +120,7 @@ namespace Docks
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
                 if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
+                if (m == 0x31E /*WM_DWMCOMPOSITIONCHANGED*/) Revive.Restart("affichage de Windows redémarré");
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -185,7 +186,13 @@ namespace Docks
             base.OnClosed(e);
         }
 
-        public void Quit() { Recorder.Finish(); Notes.Finish(); Shortcuts.Listen(false); peek?.Dismiss(false); Taskbar.Restore(); MainDocks.Stop(); Voicemeeter.Leave(); Shelf.Clear(); Toast.Clear(); WindowsToasts.Restore(); settle.Stop(); Settings.Save(); History.Finish(); Awake.Set(false); Close(); Application.Current.Shutdown(); }
+        public void Quit()
+        {
+            // Chaque étape à part : si l'une rate (affichage perdu), les autres remettent quand même Windows comme avant.
+            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
+                try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
+            Application.Current.Shutdown();
+        }
         public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };

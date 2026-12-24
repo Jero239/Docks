@@ -1239,6 +1239,24 @@ Etape { Outil 'files'; Attendre 'le bouton des Outils aussi' { @(Win 'files').Co
 Etape { Ouvrir 'keys'; Shot 'SKE-reglages'; Click-Named 'Fichiers du dock (Win + E)'; Fermer; Keys 0x5B 0x45; Attendre 'réglage coupé : Win + E rend l''Explorateur' { @((New-Object -ComObject Shell.Application).Windows()).Count -eq 1 }; Check 'sans Fichiers' (@(Win 'files').Count -eq 0); @((New-Object -ComObject Shell.Application).Windows())[0].Quit() }
 if ($rates.Count) { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue; throw "ÉCHEC : $($rates -join ' / ')" }
 }
+if ($Partie -eq 18) {
+# La carte graphique redémarre : le dock se relance entièrement, et reprend où il en était
+function Docks-La { @(Get-CimInstance Win32_Process -Filter "Name='Docks.exe'" | ? { $_.CommandLine -notlike '*--garde*' }) }
+function Relance($quoi, $delai) {
+  $t0 = Get-Date; $vieux = $p.Id; $neuf = $null
+  while (((Get-Date) - $t0).TotalSeconds -lt $delai) { $neuf = @(Docks-La | ? { $_.ProcessId -ne $vieux })[0]; if ($neuf -and -not (Get-Process -Id $vieux -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 300 }
+  "$quoi : $([int]((Get-Date) - $t0).TotalSeconds) s ; $((Docks-La | % { "$($_.ProcessId) $($_.CommandLine -replace '^.*Docks.exe"?')" }) -join ' | ')"; Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 3
+  $script:relance = [bool]$neuf -and -not (Get-Process -Id $vieux -ErrorAction SilentlyContinue)
+  if ($neuf) { $script:p = Get-Process -Id $neuf.ProcessId; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; Start-Sleep 8 }
+}
+function Dessine { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $r = (Tile 'settings').Current.BoundingRectangle; $b = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height); $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $b.Size); $n = 0; for ($x = 0; $x -lt $b.Width; $x += 2) { for ($y = 0; $y -lt $b.Height; $y += 2) { $q = $b.GetPixel($x, $y); if ($q.R -gt 190 -and $q.G -gt 190 -and $q.B -gt 190) { $n++ } } }; $n } # les traits blancs de l'icône
+$traits = Dessine; "Icône des Paramètres : $traits points clairs"; Click-Tile 'settings'; Start-Sleep 2; Click-Tile 'cc-mode-0'; Start-Sleep 3; Check 'mode Jeu activé' ((State 'cc-mode-0') -eq 'activé'); Outside; Start-Sleep 1; $avant = @(Docks-La).Count
+Stop-Process -Name dwm -Force; Relance 'Affichage de Windows arrêté' 60; Shot 'SR1-affichage'; Check 'le dock se relance quand l''affichage de Windows redémarre' $relance; Check 'un seul dock' (@(Docks-La).Count -eq 1)
+$n = Dessine; "Icône des Paramètres : $n points clairs"; Check 'ses icônes se voient' ($n -gt 10 -and $n -gt $traits / 2)
+Click-Tile 'settings'; Start-Sleep 3; Shot 'SR2-mode'; Check 'le mode en cours est repris' ((State 'cc-mode-0') -eq 'activé' -and (State 'cc-dnd') -eq 'activé' -and (State 'cc-awake') -eq 'activé'); Click-Tile 'cc-mode-0'; Start-Sleep 3; Check 'et se quitte comme avant' ((State 'cc-dnd') -eq 'désactivé' -and (State 'cc-awake') -eq 'désactivé'); Outside; Start-Sleep 1
+Keys 0x5B 0x11 0x10 0x42; Relance 'Win + Ctrl + Maj + B' 60; Shot 'SR3-raccourci'; Check 'Win + Ctrl + Maj + B le relance aussi' $relance; Check 'toujours un seul dock' (@(Docks-La).Count -eq 1); Check 'et ses icônes aussi' ((Dessine) -gt 10)
+$cartes = @(Get-PnpDevice -Class Display -PresentOnly); $cartes | % { "Carte : $($_.FriendlyName) ; $($_.InstanceId)" }; $cartes | % { pnputil /restart-device "$($_.InstanceId)" }; Relance 'Carte graphique redémarrée' 60; Shot 'SR4-carte'
+}
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
@@ -1246,5 +1264,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable' } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

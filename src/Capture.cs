@@ -73,6 +73,7 @@ namespace Docks
                 if (down && eaten == 0 && key == 0x45 && FilesOn && win && plain) { eaten = key; keybd_event(Folders, 0, 0, IntPtr.Zero); keybd_event(Folders, 0, 2, IntPtr.Zero); return (IntPtr)1; }
                 // Espace montre le fichier choisi, sauf au milieu d'un mot : l'Explorateur cherche alors le nom qu'on tape.
                 if (down && eaten == 0 && GlanceOn && plain && !win && !repeat && (Docks.Glance.On ? (key == 0x20 || key == 0x1B) && Docks.Glance.Mine() : key == 0x20 && Environment.TickCount - typed > 1000 && Docks.Glance.InFiles())) { eaten = key; Run(Glance); return (IntPtr)1; }
+                if (down && !repeat && key == 0x42 && win && Held(0x10) && Held(0x11) && !Held(0x12)) Revive.Restart("Win + Ctrl + Maj + B"); // Windows, lui, redémarre la carte graphique
                 if (down && key >= 0x30 && key <= 0x5A) typed = Environment.TickCount;
                 if (down && (key == 0x56 && Held(0x11) || key == 0x2D && Held(0x10)) && !Held(0x12) && !Held(0x5B) && !Held(0x5C)) Run(Pasted);
                 if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) Again();
