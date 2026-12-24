@@ -120,7 +120,7 @@ function Tile($id) {
 # Un faux lecteur de musique (test/lecteur.cs) ; Boutons donne ceux qu'il a reçus depuis la dernière fois.
 function Lecteur {
   Add-Type -AssemblyName System.Drawing; $img = New-Object Drawing.Bitmap 600, 600; $g = [Drawing.Graphics]::FromImage($img); $g.Clear([Drawing.Color]::MidnightBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 120, 120, 360, 360); $img.Save("$env:TEMP\pochette.png")
-  $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $m = "$env:WINDIR\System32\WinMetadata"; & "$f\csc.exe" /nologo /codepage:65001 "/out:$env:TEMP\Lecteur.exe" "/r:$f\System.Runtime.dll" "/r:$f\System.Threading.Tasks.dll" "/r:$f\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$f\System.Runtime.WindowsRuntime.dll" "/r:$m\Windows.Foundation.winmd" "/r:$m\Windows.Media.winmd" "/r:$m\Windows.Storage.winmd" "$PSScriptRoot\lecteur.cs" | Out-Host
+  $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $m = "$env:WINDIR\System32\WinMetadata"; & "$f\csc.exe" /nologo /codepage:65001 "/out:$env:TEMP\Lecteur.exe" "/r:$f\System.Runtime.dll" "/r:$f\System.Threading.Tasks.dll" "/r:$f\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$m\Windows.Foundation.winmd" "/r:$m\Windows.Media.winmd" "/r:$m\Windows.Storage.winmd" "$PSScriptRoot\lecteur.cs" | Out-Host
   Remove-Item "$env:TEMP\pause", "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; Start-Process "$env:TEMP\Lecteur.exe" "`"$env:TEMP\pochette.png`" `"$env:TEMP\pause`" `"$env:TEMP\boutons.txt`"" -PassThru -WindowStyle Hidden
 }
 function Boutons { Start-Sleep 1; $b = "$(Get-Content "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue)".Trim(); Remove-Item "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; "Boutons reçus : $b" | Out-Host; $b }
