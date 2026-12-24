@@ -236,8 +236,8 @@ namespace Docks
         POINT? grip; POINT from; bool moved;
         void Drag()
         {
-            if (grip == null || Settings.Current.WidgetsLocked) return; Native.GetCursorPos(out var p); int dx = p.X - grip.Value.X, dy = p.Y - grip.Value.Y; if (!moved && Math.Sqrt(dx * dx + dy * dy) < 6 * K) return;
-            moved = true; int x = from.X + dx, y = from.Y + dy; Widgets.Snap(this, ref x, ref y); Put(x, y);
+            if (grip == null) return; Native.GetCursorPos(out var p); int dx = p.X - grip.Value.X, dy = p.Y - grip.Value.Y; if (!moved && Math.Sqrt(dx * dx + dy * dy) < 6 * K) return;
+            moved = true; if (Settings.Current.WidgetsLocked) return; /*bloqué : il ne bouge pas, et ce n'est pas un clic non plus*/ int x = from.X + dx, y = from.Y + dy; Widgets.Snap(this, ref x, ref y); Put(x, y);
         }
         void Let() { if (grip == null) return; grip = null; ReleaseMouseCapture(); if (!moved) return; Spot.X = Area.X; Spot.Y = Area.Y; Settings.Save(); }
 

@@ -134,15 +134,18 @@ namespace Docks
             }
         }
 
-        /// <summary>Vrai si l'image a un liseré de même couleur sur ses quatre bords et du vide juste à l'intérieur.</summary>
+        /// <summary>Vrai si l'image n'est qu'un cadre au ras des bords, vide juste à l'intérieur, avec une petite icône au milieu.</summary>
         static bool Framed(BitmapSource b)
         {
-            int w = b.PixelWidth, h = b.PixelHeight;
-            if (b.Format != PixelFormats.Pbgra32 || w < 40) return false;
-            var p = new int[w * h]; b.CopyPixels(p, w * 4, 0);
-            int top = p[w / 2], left = p[h / 2 * w], right = p[h / 2 * w + w - 1], bottom = p[(h - 1) * w + w / 2];
-            if ((top >> 24 & 255) < 40 || top != left || top != right || top != bottom) return false;
-            return (p[(h / 16 + 1) * w + w / 2] >> 24 & 255) == 0;
+            int w = b.PixelWidth, h = b.PixelHeight; if (b.Format != PixelFormats.Pbgra32 || w < 24 || w != h) return false;
+            var p = new int[w * h]; b.CopyPixels(p, w * 4, 0); int A(int x, int y) => p[y * w + x] >> 24 & 255; int edge = Math.Max(2, w / 32), inside = w / 8;
+            for (int k = 1; k < 8; k++)
+            {
+                int at = k * w / 8; int Most(Func<int, int> a) => Enumerable.Range(0, edge).Max(a);
+                if (Math.Min(Math.Min(Most(d => A(at, d)), Most(d => A(at, h - 1 - d))), Math.Min(Most(d => A(d, at)), Most(d => A(w - 1 - d, at)))) < 25) return false; // le trait fait tout le tour
+                if (Math.Max(Math.Max(A(at, inside), A(at, h - 1 - inside)), Math.Max(A(inside, at), A(w - 1 - inside, at))) > 12) return false;
+            }
+            return true;
         }
 
         static BitmapSource FromHBitmap(IntPtr hbm)
