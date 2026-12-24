@@ -74,13 +74,13 @@ namespace Docks
         [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class TaskbarList { }
 
         static ITaskbarList bar; static readonly HashSet<IntPtr> gone = new HashSet<IntPtr>(); static bool failed;
-        static volatile bool some, switching, unknown; static readonly System.Threading.ManualResetEventSlim back = new System.Threading.ManualResetEventSlim();
+        static volatile bool some, switching, unknown; static volatile int last; static readonly System.Threading.ManualResetEventSlim back = new System.Threading.ManualResetEventSlim();
 
         /// <summary>Appelé à chaque relevé des fenêtres : Windows remet parfois un bouton de lui-même, on le retire donc à nouveau.</summary>
         public static void Without(IEnumerable<IntPtr> windows)
         {
             var want = new HashSet<IntPtr>(windows); if (failed || want.Count == 0 && gone.Count == 0) return;
-            if (switching) { if (Choosing()) return; switching = false; }
+            if (switching) { if (Choosing()) last = Environment.TickCount; if (Environment.TickCount - last < 600) return; switching = false; } // Windows note la fenêtre choisie un peu après : ses boutons restent jusque-là
             try
             {
                 if (bar == null)
@@ -97,12 +97,12 @@ namespace Docks
         }
         public static void Restore() { switching = false; Without(new IntPtr[0]); }
 
-        static readonly Native.WinEventProc front = (hk, ev, h, obj, child, thread, time) => unknown = !switching && gone.Contains(h); // gardé ici pour ne pas être libéré
+        static readonly Native.WinEventProc front = (hk, ev, h, obj, child, thread, time) => { last = Environment.TickCount; unknown = !switching && gone.Contains(h); }; // gardé ici pour ne pas être libéré
         /// <summary>Alt + Tab ou Win + Tab vient d'être pressé, et Windows ne le sait pas encore. Appelé sur le fil du clavier, qui attend un court instant.</summary>
         /// <returns>Vrai si Windows va choisir la fenêtre de devant au lieu de la précédente : il faut un Tab de plus.</returns>
         public static bool BeforeSwitch()
         {
-            if (!some || switching) return false; switching = true; back.Reset();
+            last = Environment.TickCount; if (!some || switching) return false; switching = true; back.Reset();
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, new Action(() =>
             {
                 try { foreach (var h in gone) if (Native.IsWindowVisible(h)) bar.AddTab(h); } catch (Exception e) { Log.Write("Alt + Tab", e); }
