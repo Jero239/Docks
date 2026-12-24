@@ -702,8 +702,8 @@ Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirs
 Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
 if ($m.Count) {
   # Coup d'œil sur cette vidéo : elle se lit sans s'ouvrir
-  Explorer-Sur $m[0].FullName; Keys 0x20; Start-Sleep 2; $t1 = (Dans-Apercu 'glance-time').Current.Name; Shot '9C-coup-doeil-video'; Start-Sleep 2; $t2 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $t1 puis $t2"
-  Check 'le coup d''œil lit la vidéo' ($t1 -match '/ 0:' -and $t2 -ne $t1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+  Explorer-Sur $m[0].FullName; Keys 0x20; Start-Sleep 2; $avant1 = (Dans-Apercu 'glance-time').Current.Name; Shot 'S9C-coup-doeil-video'; Start-Sleep 2; $apres1 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $avant1 puis $apres1"
+  Check 'le coup d''œil lit la vidéo' ($avant1 -match '/ 0:' -and $apres1 -ne $avant1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
 }
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
