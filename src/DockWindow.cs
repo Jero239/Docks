@@ -61,8 +61,10 @@ namespace Docks
         double ColumnWidth => baseSize + 2 * Pad;
 
         readonly bool updated;
+        public static DockWindow Here { get; private set; }
         public DockWindow(bool updated)
         {
+            Here = this;
             this.updated = updated;
             Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
@@ -117,7 +119,7 @@ namespace Docks
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
-                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else OpenSettings(); }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -190,6 +192,8 @@ namespace Docks
         public void IconsChanged() { MainDocks.IconsChanged(); foreach (var t in tiles) t.Repaint?.Invoke(); }
         /// <summary>Repasse les docks devant tout : Mission Control ne couvre qu'elle-même et les fenêtres.</summary>
         public void Raise() { if (!hiddenForGame) { EndPeek(); foreach (var h in new[] { main.Drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); } MainDocks.Raise(); }
+        /// <summary>Un dossier s'ouvre dans la fenêtre Fichiers, si on l'a choisi ; le reste, avec son application.</summary>
+        public void OpenFile(string path) { if (S.Files && System.IO.Path.IsPathRooted(path) && System.IO.Directory.Exists(path)) Finder.Open(this, path); else System.Threading.Tasks.Task.Run(() => Shell.Open(path)); }
         public void ShowMission() { if (hiddenForGame || Snip.Open || Scroller.On) return; panel?.Dismiss(); PanelWindow.Vanish(); Mission.Toggle(this); }
 
         /// <summary>Les icônes des dossiers de Windows suivent le réglage.</summary>
@@ -425,7 +429,7 @@ namespace Docks
         {
             var path = t.Fav?.Path ?? t.Windows.FirstOrDefault()?.Exe; if (path == null) return;
             t.BounceStart = clock.Elapsed.TotalSeconds; Wake();
-            System.Threading.Tasks.Task.Run(() => Shell.Open(path));
+            OpenFile(path);
         }
         void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "music") track?.Toggle(); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
 
@@ -493,10 +497,10 @@ namespace Docks
         /// <summary>La recherche, sur l'écran où se trouve la souris.</summary>
         public void Find()
         {
-            if (hiddenForGame || Snip.Open || Scroller.On) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Finder); panel?.Dismiss(); if (same) return;
-            HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Finder, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
+            if (hiddenForGame || Snip.Open || Scroller.On) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Seeker); panel?.Dismiss(); if (same) return;
+            HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Seeker, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
         }
-        UIElement Finder(PanelWindow w) => Search.Panel(w, this);
+        UIElement Seeker(PanelWindow w) => Search.Panel(w, this);
         public void CopyNumber(string n) { bool ok = Shots.Copy(n.Replace(" ", "")); Notify(() => Toast.Badge("\uE8EF", ok ? "Accent" : "Red"), n, ok ? "Résultat copié." : "Non copié : un autre programme utilise le presse-papiers.", keep: false); }
         UIElement Center_(PanelWindow w) => ControlCenter.Build(w, this);
         /// <summary>Avec le raccourci. Sans sa case dans le dock, le panneau s'ouvre au milieu.</summary>
@@ -641,11 +645,12 @@ namespace Docks
         public void Listen()
         {
             bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
-            Shortcuts.StartOn = start && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || start) && !hiddenForGame);
+            Shortcuts.StartOn = start && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || start) && !hiddenForGame);
             if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
-            Shortcuts.MissionOn = missionKey && !InPlay;
+            if (S.FilesKey != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.FilesKey && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.FilesKey && !filesKey) Log.Write("Win + E indisponible"); }
+            Shortcuts.FilesOn = filesKey && !InPlay; Shortcuts.MissionOn = missionKey && !InPlay;
         }
-        bool startKey, missionKey;
+        bool startKey, missionKey, filesKey;
 
         // ---- Presse-papiers
         public void KeepClips()

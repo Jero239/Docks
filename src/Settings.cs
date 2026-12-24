@@ -61,6 +61,8 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>La fenêtre Fichiers : en liste ou en icônes, son tri (nom, date, taille, type), les dossiers ajoutés à gauche ; et si les dossiers et Win + E l'ouvrent.</summary>
+        [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;
         /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
@@ -80,7 +82,7 @@ namespace Docks
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
-        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
+        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
         /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>
         [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water, VmOut = -1, VmMic = -1; [DataMember] public bool Voicemeeter = true; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>
@@ -93,7 +95,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;
@@ -128,7 +130,7 @@ namespace Docks
             if (Current.Notify == false) Current.Muted.Add("mouse");
             Current.Notify = null;
             Current.Hidden = Current.Hidden ?? new List<string>(); Current.Tray = Current.Tray ?? new List<string>(); Current.Colors = Current.Colors ?? new List<string>();
-            Current.Widgets = Current.Widgets ?? new List<Spot>();
+            Current.Widgets = Current.Widgets ?? new List<Spot>(); Current.FilesPlaces = Current.FilesPlaces ?? new List<string>();
             if (!Current.Tools)
             {
                 Current.Tools = true; foreach (var id in new[] { "pick", "tray" }) if (!Current.Hidden.Contains(id)) Current.Hidden.Add(id);

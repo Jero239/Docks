@@ -33,7 +33,7 @@ namespace Docks
             dock = d; before = Native.GetForegroundWindow(); Glance.Close();
             try
             {
-                var all = Running.Windows(); var own = new[] { Notes.Shown, Prefs.Shown }.Where(h => h != IntPtr.Zero && Native.IsWindowVisible(h)).Select(h => new AppWindow { Hwnd = h, Exe = typeof(App).Assembly.Location });
+                var all = Running.Windows(); var own = new[] { Notes.Shown, Prefs.Shown }.Concat(Finder.Shown).Where(h => h != IntPtr.Zero && Native.IsWindowVisible(h)).Select(h => new AppWindow { Hwnd = h, Exe = typeof(App).Assembly.Location });
                 all = own.Concat(all).ToList();
                 foreach (var s in WinForms.Screen.AllScreens) open.Add(new Stage(s, all.Where(w => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == s.DeviceName).ToList()));
                 foreach (var s in open) { s.Appear(); s.Activated += (x, e) => s.Dispatcher.BeginInvoke(new Action(() => { if (On) dock.Raise(); })); }

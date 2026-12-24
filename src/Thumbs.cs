@@ -27,7 +27,7 @@ namespace Docks
 
         public const double Wide = 88, High = 66;
         const double Icon = 58;
-        const int Kept = 80;
+        const int Kept = 160;
         static readonly ConcurrentDictionary<string, Look> looks = new ConcurrentDictionary<string, Look>(StringComparer.OrdinalIgnoreCase);
 
         // ------------------------------------------------------------------ Les plus récents d'un dossier
@@ -59,6 +59,8 @@ namespace Docks
 
         // ------------------------------------------------------------------ L'image d'un fichier
 
+        /// <summary>La fenêtre Fichiers est fermée : ses images ne servent plus.</summary>
+        public static void Forget() { looks.Clear(); warmed = -1; }
         public static Look Known(string path) => looks.TryGetValue(path, out var l) ? l : null;
 
         /// <summary>À appeler hors du fil d'affichage.</summary>
@@ -85,7 +87,8 @@ namespace Docks
         // ------------------------------------------------------------------ Son dessin
 
         /// <summary>Une case toujours de la même taille, quelle que soit l'image.</summary>
-        public static FrameworkElement Show(string path, Action<ImageSource> got)
+        /// <param name="wanted">Faux : la case n'est déjà plus à l'écran, son image ne sert plus.</param>
+        public static FrameworkElement Show(string path, Action<ImageSource> got, Func<bool> wanted = null)
         {
             var box = new Grid { Width = Wide, Height = High }; var known = Known(path); if (known != null) Put(known); Load(); return box;
 
@@ -93,6 +96,7 @@ namespace Docks
             {
                 try
                 {
+                    if (wanted != null && known == null) { await System.Threading.Tasks.Task.Delay(40); if (!wanted()) return; }
                     var l = await System.Threading.Tasks.Task.Run(() => Get(path)); if (l == known) return;
                     Put(l); if (known == null && Anim.On) box.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
                 }

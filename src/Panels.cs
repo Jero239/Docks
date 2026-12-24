@@ -392,7 +392,7 @@ namespace Docks
             // Ce qui est déjà connu s'affiche tout de suite ; le dossier est relu derrière, puis dès qu'il change.
             Fill(Thumbs.Latest ?? Thumbs.Read(dir)); Again();
             w.Refresh += () => { if (seen != Downloading.Changes && !w.Hold) Again(); };
-            return Ui.Stack(Ui.Title("Téléchargements"), grid, note, Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); })).With(s => s.Width = 4 * FileSide);
+            return Ui.Stack(Ui.Title("Téléchargements"), grid, note, Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); DockWindow.Here.OpenFile(dir); })).With(s => s.Width = 4 * FileSide);
 
             async void Again()
             {
@@ -416,7 +416,7 @@ namespace Docks
             var look = Thumbs.Show(path, i => image = i); look.Margin = new Thickness(0, 0, 0, 6);
             var name = Ui.Text(Thumbs.Short(title, Room, Size), Size).With(t => { t.Width = Room; t.Height = 32; t.LineHeight = 16; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; });
             var b = new Button { Content = Ui.Stack(look, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 7, 0, 3), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(1), ToolTip = title }; AutomationProperties.SetName(b, title);
-            b.Click += (s, e) => { w?.Dismiss(); Shell.Open(path); };
+            b.Click += (s, e) => { w?.Dismiss(); DockWindow.Here.OpenFile(path); };
             // Espace sur le fichier survolé ou choisi aux flèches le montre en grand.
             b.MouseEnter += (s, e) => { if (w != null && Settings.Current.Glance) b.Focus(); }; b.RequestBringIntoView += (s, e) => { if (b.IsMouseOver) e.Handled = true; };
             b.PreviewKeyDown += (s, e) => { if (e.Key != Key.Space || !Settings.Current.Glance) return; e.Handled = true; if (!e.IsRepeat) Glance.Show(path); };
@@ -454,6 +454,7 @@ namespace Docks
             Add("pick", "\uEF3C", "Pipette", () => { w.Dismiss(); dock.PickColor(); }).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
             Add("mission", "\uE7C4", "Fenêtres", () => { w.Dismiss(); dock.ShowMission(); });
+            Add("files", "\uE8B7", "Fichiers", () => { w.Dismiss(); Finder.Call(dock); });
             Add("notes", "\uE70B", "Notes", () => { w.Dismiss(); Notes.Open(dock); });
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));

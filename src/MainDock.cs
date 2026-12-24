@@ -48,7 +48,7 @@ namespace Docks
         /// <summary>Chaque seconde : les fenêtres ouvertes, l'heure, le réseau et le son.</summary>
         public static void Scan(List<AppWindow> windows)
         {
-            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); foreach (var p in new[] { Notes.Shown, Prefs.Shown }) if (p != IntPtr.Zero && Native.IsWindowVisible(p)) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
+            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); foreach (var p in new[] { Notes.Shown, Prefs.Shown }.Concat(Finder.Shown)) if (p != IntPtr.Zero && Native.IsWindowVisible(p)) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
             foreach (var m in open) m.Scan(last, mine);
         }
         /// <summary>La touche Windows : le menu s'ouvre sur l'écran où est la souris.</summary>

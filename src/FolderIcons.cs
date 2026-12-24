@@ -154,6 +154,13 @@ namespace Docks
         }
         /// <summary>Pour la notification qui le propose.</summary>
         public static UIElement Picture() => new System.Windows.Controls.Image { Source = Draw(96, null), Width = 42, Height = 42 };
+        static readonly Dictionary<string, BitmapSource> drawn = new Dictionary<string, BitmapSource>(); static Dictionary<string, string> signs;
+        /// <summary>L'icône d'un dossier dans nos propres fenêtres, sans attendre celle de Windows. Null s'il a la sienne, ou si les dossiers restent ceux de Windows.</summary>
+        public static BitmapSource For(string path, bool plain)
+        {
+            if (!S.MacFolders) return null; if (signs == null) { signs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (var k in known) if (Place(k.id) is string p) signs[p.TrimEnd('\\')] = k.sign; }
+            if (!signs.TryGetValue(path.TrimEnd('\\'), out var sign) && !plain) return null; if (!drawn.TryGetValue(sign ?? "", out var b)) { b = Draw(160, sign); b.Freeze(); drawn[sign ?? ""] = b; } return b;
+        }
         static BitmapSource Draw(int n, string sign)
         {
             Brush Down(string a, string b) => new LinearGradientBrush((Color)ColorConverter.ConvertFromString(a), (Color)ColorConverter.ConvertFromString(b), 90);

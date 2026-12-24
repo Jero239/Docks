@@ -35,6 +35,14 @@ namespace Docks
             if (Caught) { Native.SetForegroundWindow(hwnd); Activate(); } else Dismiss();
         }
 
+        /// <summary>Un menu là où se trouve la souris.</summary>
+        public static void AtMouse(Func<PanelWindow, UIElement> build)
+        {
+            Native.GetCursorPos(out var p); var a = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).WorkingArea; var w = new PanelWindow { corner = p };
+            var h = new WindowInteropHelper(w).EnsureHandle(); Native.SetWindowPos(h, IntPtr.Zero, p.X, p.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); w.Open(build, p.X, p.Y, a, Native.GetDpiForWindow(h) / 96.0);
+        }
+        POINT? corner;
+
         /// <summary>Appelé deux fois par seconde tant que le panneau est ouvert.</summary>
         public event Action Refresh;
 
@@ -88,7 +96,7 @@ namespace Docks
             if (Anim.On)
             {
                 backdrop.FadeIn(140); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(140))); BeginAnimation(Shift, new DoubleAnimation(0, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out });
-                Anim.Cascade(card.Child, over == null && !alone ? 12 : 0, over != null ? 12 : alone ? -8 : 0);
+                Anim.Cascade(card.Child, over == null && !alone && corner == null ? 12 : 0, over != null ? 12 : alone ? -8 : 0);
             }
             Native.SetForegroundWindow(hwnd); Activate();
             timer.Start();
@@ -118,8 +126,9 @@ namespace Docks
             var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
             if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
             if (over is (int x, int bottom)) { r.Left = Math.Max(area.Left + m, Math.Min(area.Right - m - w, x - w / 2)); r.Top = Math.Max(area.Top + m, bottom - h); }
+            if (corner is POINT c) { r.Left = c.X + w > area.Right - m ? Math.Max(area.Left + m, c.X - w) : c.X; r.Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, c.Y)); }
             if (other is int o && r.Left < area.Left + m) r.Left = Math.Min(o, area.Right - m - w);
-            int off = (int)Math.Round((double)GetValue(Shift) * scale); if (over != null) r.Top += off; else if (alone) r.Top -= off; else r.Left += other != null && r.Left >= other ? -off : off;
+            int off = (int)Math.Round((double)GetValue(Shift) * scale); if (over != null) r.Top += off; else if (alone || corner != null) r.Top -= off; else r.Left += other != null && r.Left >= other ? -off : off;
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             backdrop.Place(r); if (!closing) Widgets.Cover(this, new System.Drawing.Rectangle(r.Left, r.Top, w, h));

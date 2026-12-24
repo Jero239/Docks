@@ -51,7 +51,7 @@ namespace Docks
                 var kept = now.Where(h => h.Id == "find-file" && Words(text).All(m => Has(h.Title, m))).ToList(); at = 0; Fill(first.Concat(kept).Append(web).ToList());
                 await Task.Delay(120); if (me != turn || text.Length < 2) return;
                 var files = await Task.Run(() => Files.Find(text, () => me != turn)); if (me != turn) return;
-                Fill(first.Concat(files.Select(p => new Hit { Id = "find-file", Title = Path.GetFileName(p), Sub = Short(Path.GetDirectoryName(p)), Icon = () => Icons.Preview(p, 64), Run = () => Task.Run(() => Shell.Open(p)) })).Append(web).ToList());
+                Fill(first.Concat(files.Select(p => new Hit { Id = "find-file", Title = Path.GetFileName(p), Sub = Short(Path.GetDirectoryName(p)), Icon = () => Icons.Preview(p, 64), Run = () => dock.OpenFile(p) })).Append(web).ToList());
             }
             void Fill(List<Hit> l)
             {

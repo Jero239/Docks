@@ -47,12 +47,13 @@ namespace Docks
         // Les pages partagées avec les panneaux ne la ferment pas.
         public override void Dismiss() { }
 
-        protected void Appear(double wide, double high)
+        /// <param name="shift">Décalée d'autant, pour ne pas couvrir la précédente.</param>
+        protected void Appear(double wide, double high, double shift = 0)
         {
             hwnd = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(hwnd, 33 /*coins : les nôtres*/, ref square, 4); HwndSource.FromHwnd(hwnd).AddHook(Hook);
             drop = new Backdrop(hwnd); new WindowInteropHelper(this).Owner = drop.Hwnd;
             var a = dock.Screen.WorkingArea; Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + 60, a.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(hwnd) / 96.0; // d'abord sur le bon écran, pour prendre sa mise à l'échelle
-            int w = (int)Math.Min(a.Width * .92, wide * k), h = (int)Math.Min(a.Height * .92, high * k); Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + (a.Width - w) / 2, a.Top + (a.Height - h) / 2, w, h, Native.SWP_NOACTIVATE | 4);
+            int w = (int)Math.Min(a.Width * .92, wide * k), h = (int)Math.Min(a.Height * .92, high * k); Native.SetWindowPos(hwnd, IntPtr.Zero, Math.Min(a.Right - w, a.Left + (a.Width - w) / 2 + (int)(shift * k)), Math.Min(a.Bottom - h, a.Top + (a.Height - h) / 2 + (int)(shift * k)), w, h, Native.SWP_NOACTIVATE | 4);
             if (Full) WindowState = WindowState.Maximized; Opacity = Anim.On ? 0 : 1; Show(); Under(); Native.SetForegroundWindow(hwnd); Activate(); Beat(true);
             if (Anim.On) { drop.FadeIn(180); BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(180))); }
         }
