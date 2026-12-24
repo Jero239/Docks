@@ -138,7 +138,7 @@ namespace Docks
             {
                 outs.Children.Clear(); var l = Audio.Devices().Select(o => (id: o.Id, name: o.Name)).ToList(); if (m.Output != null && l.All(o => o.id != m.Output)) l.Add((m.Output, m.OutputName + " (débranché)"));
                 l.Insert(0, (null, "Ne pas changer"));
-                foreach (var (id, text) in l) outs.Children.Add(Ui.Row(id == m.Output ? "\uE73E" : id == null ? "\uE711" : "\uE767", text, () => { m.Output = id; m.OutputName = text; Settings.Save(); Outs(); }, null, id == m.Output ? "Accent" : "Fg"));
+                foreach (var (id, text) in l) outs.Children.Add(Ui.Row(id == null ? "\uE711" : "\uE767", text, () => { m.Output = id; m.OutputName = text; Settings.Save(); Outs(); }, Ui.Tick(id == m.Output)));
             }
         }
     }

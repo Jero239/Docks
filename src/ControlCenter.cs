@@ -239,7 +239,7 @@ namespace Docks
                 var list = new StackPanel(); var arrow = Ui.Glyph("", 10, "Fg2"); var cur = l.Find(o => o.Default) ?? l[0];
                 Button head = null; head = Ui.Row(cur.Glyph, cur.Name, () => { open = !open; Fold(); }, arrow);
                 AutomationProperties.SetName(head, "Sortie du son : " + cur.Name); AutomationProperties.SetAutomationId(head, "cc-outs");
-                foreach (var o in l) list.Children.Add(Ui.Row(o.Glyph, o.Name, () => { open = false; Fold(); if (!o.Default) { Audio.SetOutput(o.Id); Update(); } }, o.Default ? Ui.Glyph("\uE73E", 13, "Link") : null));
+                foreach (var o in l) list.Children.Add(Ui.Row(o.Glyph, o.Name, () => { open = false; Fold(); if (!o.Default) { Audio.SetOutput(o.Id); Update(); } }, Ui.Tick(o.Default)));
                 outs.Children.Add(head); outs.Children.Add(list); Fold();
                 void Fold()
                 {

@@ -19,7 +19,7 @@ namespace Docks
 {
     static class Panels
     {
-        const string Settings_ = "\uE713", Check = "\uE73E";
+        const string Settings_ = "\uE713";
 
         // ------------------------------------------------------------------ Son
 
@@ -62,9 +62,9 @@ namespace Docks
                 outKey = key; outs.Children.Clear();
                 if (list.Count > 0) outs.Children.Add(Ui.Head("Sortie"));
                 foreach (var o in list)
-                    outs.Children.Add(Ui.Row(o.Default ? Check : "\uE7F5", o.Name, () => { Audio.SetOutput(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
+                    outs.Children.Add(Ui.Row("\uE7F5", o.Name, () => { Audio.SetOutput(o.Id); Update(); }, Ui.Tick(o.Default)));
                 if (mics.Count > 1) outs.Children.Add(Ui.Head("Entrée"));
-                if (mics.Count > 1) foreach (var o in mics) outs.Children.Add(Ui.Row(o.Default ? Check : o.Glyph, o.Name, () => { Voicemeeter.ChooseMic(o.Id); Update(); }, null, o.Default ? "Accent" : "Fg"));
+                if (mics.Count > 1) foreach (var o in mics) outs.Children.Add(Ui.Row(o.Glyph, o.Name, () => { Voicemeeter.ChooseMic(o.Id); Update(); }, Ui.Tick(o.Default)));
             }
             Update(); w.Refresh += Update; NowPlaying(w, media);
             return root;
@@ -152,15 +152,15 @@ namespace Docks
                     {
                         bool open = n.SecuritySettings.NetworkAuthenticationType == NetworkAuthenticationType.Open80211, cur = n.Ssid == current;
                         var slot = new StackPanel();
-                        var tail = open ? null : Ui.Glyph("\uE72E", 11, "Fg2");
-                        slot.Children.Add(Ui.Row(cur ? Check : n.SignalBars >= 4 ? "\uE701" : n.SignalBars == 3 ? "\uE874" : n.SignalBars == 2 ? "\uE873" : "\uE872", n.Ssid, () =>
+                        var tail = cur ? Ui.Tick(true) : open ? null : Ui.Glyph("\uE72E", 11, "Fg2");
+                        slot.Children.Add(Ui.Row(n.SignalBars >= 4 ? "\uE701" : n.SignalBars == 3 ? "\uE874" : n.SignalBars == 2 ? "\uE873" : "\uE872", n.Ssid, () =>
                         {
                             if (cur) return;
                             // Un nom de réseau vient de l'extérieur : jamais de guillemet dans une ligne de commande.
                             if (saved.Contains(n.Ssid) && !n.Ssid.Contains("\"")) { Shell.Hidden("netsh", $"wlan connect name=\"{n.Ssid}\""); w.Dismiss(); }
                             else if (open) Join(ad, n, null, slot);
                             else AskPassword(ad, n, slot);
-                        }, tail, cur ? "Accent" : "Fg"));
+                        }, tail));
                         list.Children.Add(slot);
                     }
                     if (nets.Count == 0) list.Children.Add(Ui.Wrap("Aucun réseau à portée."));
@@ -431,7 +431,8 @@ namespace Docks
             var b = new Button { Content = Ui.Stack(look, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 7, 0, 3), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(1), ToolTip = title }; AutomationProperties.SetName(b, title);
             b.Click += (s, e) => { w?.Dismiss(); DockWindow.Here.OpenFile(path); };
             // Espace sur le fichier survolé ou choisi aux flèches le montre en grand.
-            b.MouseEnter += (s, e) => { if (w != null && Settings.Current.Glance) b.Focus(); }; b.RequestBringIntoView += (s, e) => { if (b.IsMouseOver) e.Handled = true; };
+            // Aperçu ouvert, seules les flèches choisissent : en changeant de taille, il découvre le fichier sous la souris, qui reprendrait la main.
+            b.MouseEnter += (s, e) => { if (w != null && Settings.Current.Glance && !Glance.On) b.Focus(); }; b.RequestBringIntoView += (s, e) => { if (b.IsMouseOver) e.Handled = true; };
             b.PreviewKeyDown += (s, e) => { if (e.Key != Key.Space || !Settings.Current.Glance) return; e.Handled = true; if (!e.IsRepeat) Glance.Show(path); };
             b.GotKeyboardFocus += (s, e) => { if (Glance.On) Glance.Show(path); };
             Draggable(w, b, () => new[] { path }, () => image, dropped); return b;
@@ -474,7 +475,7 @@ namespace Docks
             Add("widgets", "\uF246", "Widgets", () => { w.Dismiss(); Prefs.Open(dock, "widgets"); });
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => { if (S.TrayLoose) { w.Dismiss(); Loose.Open(); } else Shelf_(); }); if (S.Colors.Count == 0) return catcher;
-            var row = new WrapPanel { ItemWidth = 3 * Side / 12.0 }; root.Children.Add(Ui.Line()); root.Children.Add(row);
+            var row = new WrapPanel { ItemWidth = (3 * Side - 16) / 12.0, Margin = new Thickness(8, 0, 8, 0) }; root.Children.Add(Ui.Line()); root.Children.Add(row);
             foreach (var code in S.Colors)
             {
                 var dot = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(code)), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BorderBrushProperty, "Stroke");

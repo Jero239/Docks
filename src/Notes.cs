@@ -54,7 +54,7 @@ namespace Docks
             var column = new DockPanel(); foreach (var (e, d) in new (UIElement, Dock)[] { (top, Dock.Top), (look, Dock.Top), (undo, Dock.Bottom) }) { DockPanel.SetDock(e, d); column.Children.Add(e); } column.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
 
             title.FontWeight = FontWeights.SemiBold; title.TextWrapping = TextWrapping.NoWrap; text.AcceptsReturn = text.AcceptsTab = true; text.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0); hint.Opacity = .6; trash = Ui.Icon("\uE74D", "Supprimer la note", Delete, 15); AutomationProperties.SetAutomationId(trash, "note-delete");
+            hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0); hint.Opacity = .6; trash = Ui.Icon("\uE74D", "Supprimer la note", Delete, 15); AutomationProperties.SetAutomationId(trash, "note-delete"); WindowChrome.SetIsHitTestVisibleInChrome(trash, true);
             var line = new DockPanel { Margin = new Thickness(33, 0, 24, 6) }; DockPanel.SetDock(trash, Dock.Right); line.Children.Add(trash); line.Children.Add(when);
             var head = new Grid { Margin = new Thickness(30, 0, 24, 8) }; head.Children.Add(hint); head.Children.Add(title); text.Margin = new Thickness(30, 0, 8, 20);
             var page = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(head, Dock.Top); page.Children.Add(line); page.Children.Add(head); page.Children.Add(text); Frame(column, page);

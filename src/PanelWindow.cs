@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -241,10 +242,14 @@ namespace Docks
         public static UIElement Menu(PanelWindow w, params (string text, Action run)[] items)
         {
             var s = new StackPanel { MinWidth = 200, MaxWidth = 320 };
-            foreach (var (text, run) in items)
+            // Un groupe vide ne laisse pas deux traits de suite, ni un trait au bord.
+            var l = items.Where((x, i) => x.text != null || i > 0 && items[i - 1].text != null && items.Skip(i).Any(y => y.text != null) && items.Take(i).Any(y => y.text != null));
+            foreach (var (text, run) in l)
                 s.Children.Add(text == null ? (UIElement)Line() : Row(null, text, () => { w.Dismiss(); run(); }));
             return AsMenu(s);
         }
+        /// <summary>La coche de ce qui est choisi, à droite de sa ligne.</summary>
+        public static UIElement Tick(bool on) => on ? Glyph("\uE73E", 13, "Link") : null;
         /// <summary>Donne à des lignes l'allure d'un menu : la ligne survolée est bleue, son texte et son symbole blancs.</summary>
         public static StackPanel AsMenu(StackPanel s)
         {
