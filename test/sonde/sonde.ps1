@@ -13,15 +13,18 @@ function Photo($nom) { Start-Process explorer "`"$d`""; Start-Sleep 5; $f = @((N
 function Cle($k, $v, $x) { New-Item -Path $k -Force -ErrorAction SilentlyContinue | Out-Null; New-ItemProperty -Path $k -Name $v -Value $x -PropertyType String -Force | Out-Null }
 $guids = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641', 'FDD39AD0-238F-46AF-ADB4-6C85480369C7', '374DE290-123F-4565-9164-39C4925E467B', '33E28130-4E1E-4676-835A-98395C3BC3BB', '4BD8D571-6D19-48D3-BE97-422220080E43', '18989B1D-99B5-455B-841C-AB7C74E4DDFC'
 $espaces = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641', 'd3162b92-9365-467a-956b-92703aca08af', '088e3905-0323-4b02-9826-5d99428e115f', '24ad3ad4-a569-4530-98e1-ab02f9417aa8', '3dfdf296-dbec-4fb4-81d1-6a3438bcf4de', 'f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a'
-Voir 'avant'
+
+$E = 'Software\Microsoft\Windows\CurrentVersion\Explorer'
 switch ($Cas) {
-  'hkcu-shellicons' { 3, 4 | % { Cle 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' "$_" "$ico,0" } }
-  'hklm-shellicons' { 3, 4 | % { Cle 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' "$_" "$ico,0" } }
-  'hkcu-classes' { foreach ($c in 'Directory', 'Folder') { Cle "HKCU:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
-  'hkcu-clsid' { $espaces | % { Cle "HKCU:\Software\Classes\CLSID\{$_}\DefaultIcon" '(default)' "$ico,0" } }
-  'hkcu-descriptions' { $guids | % { Cle "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{$_}" 'Icon' "$ico,0" } }
-  'hklm-descriptions' { $guids | % { Cle "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{$_}" 'Icon' "$ico,0" } }
+  'hklm-dur' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0" } }
+  'hkcu-dur' { 3, 4 | % { Cle "HKCU:\$E\Shell Icons" "$_" "$ico,0" } }
+  'classes-dur' { foreach ($c in 'Directory', 'Folder') { Cle "HKCU:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
+  'hklm-classes' { foreach ($c in 'Directory', 'Folder') { "  $c était : $((Get-ItemProperty "HKLM:\Software\Classes\$c\DefaultIcon").'(default)')"; Cle "HKLM:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
+  'hklm-sans-index' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" $ico } }
+  'tout' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0"; Cle "HKCU:\$E\Shell Icons" "$_" "$ico,0" }; foreach ($c in 'Directory', 'Folder') { Cle "HKLM:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0"; Cle "HKCU:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
 }
-[N]::SHChangeNotify(0x8000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; Voir 'prévenu'
-Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }; Start-Sleep 5; Voir 'Explorateur relancé'; Photo 'relance'
-Stop-Process -Name explorer -Force; Remove-Item "$env:LOCALAPPDATA\IconCache.db", "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache*", "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\thumbcache*" -Force -ErrorAction SilentlyContinue; Start-Sleep 2; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }; Start-Sleep 5; "  reste : $((Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache*").Name -join ' ')"; Voir 'cache vidé'; Photo 'vide'
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
+[N]::SHChangeNotify(0x8000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2
+Stop-Process -Name explorer, dllhost, SearchHost, StartMenuExperienceHost, ShellExperienceHost, ShellHost -Force -ErrorAction SilentlyContinue; Start-Sleep 2; "  Explorateur : $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache*", "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\thumbcache*", "$env:LOCALAPPDATA\IconCache.db" -Force -ErrorAction SilentlyContinue | % { try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch { "  gardé : $($_.TargetObject) $($_.Exception.Message)" } }
+Voir 'sans Explorateur, cache vidé'; Start-Process explorer; Start-Sleep 6; Voir 'Explorateur revenu'; Photo 'fin'
