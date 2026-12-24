@@ -378,6 +378,7 @@ namespace Docks
             items.Add(("Retirer du dock", () => dock.Remove(t))); items.Add((Settings.LockText, Settings.Lock));
             var file = t.Fav?.Exe ?? (t.Fav == null ? t.Windows.FirstOrDefault()?.Exe : File.Exists(t.Fav.Path) || Directory.Exists(t.Fav.Path) ? t.Fav.Path : null);
             if (file != null) items.Add(("Afficher dans l'Explorateur", () => Shell.Open("explorer.exe", "/select,\"" + file + "\"")));
+            if (t.Windows.Count > 0) items.Add(Front.Item(t));
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
             return Ui.Menu(w, items.ToArray());
         }

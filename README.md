@@ -41,6 +41,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Voicemeeter | S'il est ouvert, le volume, la sourdine et le micro du dock agissent directement sur lui : la liste des sorties montre A1, A2… et le curseur règle celle choisie. Titre *Son* : niveau du micro, choix du micro, et *Régler Voicemeeter* pour revenir au son de Windows |
 | Bulle du volume | Quand le son change (touches, molette du casque, autre application, Voicemeeter), une bulle montre le niveau, avec un casque ou un haut-parleur selon la sortie. Sa barre se règle à la souris. *Réglages › Raccourcis et captures › Son* : la couper, ou choisir son symbole |
 | Bulle de la luminosité | `Maj` avec les touches du volume, ou `Maj` avec la molette sur *Paramètres*, règle l'écran où est la souris et montre la même bulle, avec un soleil |
+| Touches changées | *Réglages › Touches* : on appuie sur une touche, puis on choisit ce qu'elle fait (musique, son, micro, luminosité, fenêtres, ouvrir une application, une autre touche, ou rien). En jeu, une touche n'en imite jamais une autre |
+| Toujours au premier plan | Clic droit sur une appli ouverte, ou avec une touche changée : sa fenêtre reste au-dessus des autres |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
 | Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, sauvegarde, mise à jour |

@@ -41,7 +41,7 @@ namespace Docks
         public static void Shine(double v, Action<float> set) => Tell(v, false, false, true, set);
         static void Tell(double v, bool cut, bool head, bool sun, Action<float> set)
         {
-            if (open != null && open.zone.IsMouseCaptured) return; // tenue à la souris
+            if (DockWindow.Here?.InPlay == true || open != null && open.zone.IsMouseCaptured) return; // en jeu, ou tenue à la souris
             Native.GetCursorPos(out var p); var s = WinForms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y));
             if (open != null && (open.closing || open.screen != s.DeviceName)) { open.Dismiss(false); open = null; }
             bool born = open == null; if (born) open = new LoudBubble(); open.head = head; open.sun = sun; open.set = set; open.Say(v, cut, !born); if (born) open.Place(s); open.Wait();

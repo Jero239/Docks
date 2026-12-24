@@ -1449,6 +1449,34 @@ Click-Tile 'settings'; Start-Sleep 3; Shot 'SR2-mode'; Check 'le mode en cours e
 Keys 0x5B 0x11 0x10 0x42; Relance 'Win + Ctrl + Maj + B' 60; Shot 'SR3-raccourci'; Check 'Win + Ctrl + Maj + B le relance aussi' $relance; Check 'toujours un seul dock' (@(Docks-La).Count -eq 1); Check 'et ses icônes aussi' ((Dessine) -gt 10)
 $cartes = @(Get-PnpDevice -Class Display -PresentOnly); $cartes | % { "Carte : $($_.FriendlyName) ; $($_.InstanceId)" }; $cartes | % { pnputil /restart-device "$($_.InstanceId)" }; Relance 'Carte graphique redémarrée' 60; Shot 'SR4-carte'
 }
+if ($Partie -in 0, 19) {
+# Touches changées, et fenêtre toujours au premier plan
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Pl { [DllImport("user32")] static extern int GetWindowLong(IntPtr h, int i); public static bool Devant(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; } }'
+$lect = Lecteur; Start-Sleep 6; $nh = (Get-Process -Id $note.Id).MainWindowHandle
+function Regles { @((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Keymap | ? { $_ }) }
+function Changer($touches, $quoi) { Click-Tile 'set-remap'; Start-Sleep 1; Click-Row 'Ajouter une touche'; Start-Sleep 1; Keys @touches; Start-Sleep 1; Click-Row $quoi; Start-Sleep 1 }
+Ouvrir 'remap'; Shot 'S92A-touches-vide'; Click-Row 'Ajouter une touche'; Start-Sleep 1; Shot 'S92B-attend'; Check 'elle attend une touche' ([bool](Named 'Appuie sur une touche…')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule, sans fermer les réglages' ((Tile 'set-close') -and -not (Named 'Appuie sur une touche…'))
+Changer 0xAF 'Piste suivante'; Shot 'S92C-volume-plus'; Changer 0xAE 'Piste précédente'; Changer 0x78 'Faire une autre touche…'; Keys 0x42; Start-Sleep 1; Shot 'S92D-autre-touche'; Changer @(0x11, 0x12, 0x55) 'Garder la fenêtre au premier plan'
+Click-Tile 'set-remap'; Start-Sleep 1; Shot 'S92E-touches'; $l = Regles; "Touches : $(@($l | % { "$($_.Mods)+$($_.Key) = $($_.Do) $($_.To)" }) -join ' ; ')"; Check 'quatre touches changées' ($l.Count -eq 4 -and $l[2].Do -eq 'key' -and $l[2].To -eq 0x42 -and $l[3].Mods -eq 3); Fermer; Outside
+[void](Boutons); Keys 0xAF; Check 'volume plus passe à la piste suivante' ((Boutons) -eq 'Next'); Check 'sans toucher au son' (@(Win 'loud').Count -eq 0); Keys 0xAE; Check 'volume moins : la précédente' ((Boutons) -eq 'Previous')
+[U]::keybd_event(0xAF, 0, 0, [IntPtr]::Zero); 1..8 | % { Start-Sleep -Milliseconds 60; [U]::keybd_event(0xAF, 0, 0, [IntPtr]::Zero) }; [U]::keybd_event(0xAF, 0, 2, [IntPtr]::Zero); Check 'gardée enfoncée : une seule piste' ((Boutons) -eq 'Next')
+Keys 0x10 0xAF; Check 'Maj + volume reste la luminosité' ((Boutons) -eq '')
+function Ecrit { Mettre-Devant $nh; Keys 0x11 0x41; Set-Clipboard 'vide'; Keys 0x11 0x43; Start-Sleep -Milliseconds 500; "$(Get-Clipboard -Raw)".Trim() }
+Mettre-Devant $nh; 1..3 | % { Keys 0x78 }; $e = Ecrit; "Écrit : $e"; Check 'F9 écrit des B' ($e -eq 'bbb'); Keys 0x2E
+Keys 0x11 0x12 0x55; Start-Sleep 1; Shot 'S92F-devant'; Check 'la touche garde la fenêtre devant' ([Pl]::Devant($nh)); Keys 0x11 0x12 0x55; Check 'et la relâche' (-not [Pl]::Devant($nh))
+# Par le clic droit sur l'appli
+function Case-Np { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
+function Menu-Np($ligne, $image) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $c = Center (Case-Np); Click-At $c[0] $c[1] $true; Start-Sleep 1; if ($image) { Shot $image }; Click-Row $ligne; Start-Sleep 1 }
+Menu-Np 'Toujours au premier plan' 'S92G-menu'; Check 'clic droit : toujours au premier plan' ([Pl]::Devant($nh)); $autre = Start-Process mspaint -PassThru; Start-Sleep 5; Shot 'S92H-par-dessus'; Stop-Process $autre -ErrorAction SilentlyContinue; Menu-Np 'Ne plus garder au premier plan' 'S92I-menu'; Check 'et on l''enlève pareil' (-not [Pl]::Devant($nh))
+# Ouvrir une application
+Ouvrir 'remap'; Changer 0x79 'Ouvrir une application…'; Start-Sleep 2; Set-Clipboard 'Notepad'; Keys 0x11 0x56; Start-Sleep 1; Shot 'S92J-choix-appli'; Keys 0x0D; Start-Sleep 1; Shot 'S92K-appli'; $r = (Regles)[-1]; "Ouvre : $($r.Name), $($r.Path)"; Check 'l''application est retenue' ($r.Do -eq 'open' -and $r.Path); Fermer; $n0 = @(Get-Process notepad).Count; Keys 0x79; Start-Sleep 3; Check 'F10 l''ouvre' (@(Get-Process notepad).Count -eq $n0 + 1)
+# En jeu : la musique se change, mais aucune touche n'en imite une autre
+$jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'; `$f.TopMost = `$true; `$f.KeyPreview = `$true; `$f.BackColor = 'DarkGreen'; `$f.Add_KeyDown({ Add-Content `$env:TEMP\touches.txt `$_.KeyCode }); `$f.Add_Shown({ `$f.Activate() }); [Windows.Forms.Application]::Run(`$f)"
+Start-Sleep 6; Click-At 700 500; Start-Sleep 2; Check 'en jeu : pas de dock' (-not (Tile 'settings')); [void](Boutons); Keys 0xAF; Check 'en jeu : piste suivante aussi' ((Boutons) -eq 'Next'); Keys 0x78; Keys 0x41; $e = @(Get-Content "$env:TEMP\touches.txt") -join ' '; "Le jeu a reçu : $e"; Check 'en jeu : F9 reste F9' ($e -eq 'F9 A'); Stop-Process $jeu; Start-Sleep 4
+# Tout remettre
+Ouvrir 'remap'; Click-Row 'Volume plus'; Start-Sleep 1; Click-Row 'Remettre comme avant'; Start-Sleep 1; Shot 'S92L-remise'; Check 'une touche de moins' ((Regles).Count -eq 4); Fermer; [void](Boutons); Keys 0xAF; Check 'volume plus redevient le volume' ((Boutons) -eq '')
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Ouvrir 'remap'; Shot 'S92M-clair'; Click-Row 'Volume moins'; Start-Sleep 1; Shot 'S92N-clair-une'; Fermer; Stop-Process $lect
+}
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)

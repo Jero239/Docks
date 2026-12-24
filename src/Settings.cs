@@ -66,6 +66,8 @@ namespace Docks
         [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;
         /// <summary>La bulle du dock quand le son change, à la place de celle de Windows ; son symbole : 0 selon la sortie, 1 un casque, 2 un haut-parleur.</summary>
         [DataMember] public bool Loud = true, LightKeys = true; [DataMember] public int LoudIcon;
+        /// <summary>Les touches changées : ce qu'elles font à la place de leur rôle habituel.</summary>
+        [DataMember(EmitDefaultValue = false)] public List<KeyRule> Keymap;
         /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>

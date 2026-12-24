@@ -16,13 +16,13 @@ using WinForms = System.Windows.Forms;
 namespace Docks
 {
     /// <summary>Les réglages, dans une vraie grande fenêtre : les rubriques à gauche, tout l'espace à droite. Elle reste ouverte quand on clique ailleurs.</summary>
-    class Prefs : Pane
+    partial class Prefs : Pane
     {
         static readonly (string id, string name, string glyph, string color, Func<Prefs, UIElement> page)[] sections =
         {
             ("look", "Apparence", "\uE790", "#0088FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#6155F5", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#00A6B2", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
             ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
-            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
+            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("remap", "Touches", "\uE92E", "#FF8D28", p => p.Remap()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
         };
 
         static Prefs open; static string last = "look";
@@ -58,7 +58,7 @@ namespace Docks
             var bar = new Border { Padding = new Thickness(0, 44, 0, 0), Child = new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
             Loaded += (s, e) => { Glow(false); Anim.Cascade(list, -14, 0); };
 
-            title.Margin = new Thickness(30, 16, 30, 12); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body); Frame(bar, main); Closed += (s, e) => open = null;
+            title.Margin = new Thickness(30, 16, 30, 12); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body); Frame(bar, main); Closed += (s, e) => { open = null; Keymap.Quit(); }; Deactivated += (s, e) => Keymap.Quit();
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         }
 
