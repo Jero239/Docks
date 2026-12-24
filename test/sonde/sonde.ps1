@@ -15,16 +15,14 @@ $guids = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641', 'FDD39AD0-238F-46AF-ADB4-6C8548
 $espaces = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641', 'd3162b92-9365-467a-956b-92703aca08af', '088e3905-0323-4b02-9826-5d99428e115f', '24ad3ad4-a569-4530-98e1-ab02f9417aa8', '3dfdf296-dbec-4fb4-81d1-6a3438bcf4de', 'f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a'
 
 $E = 'Software\Microsoft\Windows\CurrentVersion\Explorer'
+function Ou { powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\ou.ps1" "$d\Vide" }
+"  Windows : $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild).$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR)"
+'  -- avant'; Ou
 switch ($Cas) {
-  'hklm-dur' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0" } }
-  'hkcu-dur' { 3, 4 | % { Cle "HKCU:\$E\Shell Icons" "$_" "$ico,0" } }
-  'classes-dur' { foreach ($c in 'Directory', 'Folder') { Cle "HKCU:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
-  'hklm-classes' { foreach ($c in 'Directory', 'Folder') { "  $c était : $((Get-ItemProperty "HKLM:\Software\Classes\$c\DefaultIcon").'(default)')"; Cle "HKLM:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
-  'hklm-sans-index' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" $ico } }
-  'tout' { 3, 4 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0"; Cle "HKCU:\$E\Shell Icons" "$_" "$ico,0" }; foreach ($c in 'Directory', 'Folder') { Cle "HKLM:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0"; Cle "HKCU:\Software\Classes\$c\DefaultIcon" '(default)' "$ico,0" } }
+  'textes' { foreach ($f in 'shell32.dll', 'windows.storage.dll', 'shcore.dll', 'shlwapi.dll', 'explorerframe.dll', 'windows.ui.fileexplorer.dll') { $o = "$env:WINDIR\System32\$f"; if (Test-Path $o) { $t = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($o)); $t2 = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($o)[1..([IO.FileInfo]$o).Length]); foreach ($m in 'Shell Icons', 'DefaultIcon', 'Max Cached Icons', 'IconResource') { "  $f « $m » : $([regex]::Matches($t, $m).Count + [regex]::Matches($t2, $m).Count)" } } } }
+  'tous-hklm' { 0..60 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0" } }
+  'expand' { New-Item "HKLM:\$E\Shell Icons" -Force | Out-Null; 3, 4 | % { New-ItemProperty "HKLM:\$E\Shell Icons" -Name "$_" -Value "$ico,0" -PropertyType ExpandString -Force | Out-Null } }
+  'systeme' { Copy-Item $ico "$env:WINDIR\essai.ico"; New-Item "HKLM:\$E\Shell Icons" -Force | Out-Null; 3, 4 | % { New-ItemProperty "HKLM:\$E\Shell Icons" -Name "$_" -Value "%SystemRoot%\essai.ico,0" -PropertyType ExpandString -Force | Out-Null } }
 }
-Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
-[N]::SHChangeNotify(0x8000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2
-Stop-Process -Name explorer, dllhost, SearchHost, StartMenuExperienceHost, ShellExperienceHost, ShellHost -Force -ErrorAction SilentlyContinue; Start-Sleep 2; "  Explorateur : $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
-Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\iconcache*", "$env:LOCALAPPDATA\Microsoft\Windows\Explorer\thumbcache*", "$env:LOCALAPPDATA\IconCache.db" -Force -ErrorAction SilentlyContinue | % { try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch { "  gardé : $($_.TargetObject) $($_.Exception.Message)" } }
-Voir 'sans Explorateur, cache vidé'; Start-Process explorer; Start-Sleep 6; Voir 'Explorateur revenu'; Photo 'fin'
+(Get-ItemProperty "HKLM:\$E\Shell Icons" -ErrorAction SilentlyContinue | Out-String).Trim() -split "`n" | select -First 4
+"  -- après"; Ou; Voir 'nouveau programme'

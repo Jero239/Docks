@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cas: [hklm-dur, hkcu-dur, classes-dur, hklm-classes, hklm-sans-index, tout]
+        cas: [textes, tous-hklm, expand, systeme]
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
