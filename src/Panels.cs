@@ -402,8 +402,8 @@ namespace Docks
             void Fill(List<string> files)
             {
                 if (files != null && shown != null && files.SequenceEqual(shown)) return;
-                shown = files; grid.Children.Clear();
-                foreach (var f in files ?? new List<string>()) { Button b = null; b = FileCard(w, f, _ => { if (!File.Exists(f) && !Directory.Exists(f)) grid.Children.Remove(b); }); grid.Children.Add(b); }
+                var chosen = grid.Children.OfType<Button>().FirstOrDefault(x => x.IsKeyboardFocused)?.Tag; shown = files; grid.Children.Clear(); // le fichier choisi au clavier le reste
+                foreach (var f in files ?? new List<string>()) { Button b = null; b = FileCard(w, f, _ => { if (!File.Exists(f) && !Directory.Exists(f)) grid.Children.Remove(b); }); b.Tag = f; grid.Children.Add(b); if (f.Equals(chosen)) b.Focus(); }
                 note.Text = files == null ? "Dossier inaccessible." : "Aucun fichier pour l'instant."; note.Visibility = grid.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
         }

@@ -99,6 +99,7 @@ $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
 if ($p.HasExited) { Get-Content "$env:APPDATA\Docks\docks.log"; throw "Le dock s'est arrêté (code $($p.ExitCode))" }
+$t0 = Get-Date; while ([Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width -eq 1920 -and ((Get-Date) - $t0).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 300 }; $ms = [int]((Get-Date) - $t0).TotalMilliseconds; if ($ms -gt 300) { "Machine lente : dock là $ms ms plus tard"; Start-Sleep 3 }
 "Zone de travail : " + [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 Shot '01-repos-sombre'
 
@@ -1179,10 +1180,11 @@ foreach ($l in Get-Content "$env:TEMP\lieux.txt" -Encoding UTF8) { $n, $d = $l -
 $bur = [Environment]::GetFolderPath('Desktop'); $d = "$env:TEMP\Dossiers"; New-Item -ItemType Directory -Force "$d\Vide", "$d\Plein", "$bur\Projet" | Out-Null; Add-Type -AssemblyName System.Drawing
 $b = New-Object Drawing.Bitmap 400, 300; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Tomato); $b.Save("$d\Plein\photo.png"); Set-Content "$d\note.txt" 'Bonjour'
 "vide|$d\Vide", "plein|$d\Plein", "bureau|$bur", "documents|$([Environment]::GetFolderPath('MyDocuments'))", "images|$([Environment]::GetFolderPath('MyPictures'))", "musique|$([Environment]::GetFolderPath('MyMusic'))", "videos|$([Environment]::GetFolderPath('MyVideos'))", "telechargements|$env:USERPROFILE\Downloads" | Set-Content "$env:TEMP\lieux.txt" -Encoding UTF8
+function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 200 }; Check $quoi ([bool](& $test)) }
 function Teintes($quand) { $script:vu = @(powershell -NoProfile -ExecutionPolicy Bypass -File $voir); $quand; $vu | % { "  $_" } } # un programme neuf à chaque fois : le nôtre garderait les anciennes icônes
 function Montre($nom) { Start-Process explorer "`"$d`""; Start-Sleep 4; $w = @((New-Object -ComObject Shell.Application).Windows())[0]; $w.Document.CurrentViewMode = 1; $w.Document.IconSize = 96; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Shot "SF-$nom-dossiers"; $w.Navigate($env:USERPROFILE); Start-Sleep 3; Shot "SF-$nom-profil"; $w.Quit(); Start-Sleep 1 }
 $tous = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'; $sien = 'HKCU:\Software\Classes\CLSID\{088e3905-0323-4b02-9826-5d99428e115f}\DefaultIcon'; $ini = "$([Environment]::GetFolderPath('MyDocuments'))\desktop.ini"
-Check 'le dock propose de changer tous les dossiers' (Wait-Toast 'Dossiers façon Mac*'); Start-Sleep 1; Shot 'SF-proposition'
+Check 'le dock propose de changer tous les dossiers' (Wait-Toast 'Dossiers façon Mac*'); Start-Sleep 1; Shot 'SF-proposition'; $c = Center (@(Win 'notif')[0]); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null # la souris dessus la retient
 Teintes 'Avant l''accord :'; Check 'les dossiers connus sont déjà bleus' (-not ($vu[2..7] -match 'jaune|autre|erreur')); Check 'les autres attendent' (-not ($vu[0..1] -match 'bleu'))
 $c = Center (@(Win 'notif')[0]); Click-At $c[0] $c[1]; Attendre 'tous les dossiers changés' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' -like '*ProgramData*dossier*' }; Start-Sleep 3
 Teintes 'Après :'; Check 'chaque dossier est bleu' (-not ($vu -match 'jaune|autre|erreur')); Montre 'mac'; Click-Tile 'downloads'; Start-Sleep 2; Shot 'SF-mac-dock'; Outside
