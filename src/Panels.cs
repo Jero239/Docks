@@ -384,6 +384,19 @@ namespace Docks
 
         const int FileSide = 104, FileHigh = 116;
         static WrapPanel FileGrid() => new WrapPanel { ItemWidth = FileSide, ItemHeight = FileHigh };
+        /// <summary>Les flèches passent d'un fichier à l'autre, d'une ligne à la suivante aussi, même si plus aucun n'a le clavier.</summary>
+        static void Arrows(PanelWindow w, WrapPanel grid)
+        {
+            object last = null; grid.GotKeyboardFocus += (s, e) => last = (e.NewFocus as FrameworkElement)?.Tag;
+            w.PreviewKeyDown += (s, e) =>
+            {
+                int row = Math.Max(1, (int)(grid.ActualWidth / FileSide)), by = e.Key == Key.Right ? 1 : e.Key == Key.Left ? -1 : e.Key == Key.Down ? row : e.Key == Key.Up ? -row : 0;
+                var l = grid.Children.OfType<Button>().ToList(); if (by == 0 || l.Count == 0 || Keyboard.Modifiers != ModifierKeys.None) return;
+                int at = l.FindIndex(b => b.IsKeyboardFocused); if (at < 0 && Keyboard.FocusedElement is Button) return; // sur « Ouvrir le dossier »
+                if (at < 0) at = l.FindIndex(b => Equals(b.Tag, last)); int to = at < 0 ? 0 : at + by; if (to < 0 || to >= l.Count) { if (Math.Abs(by) == 1) e.Handled = true; return; }
+                e.Handled = true; l[to].Focus();
+            };
+        }
 
         /// <summary>Les douze téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
@@ -391,7 +404,7 @@ namespace Docks
             var grid = FileGrid(); var note = Ui.Wrap(""); List<string> shown = null; int seen = Downloading.Changes; bool busy = false;
             // Ce qui est déjà connu s'affiche tout de suite ; le dossier est relu derrière, puis dès qu'il change.
             Fill(Thumbs.Latest ?? Thumbs.Read(dir)); Again();
-            w.Refresh += () => { if (seen != Downloading.Changes && !w.Hold) Again(); };
+            w.Refresh += () => { if (seen != Downloading.Changes && !w.Hold) Again(); }; Arrows(w, grid);
             return Ui.Stack(Ui.Title("Téléchargements"), grid, note, Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); DockWindow.Here.OpenFile(dir); })).With(s => s.Width = 4 * FileSide);
 
             async void Again()

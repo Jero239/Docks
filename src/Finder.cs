@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -21,7 +22,7 @@ namespace Docks
         public string Path, Name; public bool Dir, Plain; public long Size; public DateTime When;
         public Entry(FileSystemInfo f)
         {
-            Path = f.FullName; Name = f.Name; Dir = (f.Attributes & FileAttributes.Directory) != 0; When = f.LastWriteTime; Size = f is FileInfo i ? i.Length : -1;
+            Path = f.FullName; Dir = (f.Attributes & FileAttributes.Directory) != 0; Name = Dir && (f.Attributes & FileAttributes.ReadOnly) != 0 ? Finder.Called(f.FullName) : f.Name; When = f.LastWriteTime; Size = f is FileInfo i ? i.Length : -1;
             Plain = Dir && (f.Attributes & (FileAttributes.ReadOnly | FileAttributes.System | FileAttributes.ReparsePoint)) == 0; // Windows ne lit une icône à part que dans les dossiers marqués ainsi
         }
         public string Kind => Dir ? "Dossier" : System.IO.Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
@@ -100,9 +101,19 @@ namespace Docks
         }
         void Step(List<string> a, List<string> b) { if (a.Count == 0) return; var to = a[a.Count - 1]; a.RemoveAt(a.Count - 1); b.Add(here); var was = here; Go(to, was, false); }
         void Up() { var p = Path.GetDirectoryName(here); if (p != null) Go(p, here); }
+        /// <summary>Le nom que Windows donne à un dossier : « Bureau » pour Desktop, « Programmes » pour Program Files.</summary>
+        public static string Called(string dir)
+        {
+            var n = Path.GetFileName(dir); if (n == "") return dir.TrimEnd('\\'); if (dir.StartsWith("\\\\")) return n; if (named_.TryGetValue(dir, out var had)) return had;
+            var k = Known().FirstOrDefault(x => Same(x.path, dir)); var i = new SHFILEINFO(); string got = k.name != null && !Same(dir, Home) ? k.name : SHGetFileInfo(dir, 0, ref i, Marshal.SizeOf<SHFILEINFO>(), 0x200 /*DISPLAYNAME*/) != IntPtr.Zero && i.szDisplayName != "" ? i.szDisplayName : n;
+            return named_[dir] = got;
+        }
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> named_ = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SHFILEINFO { public IntPtr hIcon; public int iIcon; public uint attributes; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName; }
+        [DllImport("shell32", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path, uint attributes, ref SHFILEINFO info, int size, uint flags);
         static string Title_(string dir)
         {
-            var k = Known().FirstOrDefault(x => Same(x.path, dir)); if (k.name != null) return k.name; var n = Path.GetFileName(dir); return n != "" ? n : Disk(dir);
+            var k = Known().FirstOrDefault(x => Same(x.path, dir)); if (k.name != null) return k.name; return Path.GetFileName(dir) != "" ? Called(dir) : Disk(dir);
         }
         static string Disk(string root) { try { var d = new DriveInfo(root); var n = d.IsReady && d.VolumeLabel != "" ? d.VolumeLabel : d.DriveType == DriveType.Removable ? "Clé USB" : "Disque local"; return n + " (" + root.TrimEnd('\\') + ")"; } catch (Exception) { return root; } }
 
@@ -382,15 +393,15 @@ namespace Docks
         void Rename()
         {
             if (at < 0 || at >= seen.Count || picked.Count != 1) return; EndName(false); if (Glance.On) Glance.Close(); Reveal(at); Lay(); view.UpdateLayout(); if (!cells.TryGetValue(at, out var c)) return; named = c.E; var r = Spot_(at);
-            name = new TextBox { Text = named.Name, FontSize = List_ ? 13 : 12, Style = (Style)Application.Current.Resources["Field"], Height = 28, Width = List_ ? Math.Min(420, r.Width - 380) : r.Width + 24 }; name.SetResourceReference(BackgroundProperty, "Bubble"); AutomationProperties.SetName(name, "Nouveau nom"); AutomationProperties.SetAutomationId(name, "files-name");
+            name = new TextBox { Text = Path.GetFileName(named.Path), FontSize = List_ ? 13 : 12, Style = (Style)Application.Current.Resources["Field"], Height = 28, Width = List_ ? Math.Min(420, r.Width - 380) : r.Width + 24 }; name.SetResourceReference(BackgroundProperty, "Bubble"); AutomationProperties.SetName(name, "Nouveau nom"); AutomationProperties.SetAutomationId(name, "files-name");
             Canvas.SetLeft(name, Math.Max(2, List_ ? r.X + 34 : Math.Min(wide - r.Width - 28, r.X - 12))); Canvas.SetTop(name, List_ ? r.Y + 2 : r.Y + 80); Panel.SetZIndex(name, 10); field.Children.Add(name); var box = name;
             box.LostKeyboardFocus += (s, e) => { if (name == box) EndName(true); }; box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Enter || e.Key == Key.Escape) { e.Handled = true; EndName(e.Key == Key.Enter); field.Focus(); } };
-            box.Focus(); int dot = named.Dir ? -1 : named.Name.LastIndexOf('.'); box.Select(0, dot > 0 ? dot : named.Name.Length);
+            box.Focus(); int dot = named.Dir ? -1 : box.Text.LastIndexOf('.'); box.Select(0, dot > 0 ? dot : box.Text.Length);
         }
         async void EndName(bool keep)
         {
             if (name == null) return; var b = name; var e = named; name = null; field.Children.Remove(b); if (!keep) return;
-            var n = new string(b.Text.Where(c => !Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim().TrimEnd('.'); if (n == "" || n == e.Name) return; var to = Path.Combine(Path.GetDirectoryName(e.Path), n);
+            var n = new string(b.Text.Where(c => !Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim().TrimEnd('.'); if (n == "" || n == Path.GetFileName(e.Path)) return; var to = Path.Combine(Path.GetDirectoryName(e.Path), n);
             if (await FileJobs.Rename(Handle, e.Path, to)) Load(false, to); field.Focus();
         }
 
@@ -426,7 +437,7 @@ namespace Docks
         async void Places()
         {
             var disks = await Task.Run(() => DriveInfo.GetDrives().Where(d => { try { return d.IsReady; } catch (Exception) { return false; } }).Select(d => (Disk(d.Name), d.DriveType == DriveType.Removable ? "\uE88E" : d.DriveType == DriveType.Network ? "\uE8CE" : "\uEDA2", d.Name)).ToList());
-            var mine = S.FilesPlaces.Where(Directory.Exists).Select(p => (Path.GetFileName(p), "\uE8B7", p)).ToList(); var now = string.Join("|", disks.Select(d => d.Item1 + d.Name).Concat(mine.Select(m => m.p)));
+            var mine = S.FilesPlaces.Where(Directory.Exists).Select(p => (Called(p), "\uE8B7", p)).ToList(); var now = string.Join("|", disks.Select(d => d.Item1 + d.Name).Concat(mine.Select(m => m.p)));
             if (now != placed)
             {
                 placed = now; places.Children.Clear(); places.Children.Add(Ui.Head("Favoris")); foreach (var k in Known()) if (Directory.Exists(k.path)) Add(k.name, k.glyph, k.path, false); foreach (var m in mine) Add(m.Item1, m.Item2, m.p, true);
@@ -449,7 +460,7 @@ namespace Docks
             {
                 if (crumbs.Children.Count > 0) crumbs.Children.Add(Ui.Glyph("\uE76C", 8, "Fg2")); var b = new Button { Content = Ui.Text(Name(p), 12, false, "Fg2").With(t => t.MaxWidth = 150), Style = (Style)Application.Current.Resources["Row"], MinHeight = 24, Padding = new Thickness(6, 0, 6, 0), Focusable = false }; AutomationProperties.SetName(b, Name(p)); b.Click += (s, e) => Go(p, here); Accept(b, () => p); b.Tag = p; crumbs.Children.Add(b);
             }
-            string Name(string p) => Path.GetFileName(p) is string n && n != "" ? n : p.TrimEnd('\\');
+            string Name(string p) => Called(p);
         }
 
         // ------------------------------------------------------------------ Clic droit
