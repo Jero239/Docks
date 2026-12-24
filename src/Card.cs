@@ -124,6 +124,8 @@ namespace Docks
             BeginAnimation(OpacityProperty, o); BeginAnimation(Shift, new DoubleAnimation((double)GetValue(Shift), to, time) { EasingFunction = ease });
         }
 
+        /// <summary>Vrai : elle repart sur place, en fondu.</summary>
+        protected virtual bool Fades => false;
         /// <summary>Faux : elle apparaît sur place, en fondu.</summary>
         protected virtual bool Slides => true;
         protected virtual void Gone() { }
@@ -133,7 +135,7 @@ namespace Docks
             closing = true; IsHitTestVisible = false; Gone();
             if (!slide || !Theme.Motion || !IsVisible) { End(); return; }
             // Déjà lancée par la souris, elle ne ralentit pas avant de repartir.
-            bool thrown = (double)GetValue(Shift) > 1; Slide(Away, 0, thrown ? 180 : 260, thrown ? EasingMode.EaseOut : EasingMode.EaseIn, End);
+            bool thrown = (double)GetValue(Shift) > 1; Slide(Fades ? 0 : Away, 0, thrown ? 180 : 260, thrown ? EasingMode.EaseOut : EasingMode.EaseIn, End);
         }
         void End() { backdrop.Show(false); Close(); backdrop.Dispose(); }
 

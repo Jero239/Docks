@@ -1177,6 +1177,13 @@ Check 'le micro est actif' ((State 'cc-mic') -eq 'activé'); Click-Tile 'cc-mic'
 Click-Tile 'cc-outs'; Start-Sleep 1; Shot 'V2-sorties'; Click-Row 'A2  ·  Salon'; Start-Sleep 1; (Curseur 'Volume').SetValue(.5); Start-Sleep 1; Check 'choisir A2 : le curseur la règle, et elle seule' ([Math]::Abs((Vm 'Bus[1].Gain') + 10) -lt .3 -and [Math]::Abs((Vm 'Bus[0].Gain') + 20) -lt .3)
 Click-Tile 'cc-sound'; Start-Sleep 1; Shot 'V3-son'; (Curseur 'Niveau du micro').SetValue(.5); Start-Sleep 1; Check 'le niveau du micro se règle' ([Math]::Abs((Vm 'Strip[0].Gain') + 10) -lt .3)
 Click-Named 'Régler Voicemeeter'; Start-Sleep 1; $av = Vm 'Bus[1].Gain'; $k = Curseur 'Volume'; if ($k) { $k.SetValue(.8) }; Start-Sleep 1; Check 'réglage coupé : Voicemeeter n''est plus touché' ((Vm 'Bus[1].Gain') -eq $av); Click-Named 'Régler Voicemeeter'; Outside
+# Les touches du volume : la bulle du dock, façon Mac, et Voicemeeter qui suit
+function Bulle-Son { @(Win 'loud')[0] }
+$k = $null; Click-Tile 'settings'; Start-Sleep 1; (Curseur 'Volume').SetValue(.5); Start-Sleep 1; Outside; Start-Sleep 1; Check 'pas de bulle quand on règle dans le dock' (-not (Bulle-Son)); $av = Vm 'Bus[1].Gain'
+Keys 0xAF; Start-Sleep -Milliseconds 400; $e = Bulle-Son; Check 'volume plus : la bulle du dock' ([bool]$e); Check 'elle dit 52 %' ($e.Current.ItemStatus -eq '52 %'); Shot 'V5-bulle'; $r = $e.Current.BoundingRectangle; "Bulle : $r"; Check 'au milieu en bas' ([Math]::Abs($r.X + $r.Width / 2 - 960) -lt 4 -and $r.Y -gt 650 -and $r.Bottom -lt 1000)
+Start-Sleep -Milliseconds 400; Check 'le son monte dans Voicemeeter' ((Vm 'Bus[1].Gain') -gt $av); 1..10 | % { Keys 0xAF }; Start-Sleep -Milliseconds 300; Check 'elle suit la touche répétée' ((Bulle-Son).Current.ItemStatus -eq '72 %'); Shot 'V6-bulle-monte'
+Keys 0xAD; Start-Sleep -Milliseconds 400; Check 'muet' ((Bulle-Son).Current.ItemStatus -eq 'muet' -and (Vm 'Bus[1].Mute') -eq 1); Shot 'V7-muet'; Keys 0xAE; Start-Sleep -Milliseconds 400; Check 'moins remet le son' ((Bulle-Son).Current.ItemStatus -eq '70 %' -and (Vm 'Bus[1].Mute') -eq 0); Start-Sleep 3; Check 'puis elle s''en va' (-not (Bulle-Son))
+Ouvrir 'keys'; Shot 'V8-reglage'; Click-Named 'Volume façon Mac (touches du clavier)'; Fermer; Keys 0xAF; Start-Sleep 1; Check 'réglage coupé : Windows reprend ses touches' (-not (Bulle-Son)); Ouvrir 'keys'; Click-Named 'Volume façon Mac (touches du clavier)'; Fermer
 Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 1; Shot 'V4-ferme'; Outside
 }
 if ($Partie -in 0, 16) {
