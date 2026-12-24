@@ -68,6 +68,14 @@ namespace Docks
             if (S.MainPins.Any(x => string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase))) return;
             S.MainPins.Insert(at < 0 ? S.MainPins.Count : Math.Min(at, S.MainPins.Count), f); Settings.Save(); Scan(last);
         }
+        /// <summary>La place choisie à la main d'une application ouverte ; int.MaxValue : jamais rangée.</summary>
+        public static int Rank(string key) { int i = S.MainOrder?.FindIndex(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) ?? -1; return i < 0 ? int.MaxValue : i; }
+        /// <summary>Retient l'ordre des applications ouvertes d'un écran, sans déranger la place de celles qui n'y sont pas.</summary>
+        public static void Arrange(List<string> keys)
+        {
+            var l = S.MainOrder ?? new List<string>(); var next = new Queue<string>(keys); bool Mine(string k) => keys.Contains(k, StringComparer.OrdinalIgnoreCase);
+            S.MainOrder = l.Select(k => Mine(k) ? next.Dequeue() : k).ToList(); S.MainOrder.AddRange(next); if (S.MainOrder.Count > 200) S.MainOrder.RemoveRange(0, S.MainOrder.Count - 200); Settings.Save(); Scan(null);
+        }
         public static void Unpin(Favorite f) { S.MainPins.Remove(f); Settings.Save(); Scan(last); }
     }
 
@@ -349,8 +357,10 @@ namespace Docks
                 var key = w.Aumid ?? w.Exe; if (key == null || aside.Contains(w.Hwnd)) continue; // déjà dans le dock de droite
                 int i = others.FindIndex(o => string.Equals(o.key, key, StringComparison.OrdinalIgnoreCase)); if (i < 0) others.Add((key, new List<AppWindow> { w })); else others[i].windows.Add(w);
             }
-            // L'ordre d'apparition est gardé : sinon les cases sauteraient quand on change de fenêtre.
-            loose = loose.Where(l => others.Any(o => o.key == l.key)).Select(l => others.First(o => o.key == l.key)).Concat(others.Where(o => loose.All(l => l.key != o.key)).Reverse()).ToList();
+            // L'ordre d'apparition est gardé : sinon les cases sauteraient quand on change de fenêtre. Une application déjà rangée à la main retrouve sa place.
+            var kept = loose.Where(l => others.Any(o => o.key == l.key)).Select(l => others.First(o => o.key == l.key)).ToList();
+            foreach (var o in others.Where(o => loose.All(l => l.key != o.key)).Reverse().OrderBy(o => MainDocks.Rank(o.key)).ToList()) { int rank = MainDocks.Rank(o.key), at = kept.FindIndex(l => rank < int.MaxValue && MainDocks.Rank(l.key) > rank); kept.Insert(at < 0 ? kept.Count : at, o); }
+            loose = kept;
             var now = string.Join("|", Pins.Select(f => f.Path).Concat(loose.Select(l => l.key))) + Screen.Primary + chief; if (now != shape) { shape = now; Build(); if (placed) { double was = size; Fit(ActualWidth); if (was != size) Wake(); } }
             foreach (var t in tiles.Where(t => t.Kind == TileKind.App && !t.Leaving)) t.Windows = t.Fav != null ? map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>() : loose.FirstOrDefault(o => "win:" + o.key == t.Id).windows ?? new List<AppWindow>();
             Dots(); Badges.Show(tiles); time.Update(); if (tiles.FirstOrDefault(t => t.Id == "main-time") is Tile day && day.Long != TimeFace.Wide) { day.Long = TimeFace.Wide; Wake(); } state.Update(); CheckGame();
@@ -411,8 +421,9 @@ namespace Docks
         {
             var items = new List<(string, Action)>(); foreach (var win in t.Windows.Take(10)) { var h = win.Hwnd; items.Add((win.Title, () => Running.Activate(h))); }
             if (items.Count > 0) items.Add((null, null)); items.Add((t.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", () => Launch(t)));
-            if (t.Fav is Favorite f) { items.Add(("Retirer du dock", () => MainDocks.Unpin(f))); items.Add((Settings.LockText, Settings.Lock)); }
+            if (t.Fav is Favorite f) items.Add(("Retirer du dock", () => MainDocks.Unpin(f)));
             else if (t.Windows.FirstOrDefault() is AppWindow o) { var shell = o.Aumid != null ? Apps.AppsFolder + o.Aumid : null; if (shell != null && Icons.DisplayName(shell) == null) shell = null; if ((shell != null || o.Exe != null) && Pin(o) == null) items.Add((Chief ? "Garder dans le dock" : "Garder dans le dock principal", () => MainDocks.Pin(new Favorite { Name = t.Label, Path = shell ?? o.Exe, Exe = o.Exe, Aumid = o.Aumid }))); }
+            items.Add((Settings.LockText, Settings.Lock));
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
             return Ui.Menu(w, items.ToArray());
         }
@@ -430,7 +441,7 @@ namespace Docks
         void Move(Point p)
         {
             mouseX = p.X; if (!WindowsBar.Lent) slideGoal = 0;
-            if (pressed != null && !dragging && !S.Locked && (p - pressAt).Length > 8 && pressed.Fav != null) { dragging = true; Hush(); Panel.SetZIndex(pressed, 5); }
+            if (pressed != null && !dragging && !S.Locked && (p - pressAt).Length > 8 && pressed.Kind == TileKind.App) { dragging = true; Hush(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
             zoomGoal = 1; var t = Under(p); if (t != hover) { hover = t; if (t == null || dock.PanelOn || WindowsBar.IconsOn) Hush(); else if (peek == null || t.Windows.Count == 0) Bubble(t); peeking.Start(); }
             Wake();
@@ -441,19 +452,20 @@ namespace Docks
         void Up(Point p)
         {
             var t = pressed; bool drag = dragging, tear = tearing; EndDrag(); ReleaseMouseCapture(); if (t == null) return;
-            if (drag) { if (tear) MainDocks.Unpin(t.Fav); else { S.MainPins = tiles.Where(x => x.Fav != null && !x.Leaving).Select(x => x.Fav).ToList(); Settings.Save(); MainDocks.Scan(null); } }
+            if (drag && t.Fav == null) { loose = loose.OrderBy(l => tiles.FindIndex(x => x.Id == "win:" + l.key)).ToList(); MainDocks.Arrange(loose.Select(l => l.key).ToList()); }
+            else if (drag) { if (tear) MainDocks.Unpin(t.Fav); else { S.MainPins = tiles.Where(x => x.Fav != null && !x.Leaving).Select(x => x.Fav).ToList(); Settings.Save(); MainDocks.Scan(null); } }
             else if (Under(p) == t) t.Click?.Invoke();
             if (!IsMouseOver) Leave();
         }
         void EndDrag() { if (pressed != null) { pressed.Opacity = 1; Panel.SetZIndex(pressed, 0); } pressed = null; dragging = tearing = false; Hush(); Wake(); }
-        /// <summary>Glisser une application épinglée la range ailleurs ; loin vers le haut, elle quitte le dock.</summary>
+        /// <summary>Glisser une application la range ailleurs, parmi les épinglées ou parmi les ouvertes ; loin vers le haut, une épinglée quitte le dock.</summary>
         void Drag(Point p)
         {
-            zoomGoal = 0; dragAt = p; tearing = p.Y < ActualHeight - Edge - Thick - 50; pressed.Opacity = tearing ? .45 : .9;
+            zoomGoal = 0; dragAt = p; tearing = pressed.Fav != null && p.Y < ActualHeight - Edge - Thick - 50; pressed.Opacity = tearing ? .45 : .9;
             if (tearing) { bubbleText.Text = "Retirer du dock"; PlaceBubble(p.X, p.Y - 40); Fade(1); }
             else
             {
-                Hush(); int from = tiles.IndexOf(pressed); double room = size + Gap; var pins = tiles.Where(t => t.Fav != null && !t.Leaving).ToList(); int first = tiles.IndexOf(pins[0]), to = first;
+                Hush(); int from = tiles.IndexOf(pressed); double room = size + Gap; var pins = tiles.Where(t => t.Kind == TileKind.App && t.Fav != null == (pressed.Fav != null) && !t.Leaving).ToList(); if (pins.Count == 0) return; int first = tiles.IndexOf(pins[0]), to = first;
                 foreach (var t in pins) { int i = tiles.IndexOf(t); if (i != from && p.X > t.Top - t.Offset + t.Size / 2 - (i > from ? room / 2 : -room / 2)) to = i < from ? i + 1 : i; }
                 if (to != from) { foreach (var t in tiles.GetRange(Math.Min(from, to), Math.Abs(from - to) + 1)) if (t != pressed) t.Offset += from < to ? room : -room; tiles.RemoveAt(from); tiles.Insert(to, pressed); }
             }

@@ -1133,7 +1133,14 @@ Check 'le gardien veille' (@(Get-Process Docks).Count -eq 2); "Gardien : $((Get-
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Check 'relancé : le dock principal est là' (@(Win 'main').Count -eq 1 -and -not (Barre))
 Repos; $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D10-menu'; Keys 0x1B; $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Attendre 'dock quitté : la barre revient' { Barre }; Start-Sleep 1; Check 'plus rien ne tourne' (@(Get-Process Docks -ErrorAction SilentlyContinue).Count -eq 0)
 # Le dock d'un autre écran : seulement les applications ouvertes
-$env:DOCKS_ECRAN2 = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'autre écran : l''appli ouverte y est' { Case-De 'win:*notepad*' }; Shot 'D11-autre-ecran'; "Cases : $((Cases) -join ', ')"; Check 'sans les applis épinglées' (-not (Case-De 'pin:*')); Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Stop-Process $p; $env:DOCKS_ECRAN2 = $null; Start-Sleep 2
+$env:DOCKS_ECRAN2 = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'autre écran : l''appli ouverte y est' { Case-De 'win:*notepad*' }; Shot 'D11-autre-ecran'; "Cases : $((Cases) -join ', ')"; Check 'sans les applis épinglées' (-not (Case-De 'pin:*'))
+# Ses applis ouvertes se rangent aussi en glissant, et y restent après un redémarrage
+function Ouvertes { @((Cases) | ? { $_ -like 'win:*' }) }; function Glisser-Fin { Repos; $l = Ouvertes; $c = Center (Tile $l[0]); $d = Center (Tile $l[-1]); Drag ([int]$c[0]) ([int]$c[1]) ([int]$d[0] + 30) ([int]$c[1]) }
+$av = Ouvertes; Check 'plusieurs applis ouvertes' ($av.Count -ge 2); Glisser-Fin; $ap = Ouvertes; "Avant : $($av -join ', ') ; après : $($ap -join ', ')"; Check 'une appli ouverte se range en glissant' ($ap[-1] -eq $av[0] -and $ap.Count -eq $av.Count); Start-Sleep 3; Check 'et y reste' (((Ouvertes) -join ' ') -eq ($ap -join ' ')); Shot 'D11-range'
+$c = Center (Tile $ap[0]); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] - 220); Check 'vers le haut, une appli ouverte ne part pas' (((Ouvertes) -join ' ') -eq ($ap -join ' '))
+Stop-Process $p; Start-Sleep 2; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Attendre 'l''ordre des applis ouvertes est gardé' { ((Ouvertes) -join ' ') -eq ($ap -join ' ') }
+$c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Bloquer les emplacements'; Start-Sleep 1; Glisser-Fin; Check 'bloqué : elles ne bougent plus' (((Ouvertes) -join ' ') -eq ($ap -join ' ')); $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Débloquer les emplacements'; Start-Sleep 1
+Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Stop-Process $p; $env:DOCKS_ECRAN2 = $null; Start-Sleep 2
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre
 }
 if ($Partie -eq 15) {

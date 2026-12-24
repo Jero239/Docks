@@ -49,7 +49,7 @@ namespace Docks
         /// <summary>Retire de la barre de Windows les applications déjà montrées par le dock.</summary>
         [DataMember] public bool ClearTaskbar = true;
         /// <summary>Un dock en bas de chaque écran remplace la barre de Windows (null : oui) ; ses applications épinglées, sa taille, et s'il se masque.</summary>
-        [DataMember] public Dictionary<string, int> Dim; [DataMember] public bool? MainDocks; [DataMember] public List<Favorite> MainPins; [DataMember] public double MainSize = 42, MainGap = 7; [DataMember] public bool MainHide;
+        [DataMember] public Dictionary<string, int> Dim; [DataMember] public bool? MainDocks; [DataMember] public List<Favorite> MainPins; [DataMember] public List<string> MainOrder; [DataMember] public double MainSize = 42, MainGap = 7; [DataMember] public bool MainHide;
         /// <summary>Réglage de la barre de Windows avant qu'elle soit cachée ; null : elle est à sa place.</summary>
         [DataMember] public int? BarState;
         /// <summary>Disques presque pleins déjà signalés.</summary>
