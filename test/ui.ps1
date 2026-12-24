@@ -1455,7 +1455,9 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 $lect = Lecteur; Start-Sleep 6; $nh = (Get-Process -Id $note.Id).MainWindowHandle
 function Ligne($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { return $e } } }
 function Regles { @((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Keymap | ? { $_ }) }
-function Changer($touches, $quoi) { Click-Tile 'set-remap'; Start-Sleep 1; Click-Row 'Ajouter une touche'; Start-Sleep 1; Keys @touches; Start-Sleep 1; Click-Row $quoi; Start-Sleep 1 }
+# Une ligne plus bas que la fenêtre : lui donner le clavier la fait défiler jusqu'à elle
+function Choisir($n) { $e = Ligne $n; if (-not $e) { throw "Ligne introuvable : $n" }; $e.SetFocus(); Start-Sleep -Milliseconds 700; $c = Center (Ligne $n); Click-At $c[0] $c[1]; Start-Sleep 1 }
+function Changer($touches, $quoi) { Click-Tile 'set-remap'; Start-Sleep 1; Click-Row 'Ajouter une touche'; Start-Sleep 1; Keys @touches; Start-Sleep 1; Choisir $quoi }
 Ouvrir 'remap'; Shot 'S92A-touches-vide'; Click-Row 'Ajouter une touche'; Start-Sleep 1; Shot 'S92B-attend'; Check 'elle attend une touche' ([bool](Ligne 'Appuie sur une touche…')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule, sans fermer les réglages' ((Tile 'set-close') -and -not (Ligne 'Appuie sur une touche…'))
 Changer 0xAF 'Piste suivante'; Shot 'S92C-volume-plus'; Changer 0xAE 'Piste précédente'; Changer 0x78 'Faire une autre touche…'; Keys 0x42; Start-Sleep 1; Shot 'S92D-autre-touche'; Changer @(0x11, 0x12, 0x55) 'Garder la fenêtre au premier plan'
 Click-Tile 'set-remap'; Start-Sleep 1; Shot 'S92E-touches'; $l = Regles; "Touches : $(@($l | % { "$($_.Mods)+$($_.Key) = $($_.Do) $($_.To)" }) -join ' ; ')"; Check 'quatre touches changées' ($l.Count -eq 4 -and $l[2].Do -eq 'key' -and $l[2].To -eq 0x42 -and $l[3].Mods -eq 3); Fermer; Outside
