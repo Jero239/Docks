@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
@@ -33,10 +34,13 @@ namespace Docks
         public static IEnumerable<IntPtr> Shown => all.Where(m => m.app && Native.IsWindowVisible(m.hwnd)).Select(m => m.hwnd);
         /// <summary>Réduit une fenêtre, du dock ou d'une autre application.</summary>
         public static void Minimize(IntPtr h) { if (all.FirstOrDefault(m => m.hwnd == h) is Moves own) own.Down(); else Native.ShowWindowAsync(h, Native.SW_MINIMIZE); }
+        /// <summary>L'image d'une fenêtre du dock réduite : Windows n'en garde qu'une vide. Null si elle n'est pas réduite, ou à une autre application.</summary>
+        public static ImageSource Picture(IntPtr h) => all.FirstOrDefault(m => m.hwnd == h)?.picture;
+        void Snap() { try { const double s = .4; var b = new RenderTargetBitmap(Math.Max(1, (int)(inner.ActualWidth * s)), Math.Max(1, (int)(inner.ActualHeight * s)), 96 * s, 96 * s, PixelFormats.Pbgra32); b.Render(inner); b.Freeze(); picture = b; } catch (Exception e) { Log.Write("Image d'une fenêtre réduite", e); } }
 
         readonly Window win; readonly Border outer, inner; readonly double round; readonly bool app; readonly MatrixTransform shift = new MatrixTransform(); readonly Stopwatch clock = new Stopwatch(); readonly DispatcherTimer late = new DispatcherTimer();
-        Backdrop drop; IntPtr hwnd; bool placing, ready, gone; WindowState was; RECT normal;
-        Way way; Box from, to, laid, home; int ms, frames, turn; bool travels; IEasingFunction ease; Func<double, double> fade; Action done;
+        Backdrop drop; IntPtr hwnd; bool placing, ready, gone; ImageSource picture; WindowState was; RECT normal;
+        Way way; Box from, to, laid, home; int ms, frames, turn, still; bool travels; IEasingFunction ease; Func<double, double> fade; Action done;
 
         /// <param name="app">Une vraie fenêtre : visible dans les docks du bas, et qui cache les widgets qu'elle recouvre.</param>
         public Moves(Window win, Border outer, Border inner, double round, bool app = true)
@@ -53,7 +57,7 @@ namespace Docks
             {
                 if (e.Cancel || gone || !Anim.On || !ready || !win.IsVisible || win.WindowState == WindowState.Minimized) return;
                 e.Cancel = true; if (way == Way.Close) return; Settle(); outer.IsHitTestVisible = false; var here = Here();
-                Go(Way.Close, here, here.Small(.93), here, false, 170, Anim.In, p => 1 - p, () => { outer.Opacity = 0; gone = true; win.Close(); });
+                Go(Way.Close, here, here.Small(.93), here, false, 170, Anim.In, p => 1 - p, () => { gone = true; win.Close(); });
             };
         }
 
@@ -84,7 +88,7 @@ namespace Docks
         public void Down()
         {
             if (win.WindowState == WindowState.Minimized || way == Way.Close || way == Way.Down) return; Settle(); if (!Anim.On) { win.WindowState = WindowState.Minimized; return; }
-            var here = Here(); Go(Way.Down, here, Spot(here), here, true, 340, Slide, p => p < .6 ? 1 : Math.Max(0, 1 - (p - .6) / .4), () => { outer.Opacity = 0; win.WindowState = WindowState.Minimized; });
+            var here = Here(); Go(Way.Down, here, Spot(here), here, true, 340, Slide, p => p < .6 ? 1 : Math.Max(0, 1 - (p - .6) / .4), () => { Snap(); win.WindowState = WindowState.Minimized; });
         }
         /// <summary>La ramène devant, même si elle était en train de partir.</summary>
         public void Come()
@@ -96,10 +100,10 @@ namespace Docks
         void Changed()
         {
             var before = was; was = win.WindowState; if (!ready) { Corners(was == WindowState.Maximized); return; }
-            if (was == WindowState.Minimized) { Stop(); if (Anim.On) outer.Opacity = 0; Under(); return; } // remontera de sa case sans se montrer avant
+            if (was == WindowState.Minimized) { Stop(); if (Anim.On) { if (picture == null) Snap(); outer.Opacity = 0; } Under(); return; } // remontera de sa case sans se montrer avant
             if (before == WindowState.Minimized)
             {
-                Settle(); Corners(was == WindowState.Maximized); if (!Anim.On) { Under(); return; }
+                picture = null; Settle(); Corners(was == WindowState.Maximized); if (!Anim.On) { Under(); return; }
                 var here = Here(); drop.Show(true); Go(Way.Up, Spot(here), here, here, true, 340, Slide, p => Math.Min(1, p / .4), null); return;
             }
             if (was == WindowState.Maximized && Anim.On && normal.Width > 0) { if (way != Way.Grow) { var from = normal; Settle(); Corners(false); Prepare(Way.Grow, from, Here()); } Go(Way.Grow, normal, Here(), Here(), false, 320, Anim.Out, p => 1, null); return; }
@@ -123,7 +127,7 @@ namespace Docks
         void Prepare(Way w, Box a, Box full) { way = w; from = a; laid = home = full; travels = false; Draw(a, 1); }
         void Go(Way w, Box a, Box b, Box size, bool moves, int time, IEasingFunction f, Func<double, double> see, Action after)
         {
-            way = w; from = a; to = b; laid = size; home = Here(); travels = moves; ms = time; ease = f; fade = see; done = after; frames = 0; turn++; clock.Reset();
+            way = w; from = a; to = b; laid = size; home = Here(); travels = moves; ms = time; ease = f; fade = see; done = after; frames = still = 0; turn++; clock.Reset();
             // Une seule image du contenu, que la carte graphique étire : les textes ne sont pas redessinés à chaque pas.
             outer.CacheMode = new BitmapCache { SnapsToDevicePixels = false }; Draw(a, see(0)); CompositionTarget.Rendering -= Frame; CompositionTarget.Rendering += Frame;
             late.Interval = TimeSpan.FromMilliseconds(time + 600); late.Stop(); late.Start(); // écran éteint, rien n'est plus dessiné : on arrive quand même
@@ -131,7 +135,7 @@ namespace Docks
         void Frame(object s, EventArgs e)
         {
             if (++frames == 2) clock.Start(); double p = Math.Min(1, clock.Elapsed.TotalMilliseconds / ms); // la première image est la plus longue à faire : elle ne mange pas le mouvement
-            if (p < 1) Draw(Box.Between(from, to, ease.Ease(p)), fade(p)); else if (done == null) End(turn); else { int me = turn; Draw(to, fade(1)); CompositionTarget.Rendering -= Frame; win.Dispatcher.BeginInvoke(new Action(() => End(me)), DispatcherPriority.Background); } // une fois la dernière image montrée
+            if (p < 1) Draw(Box.Between(from, to, ease.Ease(p)), fade(p)); else if (done == null) End(turn); else { Draw(to, fade(1)); if (++still >= 3) End(turn); } // une fois la dernière image vraiment à l'écran : elle part sur un autre fil
         }
         void Draw(Box b, double see)
         {
@@ -147,15 +151,16 @@ namespace Docks
             drop.Place(new RECT { Left = (int)x, Top = (int)y, Right = (int)(x + home.W), Bottom = (int)(y + home.H) }); drop.SetShape(b.X - x + sx * k, b.Y - y + sy * k, b.W - 2 * sx * k, b.H - 2 * sy * k, outer.CornerRadius.TopLeft == 0 ? 0 : round * k * Math.Min(sx, sy)); drop.SetOpacity(see);
         }
         /// <summary>Arrivée.</summary>
-        void End(int which) { if (way == Way.None || which != turn) return; var after = done; Settle(); after?.Invoke(); }
+        void End(int which) { if (way == Way.None || which != turn) return; var after = done; Settle(way == Way.Down || way == Way.Close); after?.Invoke(); }
         void Stop() { late.Stop(); CompositionTarget.Rendering -= Frame; way = Way.None; done = null; }
-        /// <summary>Arrête tout, et la fenêtre est à sa vraie place, entière.</summary>
-        public void Settle()
+        /// <summary>Arrête tout, et la fenêtre est à sa vraie place, entière ; ou invisible si elle s'en va.</summary>
+        public void Settle(bool away = false)
         {
             var last = way; Stop(); if (last == Way.None) { if (win.WindowState != WindowState.Minimized) outer.Opacity = 1; return; }
-            if (travels) Native.SetWindowPos(hwnd, IntPtr.Zero, (int)home.X, (int)home.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); travels = false;
+            if (away) { outer.Opacity = 0; drop?.Show(false); placing = true; }
+            if (travels) Native.SetWindowPos(hwnd, IntPtr.Zero, (int)home.X, (int)home.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); travels = false; placing = false;
             outer.ClearValue(FrameworkElement.WidthProperty); outer.ClearValue(FrameworkElement.HeightProperty); outer.ClearValue(FrameworkElement.HorizontalAlignmentProperty); outer.ClearValue(FrameworkElement.VerticalAlignmentProperty);
-            outer.CacheMode = null; shift.Matrix = Matrix.Identity; outer.Opacity = 1; outer.IsHitTestVisible = true; Corners(win.WindowState == WindowState.Maximized); drop?.SetOpacity(1); Under();
+            outer.CacheMode = null; shift.Matrix = Matrix.Identity; outer.Opacity = away ? 0 : 1; outer.IsHitTestVisible = true; Corners(win.WindowState == WindowState.Maximized); if (away) return; drop?.SetOpacity(1); Under();
         }
 
         /// <summary>Garde le flou juste sous la fenêtre, quand elle bouge, change de taille ou passe devant une autre, et efface les widgets qu'elle recouvre.</summary>

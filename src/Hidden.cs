@@ -23,16 +23,25 @@ namespace Docks
     class HiddenApps : Card
     {
         /// <summary>Une icône de la fenêtre de Windows : son nom, et sa place en pixels de l'écran.</summary>
-        class Spot { public string Name; public RECT At; public ImageSource Image; }
+        class Spot { public string Name; public RECT At; public BitmapSource Image; }
 
-        const double Room = 8;
-        static HiddenApps open; readonly IntPtr real; readonly Canvas board = new Canvas(); readonly List<Border> cells = new List<Border>(); List<Spot> spots; RECT over; int beat, looking;
+        const double Room = 8, Big = 20;
+        static HiddenApps open; static (List<Spot> spots, RECT over) last; readonly IntPtr real; readonly Canvas board = new Canvas(); readonly List<Border> cells = new List<Border>(); List<Spot> spots; RECT over; int beat, looking;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
 
-        public static void Show(IntPtr real, List<object> found) { var was = open; open = Native.IsWindowVisible(real) ? new HiddenApps(real) : null; if (open != null) open.Come(found.Cast<Spot>().ToList()); else WindowsBar.Unveil(real); was?.Dismiss(false); }
+        /// <summary>Tout de suite comme la dernière fois, si la fenêtre de Windows a la même taille : on n'attend pas de l'avoir relue.</summary>
+        public static bool Again(IntPtr real)
+        {
+            Native.GetWindowRect(real, out var r); if (last.spots == null || r.Width != last.over.Width || r.Height != last.over.Height) return false; int x = r.Left - last.over.Left, y = r.Top - last.over.Top;
+            Show(real, last.spots.Select(s => (object)new Spot { Name = s.Name, Image = s.Image, At = new RECT { Left = s.At.Left + x, Top = s.At.Top + y, Right = s.At.Right + x, Bottom = s.At.Bottom + y } }).ToList()); return open != null;
+        }
+        public static void Show(IntPtr real, List<object> found)
+        {
+            if (open != null && !open.closing && open.real == real && open.Update(found.Cast<Spot>().ToList())) return; var was = open; open = Native.IsWindowVisible(real) ? new HiddenApps(real) : null; if (open != null) open.Come(found.Cast<Spot>().ToList()); else WindowsBar.Unveil(real); was?.Dismiss(false);
+        }
         HiddenApps(IntPtr real) : base("hidden", "Applis en arrière-plan", new Thickness(0)) { this.real = real; Body = board; timer.Tick += (s, e) => Follow(); }
         protected override bool Slides => false; protected override bool Fades => true;
-        protected override void Gone() { timer.Stop(); if (open != this) return; open = null; WindowsBar.Unveil(real); }
+        protected override void Gone() { timer.Stop(); if (open != this) return; open = null; WindowsBar.Veil(real); }
 
         void Come(List<Spot> list)
         {
@@ -41,15 +50,25 @@ namespace Docks
             Appear(over.Right + m, over.Top - m, () => MoveTo(over.Right + m, over.Top - m));
             Above(); timer.Start();
         }
+        /// <summary>Déjà ouverte : seules les icônes qui ont changé bougent. Faux si elle doit changer de taille.</summary>
+        bool Update(List<Spot> list)
+        {
+            Native.GetWindowRect(real, out var r); if (r.Width != over.Width || r.Height != over.Height) return false; int m = (int)(Room * Native.GetDpiForWindow(real) / 96.0);
+            if (r.Left != over.Left || r.Top != over.Top) MoveTo(r.Right + m, r.Top - m); bool same = Same(list, r) && list.Zip(spots, (a, b) => a.Image == b.Image).All(x => x); over = r; if (!same) Fill(list, Native.GetDpiForWindow(real) / 96.0); return true;
+        }
+        bool Same(List<Spot> now, RECT r) => r.Left == over.Left && r.Top == over.Top && r.Right == over.Right && r.Bottom == over.Bottom && Alike(now, spots);
+        static bool Alike(List<Spot> a, List<Spot> b) => a.Count == b.Count && a.Zip(b, (x, y) => x.Name == y.Name && x.At.Left == y.At.Left && x.At.Top == y.At.Top).All(x => x);
         /// <summary>Celle de Windows repasse au-dessus de la nôtre, pour recevoir les clics.</summary>
         void Above() => Native.SetWindowPos(real, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 2 /*SWP_NOMOVE*/);
 
         void Fill(List<Spot> list, double z)
         {
-            spots = list; cells.Clear(); board.Children.Clear();
+            spots = list; last = (list, over); cells.Clear(); board.Children.Clear();
             foreach (var s in list)
             {
-                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 20) : new Image { Source = s.Image, Width = 24, Height = 24 }; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+                // Une petite image garde sa taille exacte : agrandie, elle serait floue.
+                double own = (s.Image?.PixelWidth ?? 0) / z, side = own >= Big ? Big : Math.Max(16, own); bool exact = Math.Abs(own - side) < .01 && own < Big;
+                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 18) : new Image { Source = s.Image, Width = side, Height = side }; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, exact ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
                 var c = new Border { Width = s.At.Width / z, Height = s.At.Height / z, CornerRadius = new CornerRadius(9), Child = pic }; AutomationProperties.SetAutomationId(c, "hidden-app"); AutomationProperties.SetName(c, s.Name);
                 Canvas.SetLeft(c, (s.At.Left - over.Left) / z + Room - 2); Canvas.SetTop(c, (s.At.Top - over.Top) / z + Room - 2); board.Children.Add(c); cells.Add(c);
             }
@@ -73,9 +92,8 @@ namespace Docks
             try
             {
                 var now = await Task.Run(() => Spots(real)); if (closing) return; Native.GetWindowRect(real, out var r);
-                bool same = r.Left == over.Left && r.Top == over.Top && r.Right == over.Right && r.Bottom == over.Bottom && now.Count == spots.Count && now.Zip(spots, (a, b) => a.Name == b.Name && a.At.Left == b.At.Left && a.At.Top == b.At.Top).All(x => x);
-                if (same || now.Count == 0) return;
-                await Task.Run(() => Dress(now)); if (!closing) Show(real, now.Cast<object>().ToList());
+                if (now.Count == 0 || Same(now, r)) return;
+                var all = now; await Task.Run(() => { all = Settled(real, null); Dress(all, Entries()); }); now = all; if (!closing && now.Count > 0) Show(real, now.Cast<object>().ToList());
             }
             catch (Exception e) { Log.Write("Applis en arrière-plan", e); }
             finally { looking = 0; }
@@ -83,16 +101,30 @@ namespace Docks
 
         // ---- Ce que montre la fenêtre de Windows
         /// <summary>À appeler hors du fil de l'affichage.</summary>
-        public static List<object> Read(IntPtr real) { var l = Spots(real); Dress(l); return l.Cast<object>().ToList(); }
+        public static List<object> Read(IntPtr real, Action place) { var known = Task.Run(Entries); var l = Settled(real, place); Dress(l, known.Result); return l.Cast<object>().ToList(); }
+        /// <summary>Windows range ses icônes en plusieurs fois à l'ouverture : on attend qu'elles ne bougent plus.</summary>
+        static List<Spot> Settled(IntPtr real, Action place)
+        {
+            List<Spot> was = null; RECT at = default; int calm = 0;
+            for (int i = 0; ; i++, System.Threading.Thread.Sleep(30))
+            {
+                place?.Invoke(); Native.GetWindowRect(real, out var r); var l = Spots(real); bool inside = l.Count > 0 && l.All(s => s.At.Left >= r.Left && s.At.Right <= r.Right && s.At.Top >= r.Top && s.At.Bottom <= r.Bottom) && l.Select(s => (s.At.Left, s.At.Top)).Distinct().Count() == l.Count;
+                calm = inside && was != null && Alike(l, was) && at.Left == r.Left && at.Top == r.Top && at.Right == r.Right && at.Bottom == r.Bottom ? calm + 1 : 0; was = l; at = r;
+                if (calm == 2 || i > (l.Count == 0 ? 12 : 30) || !Native.IsWindowVisible(real)) return l;
+            }
+        }
         static List<Spot> Spots(IntPtr real)
         {
             var list = new List<Spot>();
             try
             {
-                foreach (AutomationElement e in AutomationElement.FromHandle(real).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "NotifyItemIcon")))
+                // Tout en une seule demande : une par icône prenait une seconde quand il y en a beaucoup.
+                var ask = new CacheRequest { AutomationElementMode = AutomationElementMode.None }; ask.Add(AutomationElement.NameProperty); ask.Add(AutomationElement.BoundingRectangleProperty); AutomationElementCollection all; var root = AutomationElement.FromHandle(real);
+                using (ask.Activate()) all = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "NotifyItemIcon"));
+                foreach (AutomationElement e in all)
                 {
-                    var r = e.Current.BoundingRectangle; if (r.IsEmpty || r.Width < 4) continue;
-                    list.Add(new Spot { Name = e.Current.Name ?? "", At = new RECT { Left = (int)Math.Round(r.Left), Top = (int)Math.Round(r.Top), Right = (int)Math.Round(r.Right), Bottom = (int)Math.Round(r.Bottom) } });
+                    var r = e.Cached.BoundingRectangle; if (r.IsEmpty || r.Width < 4) continue;
+                    list.Add(new Spot { Name = e.Cached.Name ?? "", At = new RECT { Left = (int)Math.Round(r.Left), Top = (int)Math.Round(r.Top), Right = (int)Math.Round(r.Right), Bottom = (int)Math.Round(r.Bottom) } });
                 }
             }
             catch (Exception e) when (e is ElementNotAvailableException || e is COMException) { /* refermée entre-temps */ }
@@ -103,12 +135,14 @@ namespace Docks
         class Known { public string Exe, Tip; public uint Id; public Guid Guid; public byte[] Shot; public List<IntPtr> Windows; }
 
         /// <summary>Donne à chacune son image : Windows dit où est l'icône de chaque appli ; à défaut, on se fie au nom.</summary>
-        static void Dress(List<Spot> spots)
+        static void Dress(List<Spot> spots, List<Known> known)
         {
-            var known = Entries(); var left = new List<Spot>(spots);
+            // Un nom qui ne va qu'à une seule appli suffit : demander à Windows sa place, fenêtre par fenêtre, est bien plus long.
+            var left = new List<Spot>(spots); var sure = spots.SelectMany(s => known.Select(k => (s, k))).Where(t => Alike(t.s.Name, t.k) >= 80).ToList();
+            foreach (var (s, k) in sure) if (sure.Count(t => t.s == s) == 1 && sure.Count(t => t.k == k) == 1) { s.Image = Picture(k); left.Remove(s); known.Remove(k); }
             foreach (var k in known.ToList())
             {
-                if (Where(k) is POINT c && left.FirstOrDefault(s => c.X >= s.At.Left && c.X < s.At.Right && c.Y >= s.At.Top && c.Y < s.At.Bottom) is Spot s0) { s0.Image = Picture(k); left.Remove(s0); known.Remove(k); }
+                if (left.Count == 0) return; if (Where(k) is POINT c && left.FirstOrDefault(s => c.X >= s.At.Left && c.X < s.At.Right && c.Y >= s.At.Top && c.Y < s.At.Bottom) is Spot s0) { s0.Image = Picture(k); left.Remove(s0); known.Remove(k); }
             }
             foreach (var (s, k, n) in left.SelectMany(s => known.Select(k => (s, k, n: Alike(s.Name, k)))).Where(t => t.n > 0).OrderByDescending(t => t.n).ToList())
                 if (left.Contains(s) && known.Contains(k)) { s.Image = Picture(k); left.Remove(s); known.Remove(k); }
@@ -139,12 +173,13 @@ namespace Docks
             try { Native.SHGetKnownFolderPath(g, 0, IntPtr.Zero, out var dir); return dir + path.Substring(i); } catch (Exception) { return null; }
         }
 
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IntPtr> homes = new System.Collections.Concurrent.ConcurrentDictionary<string, IntPtr>(); // la fenêtre qui avait répondu
         /// <summary>Le milieu de l'icône à l'écran, si l'appli la montre en ce moment.</summary>
         static POINT? Where(Known k)
         {
             RECT r; var q = new NOTIFYICONIDENTIFIER { cbSize = Marshal.SizeOf<NOTIFYICONIDENTIFIER>() }; POINT Mid() => new POINT { X = (r.Left + r.Right) / 2, Y = (r.Top + r.Bottom) / 2 };
             if (k.Guid != Guid.Empty) { q.guid = k.Guid; return Shell_NotifyIconGetRect(ref q, out r) == 0 ? Mid() : (POINT?)null; }
-            q.id = k.Id; foreach (var h in k.Windows) { q.hWnd = h; if (Shell_NotifyIconGetRect(ref q, out r) == 0) return Mid(); }
+            q.id = k.Id; var key = k.Exe + "|" + k.Id; homes.TryGetValue(key, out var home); foreach (var h in k.Windows.OrderByDescending(w => w == home)) { q.hWnd = h; if (Shell_NotifyIconGetRect(ref q, out r) == 0) { homes[key] = h; return Mid(); } }
             return null;
         }
         [StructLayout(LayoutKind.Sequential)] struct NOTIFYICONIDENTIFIER { public int cbSize; public IntPtr hWnd; public uint id; public Guid guid; }
@@ -159,12 +194,26 @@ namespace Docks
         }
         static string Plain(string s) => s.Split('\r', '\n')[0].Trim().ToLowerInvariant();
 
-        static ImageSource Picture(Known k)
+        static BitmapSource Picture(Known k)
         {
-            var own = Icons.Get(k.Exe, 48);
+            var own = Icons.Get(k.Exe, 48) as BitmapSource;
             if (k.Shot != null && k.Shot.Length > 0)
-                try { var f = BitmapFrame.Create(new MemoryStream(k.Shot), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return f; } catch (Exception e) when (e is NotSupportedException || e is IOException || e is FileFormatException) { /* image illisible */ }
+                try { var f = BitmapFrame.Create(new MemoryStream(k.Shot), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return own != null && own.PixelWidth > f.PixelWidth && Twins(own, f) ? own : f; } catch (Exception e) when (e is NotSupportedException || e is IOException || e is FileFormatException) { /* image illisible */ }
             return own;
+        }
+        /// <summary>Le même dessin, en grand et en petit ? L'image que Windows garde est minuscule : celle du programme, bien plus nette, la remplace si rien ne les distingue (pastille, état…).</summary>
+        static bool Twins(BitmapSource big, BitmapSource small)
+        {
+            byte[] Dots(BitmapSource b) { var c = new FormatConvertedBitmap(b, PixelFormats.Pbgra32, null, 0); var d = new byte[c.PixelWidth * c.PixelHeight * 4]; c.CopyPixels(d, c.PixelWidth * 4, 0); return d; }
+            int w = small.PixelWidth, h = small.PixelHeight, W = big.PixelWidth, H = big.PixelHeight; byte[] s = Dots(small), g = Dots(big); double sum = 0; int off = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int x0 = x * W / w, x1 = Math.Max(x0 + 1, (x + 1) * W / w), y0 = y * H / h, y1 = Math.Max(y0 + 1, (y + 1) * H / h); double worst = 0;
+                    for (int c = 0; c < 4; c++) { double t = 0; for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) t += g[(j * W + i) * 4 + c]; double d = Math.Abs(t / ((x1 - x0) * (y1 - y0)) - s[(y * w + x) * 4 + c]); sum += d; worst = Math.Max(worst, d); }
+                    if (worst > 100) off++;
+                }
+            return sum / (4.0 * w * h) < 26 && off < .1 * w * h;
         }
         /// <summary>Pour les essais : ce que Windows sait de chaque icône.</summary>
         public static string Describe()

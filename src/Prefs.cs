@@ -214,7 +214,7 @@ namespace Docks
             return Ui.Stack(
                 Group("Raccourcis clavier", Key_("\uE713", "Raccourci Paramètres", () => (S.HotkeyMods, S.HotkeyKey), (m, k) => { S.HotkeyMods = m; S.HotkeyKey = k; }, () => dock.HotkeyTaken), Key_("\uE721", "Recherche", () => (S.SearchMods, S.SearchKey), (m, k) => { S.SearchMods = m; S.SearchKey = k; }, () => dock.SearchTaken)),
                 Group("Fenêtres et fichiers", Toggle("Voir toutes les fenêtres (Win + Tab)", S.Mission, v => { S.Mission = v; Settings.Save(); dock.Listen(); }), Toggle("Fichiers du dock (Win + E)", S.FilesKey, v => { S.FilesKey = v; Settings.Save(); dock.Listen(); }), Toggle("Ouvrir les dossiers dans Fichiers", S.Files, v => { S.Files = v; Settings.Save(); }), Toggle("Voir un fichier en grand (Espace)", S.Glance, v => { S.Glance = v; Settings.Save(); dock.Listen(); })),
-                Group("Son", Toggle("Volume façon Mac (touches du clavier)", S.Loud, v => { S.Loud = v; Settings.Save(); dock.Listen(); })),
+                Group("Son", Toggle("Bulle du volume façon Mac", S.Loud, v => { S.Loud = v; Settings.Save(); dock.Listen(); }), Among("Son symbole", new[] { (0, "Auto"), (1, "Casque"), (2, "Haut-parleur") }, () => S.LoudIcon, v => { S.LoudIcon = v; Settings.Save(); })),
                 Group("Captures et copies", Toggle("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }), Toggle("Garder ce que je copie (Win + V)", S.Clips, v => { S.Clips = v; Settings.Save(); dock.KeepClips(); })));
         }
 

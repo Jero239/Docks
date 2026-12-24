@@ -31,6 +31,7 @@ namespace Docks
                 double k = thumb == IntPtr.Zero ? 0 : Math.Min(1, Math.Min(Wide / size.cx, Tall / size.cy));
                 var place = new Border { Width = thumb == IntPtr.Zero ? Wide : Math.Max(1, size.cx * k), Height = thumb == IntPtr.Zero ? 72 : Math.Max(1, size.cy * k), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 if (thumb == IntPtr.Zero) { var i = new Image { Width = 40, Height = 40 }; place.Child = i; Face(i, w); }
+                else if (Moves.Picture(w.Hwnd) is ImageSource still) place.Child = new Image { Source = still, Stretch = Stretch.Fill };
                 shown.Add((w.Hwnd, place, thumb));
 
                 var close = Ui.Cross("Fermer la fenêtre", () => Native.PostMessage(w.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero)); DockPanel.SetDock(close, Dock.Right);

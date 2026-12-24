@@ -104,6 +104,7 @@ namespace Docks
         /// <summary>Ce qui peut attendre que le dock soit à l'écran.</summary>
         void Rest()
         {
+            Audio.Listen((v, cut, head, set) => { if (!InPlay && !Snip.Open) LoudBubble.Tell(v, cut, head, set); });
             MainDocks.Start(this); Shade.Start(); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
             System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => _ = Folders(false))));

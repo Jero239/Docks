@@ -14,7 +14,9 @@ static void Save(void) { FILE *f = Open("etat.txt", "w"); if (!f) return; for (i
 API VBVMR_Login(void) { Save(); return Up() ? 0 : 1; }
 API VBVMR_Logout(void) { FILE *f = Open("parti.txt", "w"); if (f) fclose(f); return 0; }
 API VBVMR_GetVoicemeeterType(long *t) { if (!Up()) return -2; *t = 2; return 0; }
-API VBVMR_IsParametersDirty(void) { return Up() ? 0 : -2; }
+/* « regle.txt » : un réglage changé ailleurs que par le dock, comme dans la fenêtre de Voicemeeter. */
+static void Else(void) { char n[60], p[MAX_PATH + 20]; float v; FILE *f = Open("regle.txt", "r"); if (!f) return; int ok = fscanf(f, "%59s %f", n, &v) == 2; fclose(f); if (!ok) return; sprintf(p, "%sregle.txt", dir); DeleteFileA(p); for (int i = 0; i < sizeof P / sizeof *P; i++) if (!strcmp(P[i].name, n)) P[i].v = v; Save(); }
+API VBVMR_IsParametersDirty(void) { if (!Up()) return -2; Else(); return 0; }
 API VBVMR_GetParameterFloat(char *n, float *v) { if (!Up()) return -2; for (int i = 0; i < sizeof P / sizeof *P; i++) if (!strcmp(P[i].name, n)) { *v = P[i].v; return 0; } return -3; }
 API VBVMR_SetParameterFloat(char *n, float v) { if (!Up()) return -2; for (int i = 0; i < sizeof P / sizeof *P; i++) if (!strcmp(P[i].name, n)) { P[i].v = v; Save(); return 0; } return -3; }
 API VBVMR_GetParameterStringW(char *n, wchar_t *v) { if (!Up()) return -2; *v = 0; for (int i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(T[i].name, n)) wcscpy(v, T[i].v); return 0; }

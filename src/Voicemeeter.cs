@@ -68,7 +68,9 @@ namespace Docks
                 VBVMR_IsParametersDirty(); if (VBVMR_GetParameterFloat(name, out var v) == 0) return v; running = false; return 0;
             }
         }
-        static void Set(string name, float v) { lock (gate) { asked[name] = (v, Environment.TickCount); if (VBVMR_SetParameterFloat(name, v) != 0) running = false; } }
+        /// <summary>Le dernier moment où le dock l'a réglé.</summary>
+        public static int Touched { get; private set; }
+        static void Set(string name, float v) { Touched = Environment.TickCount; lock (gate) { asked[name] = (v, Environment.TickCount); if (VBVMR_SetParameterFloat(name, v) != 0) running = false; } }
         static string Text(string name) { var s = new StringBuilder(512); lock (gate) return VBVMR_GetParameterStringW(name, s) == 0 ? s.ToString().Trim() : ""; }
 
         // Le curseur suit l'oreille, comme celui de Windows : à moitié, 10 dB de moins. En haut : 0 dB, ou plus si c'était déjà réglé plus fort.
@@ -113,6 +115,9 @@ namespace Docks
         }
         public static float Volume { get => Level(Who().bus); set => Level(Who().bus, value); }
         public static bool Muted { get => Cut(Who().bus); set => Cut(Who().bus, value); }
+        /// <summary>La sortie que règle le dock, et le nom de l'appareil branché dessus suivi de celui qu'on lui a donné.</summary>
+        public static string Bus => Who().bus;
+        public static string Out => Text(Who().bus + ".device.name") + " " + Text(Who().bus + ".Label");
         public static bool HasMic => Who().mic != null;
         public static float Mic { get => HasMic ? Level(Who().mic) : 0; set { if (HasMic) Level(Who().mic, value); } }
         public static bool MicMuted { get => HasMic && Cut(Who().mic); set { if (HasMic) Cut(Who().mic, value); } }

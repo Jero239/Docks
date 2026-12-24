@@ -203,6 +203,7 @@ namespace Docks
             var ring = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(3), Width = w + 2 * Edge, Height = h + 2 * Edge, Opacity = 0 }; ring.SetResourceReference(Border.BorderBrushProperty, "Accent");
             var place = new Grid { Width = w + 2 * Edge, Height = h + 2 * Edge };
             if (i.Thumb == IntPtr.Zero) { var big = new Image { Width = 72, Height = 72 }; Draw(big, i.W); place.Children.Add(new Border { Margin = new Thickness(Edge), CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), Child = big }); }
+            else if (Moves.Picture(i.W.Hwnd) is ImageSource still) place.Children.Add(new Image { Source = still, Stretch = Stretch.Fill, Margin = new Thickness(Edge) });
             place.Children.Add(ring);
             var icon = new Image { Width = 18, Height = 18, Margin = new Thickness(0, 0, 7, 0) }; Draw(icon, i.W); var title = Ui.Text(i.W.Title, 13); title.Foreground = Brushes.White;
             var x = new Button { Content = Ui.Glyph("\uE711", 10).With(t => t.Foreground = Brushes.White), Style = (Style)Application.Current.Resources["Row"], Width = 24, MinHeight = 24, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Focusable = false, Opacity = 0, Margin = new Thickness(5, 0, 0, 0) };

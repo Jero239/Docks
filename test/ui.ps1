@@ -101,7 +101,7 @@ function Pese($quand, $s) {
   "Poids, $quand :"; $pm = @{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | % { $pm[[int]$_.IDProcess] = $_.WorkingSetPrivate }
   Get-Process $l -ErrorAction SilentlyContinue | ? { $a.ContainsKey($_.Id) } | % { "  {0,-24} {1,5:0} Mo ; {2:0.00} % d'un coeur ; {3} fils ; {4} objets" -f $_.Name, ($pm[$_.Id] / 1MB), (($_.TotalProcessorTime - $a[$_.Id]).TotalSeconds / $s * 100), $_.Threads.Count, $_.HandleCount }
 }
-if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20 }
+if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -168,17 +168,25 @@ if ($Partie -eq 14) {
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Threading;
 static class Film {
   [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32")] static extern bool IsIconic(IntPtr h); [DllImport("user32")] static extern bool IsWindow(IntPtr h); [DllImport("user32")] static extern short GetAsyncKeyState(int k);
-  static long click = -1, small = -1, gone = -1;
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] static extern int GetWindowLong(IntPtr h, int i); [DllImport("user32")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint k, out byte a, out uint f);
+  // Se voit-elle vraiment ? Le dock garde les fenêtres de Windows transparentes.
+  static bool Bare(string c) { var h = FindWindow(c, null); uint k, f; byte a; return h != IntPtr.Zero && IsWindowVisible(h) && !((GetWindowLong(h, -20) & 0x80000) != 0 && GetLayeredWindowAttributes(h, out k, out a, out f) && (f & 2) != 0 && a <= 1); }
+  static long click = -1, small = -1, gone = -1, ours = -1; static int popup, bar;
   static void Main(string[] a) {
     var h = new IntPtr(long.Parse(a[0])); int ms = int.Parse(a[1]); var t = Stopwatch.StartNew(); var all = new List<Bitmap>(); var at = new List<long>(); var path = new List<string>();
     var shoot = new Thread(() => { while (t.ElapsedMilliseconds < ms && all.Count < 40) { if (click < 0) { Thread.Sleep(3); continue; } var b = new Bitmap(1920, 1080); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); all.Add(b); at.Add(t.ElapsedMilliseconds - click); Thread.Sleep(12); } }); shoot.Start();
     while (t.ElapsedMilliseconds < ms) {
       long now = t.ElapsedMilliseconds; if (click < 0 && GetAsyncKeyState(1) < 0) click = now; if (small < 0 && IsIconic(h)) small = now; if (gone < 0 && !IsWindow(h)) gone = now;
+      if (a.Length > 4 && click >= 0) { if (Bare("TopLevelWindowForOverflowXamlIsland")) popup++; if (Bare("Shell_TrayWnd") || Bare("Shell_SecondaryTrayWnd")) bar++; if (ours < 0 && IsWindowVisible(FindWindow(null, "Applis en arrière-plan"))) ours = now; }
       R r; if (gone < 0 && !IsIconic(h) && GetWindowRect(h, out r)) { var x = r.L + "," + r.T + "," + r.Rr + "," + r.Bb; if (path.Count == 0 || path[path.Count - 1] != x) path.Add(x); } Thread.Sleep(4); }
     shoot.Join(); int n = Math.Min(16, all.Count); using (var s = new Bitmap(4 * 640, 4 * 360)) { using (var g = Graphics.FromImage(s)) for (int i = 0; i < n; i++) g.DrawImage(all[i], 640 * (i % 4), 360 * (i / 4), 640, 360); s.Save(a[2]); }
+    if (a.Length > 4) {
+      R w; int moved = -1; long late = ours < 0 ? -1 : ours - click; int first = at.FindIndex(x => ours >= 0 && x > late + 250); // le fondu d'entrée est fini
+      if (first >= 0 && first < all.Count - 1 && GetWindowRect(FindWindow(null, "Applis en arrière-plan"), out w)) { moved = 0; Bitmap p = all[first], q = all[all.Count - 1]; for (int y = Math.Max(0, w.T); y < Math.Min(1080, w.Bb); y++) for (int x = Math.Max(0, w.L); x < Math.Min(1920, w.Rr); x++) { Color c = p.GetPixel(x, y), d = q.GetPixel(x, y); if (Math.Abs(c.R - d.R) + Math.Abs(c.G - d.G) + Math.Abs(c.B - d.B) > 60) moved++; } }
+      File.WriteAllText(a[4], late + " " + popup + " " + bar + " " + moved); }
     File.WriteAllLines(a[3], new[] { (small < 0 ? -1 : small - click).ToString(), (gone < 0 ? -1 : gone - click).ToString(), string.Join(" ", at.Take(n).Select(x => x.ToString()).ToArray()) }.Concat(path).ToArray()); } }
 "@ | Set-Content "$env:TEMP\film.cs"
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$env:TEMP\Film.exe" /r:System.Drawing.dll "$env:TEMP\film.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 "/out:$env:TEMP\Film.exe" /r:System.Drawing.dll "$env:TEMP\film.cs"
 }
 function Filmer($h, $nom, $quoi) {
   [U]::SetCursorPos(300, 500) | Out-Null; Remove-Item "$env:TEMP\film.txt" -ErrorAction SilentlyContinue; $f = Start-Process "$env:TEMP\Film.exe" "$h 4500 `"$((Resolve-Path $Out).Path)\$nom.png`" `"$env:TEMP\film.txt`"" -PassThru -WindowStyle Hidden; Start-Sleep 1; & $quoi; $f.WaitForExit()
@@ -515,10 +523,10 @@ static class P { [STAThread] static void Main(string[] a) {
 "@ | Set-Content "$env:TEMP\depot.cs"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$env:TEMP\Depot.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "$env:TEMP\depot.cs"
 $dep = Start-Process "$env:TEMP\Depot.exe" "`"$env:TEMP\depot.txt`"" -PassThru; Start-Sleep 3; $avant = $CB::GetText()
-function Deposer($like, $shot, $x = 1500, $y = 500) { Remove-Item "$env:TEMP\depot.txt" -ErrorAction SilentlyContinue; if ((Clip-Rows).Count -eq 0) { Keys 0x5B 0x56; Start-Sleep 1 }; $c = Center (Clip-Rows | ? { $_.Current.Name -like $like } | Select-Object -First 1); Drag ([int]$c[0]) ([int]$c[1]) $x $y $shot; Get-Content "$env:TEMP\depot.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue }
-$t = Deposer 'Deuxième*' '66-glisser-texte'; "Déposé : $t"; Check 'un texte glissé arrive entier' ($t -like "texte:Deuxième texte copié,*sur deux lignes*"); Check 'la liste s''est effacée' ((Clip-Rows).Count -eq 0)
-$t = Deposer 'Image 640*' '67-glisser-image'; "Déposé : $t"; $f = "$t" -replace '^fichier:', ''; $ok = $false; if ($f -and (Test-Path $f)) { $i = [Drawing.Bitmap]::FromFile($f); $ok = $i.Width -eq 640 -and $i.GetPixel(320, 180).R -gt 200; $i.Dispose() }; Check 'une image glissée arrive comme un fichier PNG' ($ok -and $f -like '*.png')
-$t = Deposer 'Facture*' '68-glisser-fichier'; "Déposé : $t"; Check 'un fichier glissé arrive' ($t -eq "fichier:$file")
+function Deposer($like, $shot, $x = 1250, $y = 500) { Remove-Item "$env:TEMP\depot.txt" -ErrorAction SilentlyContinue; if ((Clip-Rows).Count -eq 0) { Keys 0x5B 0x56; Start-Sleep 1 }; $c = Center (Clip-Rows | ? { $_.Current.Name -like $like } | Select-Object -First 1); Drag ([int]$c[0]) ([int]$c[1]) $x $y $shot; Get-Content "$env:TEMP\depot.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue }
+$recu = Deposer 'Deuxième*' '66-glisser-texte'; "Déposé : $recu"; Check 'un texte glissé arrive entier' ($recu -like "texte:Deuxième texte copié,*sur deux lignes*"); Check 'la liste s''est effacée' ((Clip-Rows).Count -eq 0)
+$recu = Deposer 'Image 640*' '67-glisser-image'; "Déposé : $recu"; $f = "$recu" -replace '^fichier:', ''; $ok = $false; if ($f -and (Test-Path $f)) { $i = [Drawing.Bitmap]::FromFile($f); $ok = $i.Width -eq 640 -and $i.GetPixel(320, 180).R -gt 200; $i.Dispose() }; Check 'une image glissée arrive comme un fichier PNG' ($ok -and $f -like '*.png')
+$recu = Deposer 'Facture*' '68-glisser-fichier'; "Déposé : $recu"; Check 'un fichier glissé arrive' ($recu -eq "fichier:$file")
 Check 'le presse-papiers n''a pas changé' ($CB::GetText() -eq $avant); Check 'ni la liste' ((Stored) -eq $n0 + 4)
 Stop-Process $dep; Start-Sleep 1; Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; $c = Center (Clip-Rows)[0]; Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 40); Check 'relâchée dans la liste : elle reste ouverte, rien n''est collé' ((Clip-Rows).Count -eq $n0 + 4); Keys 0x1B; Check 'et se ferme' ((Clip-Rows).Count -eq 0); Click-At 700 500
 
@@ -962,7 +970,7 @@ if (Get-Service WSearch -ErrorAction SilentlyContinue) {
 Ouvrir 'keys'; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.SetFocus(); Start-Sleep 1; Shot 'S5-reglage'; Fermer
 
 # Les applications les plus utilisées passent devant
-function Chercher($t) { if (-not (Tile 'find')) { Keys 0x12 0x20 }; Ecrire $t; Start-Sleep 2; @(Noms 'find-app') }
+function Chercher($mots) { if (-not (Tile 'find')) { Keys 0x12 0x20 }; Ecrire $mots; Start-Sleep 2; @(Noms 'find-app') }
 $l1 = Chercher 'c'; "Avant : $($l1 -join ', ')"; Shot 'SU1-avant'; $choix = $l1[-1]; Keys 0x1B
 foreach ($i in 1..3) { [void](Chercher 'c'); $j = [array]::IndexOf(@(Noms 'find-app'), $choix); if ($j -gt 0) { 1..$j | % { Keys 0x28 } }; Keys 0x0D; Start-Sleep 3 }
 $l2 = Chercher 'c'; "Après trois ouvertures de $choix : $($l2 -join ', ')"; Shot 'SU2-apres'; Check 'la plus utilisée est en premier' ($l1.Count -gt 1 -and $l2[0] -eq $choix); Keys 0x1B
@@ -1160,7 +1168,12 @@ Add-Type -ReferencedAssemblies System.Drawing "using System; using System.Drawin
 function Icones-Sues($n) { "Icônes sues ($n) :"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\icones.ps1" $Exe "$pwd\captures\D6-pw-$n.png" | % { "  $_" } }
 function Notre { @(Win 'hidden')[0] }
 function Promues { @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count }
-$pr = Promues; Clic 'main-more'; Attendre 'la fenêtre des icônes s''ouvre' { Bulle }; Start-Sleep 2; Shot 'D6-icones'; Icones-Sues 1; $nf = Notre; Check 'dans la fenêtre du dock' ([bool]$nf); "La nôtre : $($nf.Current.BoundingRectangle)"; Set-Content "$env:TEMP\icone2" 1; Start-Sleep 2; Icones-Sues 2; Shot 'D6-icones-change'; $r = New-Object Bw+R; [void][Bw]::GetWindowRect((Bulle), [ref]$r); $c = Center (Case-De 'main-more'); "Icônes : $($r.L),$($r.T) à $($r.D),$($r.B) ; case en $($c[0]) ; devant : $(Devant)"
+# Filmée à l'ouverture : la nôtre vient vite, déjà rangée, et sans que rien de Windows ne se montre
+function Ouvrir-Icones($nom) {
+  Remove-Item "$env:TEMP\film.txt", "$env:TEMP\icones.txt" -ErrorAction SilentlyContinue; [U]::SetCursorPos(300, 500) | Out-Null; $c = Center (Case-De 'main-more'); $f = Start-Process "$env:TEMP\Film.exe" "0 4500 `"$((Resolve-Path $Out).Path)\$nom.png`" `"$env:TEMP\film.txt`" `"$env:TEMP\icones.txt`"" -PassThru -WindowStyle Hidden; Start-Sleep 1; Click-At $c[0] $c[1]; $f.WaitForExit()
+  $v = @((Get-Content "$env:TEMP\icones.txt") -split ' ' | % { [int]$_ }); "$nom : la nôtre après $($v[0]) ms ; celle de Windows vue $($v[1]) fois, sa barre $($v[2]) fois ; $($v[3]) points changés ensuite ; images à $(@(Get-Content "$env:TEMP\film.txt")[2]) ms"; Check "$nom : ouverte vite" ($v[0] -ge 0 -and $v[0] -lt 1500); Check "$nom : rien de Windows ne se montre" ($v[1] -eq 0 -and $v[2] -eq 0); Check "$nom : plus rien ne bouge" ($v[3] -ge 0 -and $v[3] -lt 40)
+}
+Ouvrir-Icones 'D6-ouvre-1'; Attendre 'la fenêtre des icônes s''ouvre' { Bulle }; $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; Attendre 'refermée' { -not (Bulle) }; Start-Sleep 1; Ouvrir-Icones 'D6-ouvre-2'; Start-Sleep 2; Shot 'D6-icones'; Icones-Sues 1; $nf = Notre; Check 'dans la fenêtre du dock' ([bool]$nf); "La nôtre : $($nf.Current.BoundingRectangle)"; Set-Content "$env:TEMP\icone2" 1; Start-Sleep 2; Icones-Sues 2; Shot 'D6-icones-change'; $r = New-Object Bw+R; [void][Bw]::GetWindowRect((Bulle), [ref]$r); $c = Center (Case-De 'main-more'); "Icônes : $($r.L),$($r.T) à $($r.D),$($r.B) ; case en $($c[0]) ; devant : $(Devant)"
 Check 'au-dessus de sa case' ($r.B -le 1012 -and $r.B -gt 960 -and [Math]::Abs(($r.L + $r.D) / 2 - $c[0]) -lt 25); Check 'sans la barre de Windows' (-not (Barre)); $noms = @($A::FromHandle((Bulle)).FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name } | ? { $_ }); "Dedans : $($noms -join ', ')"; Check 'les icônes y sont' ($noms -contains 'Icone essai'); Check 'même celles gardées sur la barre' ($pr -eq 0 -or ((Promues) -eq 0 -and $noms.Count -gt 2))
 $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; Attendre 'un second clic la referme' { -not (Bulle) }; Check 'la barre n''est pas revenue' (-not (Barre)); Start-Sleep 1
 $vue = $false; $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt 2) { if (Barre) { $vue = $true } }; Check 'rouverte aussitôt' ([bool](Bulle)); Check 'sans même un instant de barre' (-not $vue)
@@ -1265,8 +1278,37 @@ $k = $null; Click-Tile 'settings'; Start-Sleep 1; (Curseur 'Volume').SetValue(.5
 Vite 0xAF; Start-Sleep -Milliseconds 400; $e = Bulle-Son; Check 'volume plus : la bulle du dock' ([bool]$e); Check 'elle dit 52 %' ($e.Current.ItemStatus -eq '52 %'); $r = $e.Current.BoundingRectangle; "Bulle : $r"; Shot 'D6-bulle'; Check 'au milieu en bas' ([Math]::Abs($r.X + $r.Width / 2 - 960) -lt 4 -and $r.Y -gt 650 -and $r.Bottom -lt 1000)
 Start-Sleep -Milliseconds 400; Check 'le son monte dans Voicemeeter' ((Vm 'Bus[1].Gain') -gt $av); 1..10 | % { Vite 0xAF }; Start-Sleep -Milliseconds 300; Check 'elle suit la touche répétée' ((Bulle-Son).Current.ItemStatus -eq '72 %'); Shot 'V6-bulle-monte'
 Vite 0xAD; Start-Sleep -Milliseconds 400; Check 'muet' ((Bulle-Son).Current.ItemStatus -eq 'muet' -and (Vm 'Bus[1].Mute') -eq 1); Shot 'V7-muet'; Vite 0xAE; Start-Sleep -Milliseconds 400; Check 'moins remet le son' ((Bulle-Son).Current.ItemStatus -eq '70 %' -and (Vm 'Bus[1].Mute') -eq 0); Start-Sleep 3; Check 'puis elle s''en va' (-not (Bulle-Son))
-Ouvrir 'keys'; Shot 'V8-reglage'; Click-Named 'Volume façon Mac (touches du clavier)'; Fermer; Keys 0xAF; Start-Sleep 1; Check 'réglage coupé : Windows reprend ses touches' (-not (Bulle-Son)); Ouvrir 'keys'; Click-Named 'Volume façon Mac (touches du clavier)'; Fermer
+Ouvrir 'keys'; Shot 'V8-reglage'; Click-Named 'Bulle du volume façon Mac'; Fermer; Keys 0xAF; Start-Sleep 1; Check 'réglage coupé : Windows reprend ses touches' (-not (Bulle-Son)); Ouvrir 'keys'; Click-Named 'Bulle du volume façon Mac'; Fermer
+# Le son changé ailleurs que par le dock : la molette d'un casque, la fenêtre de Voicemeeter…
+function Ailleurs($n, $v) { Set-Content "$env:DOCKS_VOICEMEETER\regle.txt" "$n $v" }
+[U]::SetCursorPos(300, 500) | Out-Null; Ailleurs 'Bus[1].Gain' -5; Start-Sleep -Milliseconds 700; $e = Bulle-Son; Check 'le son change ailleurs : la bulle vient' ([bool]$e); "Bulle : $($e.Current.Name), $($e.Current.ItemStatus)"; Check 'au bon niveau, avec un haut-parleur' ($e.Current.ItemStatus -eq '71 %' -and $e.Current.Name -eq 'Volume'); Start-Sleep 3; Check 'elle s''en va aussi' (-not (Bulle-Son))
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-outs'; Start-Sleep 1; Click-Row 'A1*'; Start-Sleep 1; Outside; Start-Sleep 2; Check 'changer de sortie ne la montre pas' (-not (Bulle-Son))
+[U]::SetCursorPos(300, 500) | Out-Null; Ailleurs 'Bus[0].Gain' -30; Start-Sleep -Milliseconds 700; $e = Bulle-Son; Check 'le casque : son symbole' ($e.Current.Name -eq 'Volume du casque' -and $e.Current.ItemStatus -eq '12 %'); Shot 'VA1-casque-bas'; Ailleurs 'Bus[0].Gain' -3; Start-Sleep -Milliseconds 700; Check 'la barre monte' ((Bulle-Son).Current.ItemStatus -eq '81 %'); Shot 'VA2-casque-haut'
+Ailleurs 'Bus[0].Mute' 1; Start-Sleep -Milliseconds 700; Check 'coupé ailleurs' ((Bulle-Son).Current.ItemStatus -eq 'muet'); Shot 'VA3-casque-muet'; Ailleurs 'Bus[0].Mute' 0; Start-Sleep -Milliseconds 700
+$r = (Bulle-Son).Current.BoundingRectangle; $y = [int]($r.Bottom - 26); [U]::SetCursorPos([int]($r.X + $r.Width / 2), $y) | Out-Null; Start-Sleep 3; Check 'la souris dessus la retient' ([bool](Bulle-Son)); Shot 'VA4-survol'
+[U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200; 1..10 | % { [U]::SetCursorPos([int]($r.X + $r.Width / 2 - 4 * $_), $y) | Out-Null; Start-Sleep -Milliseconds 30 }; Start-Sleep -Milliseconds 300; "À la souris : $((Bulle-Son).Current.ItemStatus), $(Vm 'Bus[0].Gain') dB"; Shot 'VA5-reglee'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Check 'la barre se règle à la souris' ((Vm 'Bus[0].Gain') -lt -15 -and (Vm 'Bus[0].Gain') -gt -30); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3; Check 'puis elle s''en va' (-not (Bulle-Son))
+Ouvrir 'keys'; Click-Named-Button 'Son symbole : Haut-parleur'; Shot 'VA6-reglage'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Vite 0xAF; Start-Sleep -Milliseconds 400; Check 'symbole choisi à la main' ((Bulle-Son).Current.Name -eq 'Volume'); Ouvrir 'keys'; Click-Named-Button 'Son symbole : Auto'; Fermer
 Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 1; Shot 'V4-ferme'; Outside
+
+# Une vraie sortie de son : cette machine n'en a pas, on y branche un câble virtuel. S'il ne s'installe pas, le reste des essais ne compte pas dessus.
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Vol {
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class E { }
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IE { void a(); [PreserveSig] int Get(int f, int r, out ID d); }
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ID { [PreserveSig] int Act(ref Guid g, int c, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IV { void a(); void b(); void c(); void d(); void Set(float v, ref Guid g); void e(); void Get(out float v); void f(); void h(); void i(); void j(); void Mute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); }
+static IV Now() { ID d; if (((IE)new E()).Get(0, 1, out d) != 0) return null; var g = typeof(IV).GUID; object o; return d.Act(ref g, 23, IntPtr.Zero, out o) == 0 ? (IV)o : null; }
+public static bool On() { try { return Now() != null; } catch (Exception) { return false; } } static Guid none; public static void Set(float v) { Now().Set(v, ref none); } public static void Mute(bool m) { Now().Mute(m, ref none); } public static float Get() { float v; Now().Get(out v); return v; } }'
+try {
+  Start-Service audiosrv; $z = "$env:TEMP\cable"; Invoke-WebRequest 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip' -OutFile "$z.zip" -TimeoutSec 60; Expand-Archive "$z.zip" $z -Force
+  $sig = @(Get-ChildItem $z -Filter *.cat | % { (Get-AuthenticodeSignature $_.FullName).SignerCertificate } | ? { $_ } | Select-Object -Unique); $magasin = New-Object Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $magasin.Open('ReadWrite'); $sig | % { $magasin.Add($_) }; $magasin.Close()
+  $i = Start-Process "$z\VBCABLE_Setup_x64.exe" '-i -h' -WorkingDirectory $z -PassThru; if (-not $i.WaitForExit(90000)) { Stop-Process $i }; Start-Sleep 8
+} catch { "Câble virtuel : $_" }
+if ([Vol]::On()) {
+  Shot 'VB0-cable'; Start-Sleep 3; [Vol]::Set(.3); Start-Sleep 3; [Vol]::Set(.6); Start-Sleep -Milliseconds 500; $e = Bulle-Son; Check 'vrai son : changé par une autre application, la bulle vient' ([bool]$e); "Bulle : $($e.Current.Name), $($e.Current.ItemStatus)"; Check 'vrai son : au bon niveau' ($e.Current.ItemStatus -eq '60 %'); Shot 'VB1-vrai-son'
+  [Vol]::Mute($true); Start-Sleep -Milliseconds 500; Check 'vrai son : coupé' ((Bulle-Son).Current.ItemStatus -eq 'muet'); [Vol]::Mute($false); Start-Sleep 3; Check 'vrai son : puis elle s''en va' (-not (Bulle-Son))
+  Vite 0xAF; Start-Sleep -Milliseconds 400; "Après la touche : $([Vol]::Get())"; Check 'vrai son : la touche monte de 2' ([Math]::Abs([Vol]::Get() - .62) -lt .011 -and (Bulle-Son).Current.ItemStatus -eq '62 %'); Start-Sleep 3
+  Click-Tile 'settings'; Start-Sleep 1; (Curseur 'Volume').SetValue(.4); Start-Sleep -Milliseconds 500; Check 'vrai son : pas de bulle depuis le dock' (-not (Bulle-Son) -and [Math]::Abs([Vol]::Get() - .4) -lt .02); Outside
+} else { 'VRAI SON NON ESSAYÉ : aucune sortie sur cette machine' }
 }
 if ($Partie -in 0, 16) {
 # Dossiers de Windows façon Mac : ce que Windows montre à un autre programme, à chaque taille, puis à l'écran

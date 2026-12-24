@@ -91,7 +91,14 @@ namespace Docks
     /// <summary>La barre des tâches de Windows : cachée tant que les docks la remplacent, et toujours rendue.</summary>
     static class WindowsBar
     {
-        static Settings S => Settings.Current; static Process guard; static IntPtr hook; static uint thread; static readonly Native.WinEventProc shown = (k, ev, h, obj, c, t, time) => { if (obj == 0 && !Lent) Cover(h); };
+        static Settings S => Settings.Current; static Process guard; static IntPtr hook; static uint thread; static readonly Native.WinEventProc shown = (k, ev, h, obj, c, t, time) =>
+        {
+            if (obj != 0 || ev == 0x8001) return; bool icons = Native.Class(h) == "TopLevelWindowForOverflowXamlIsland";
+            if (ev == 0x8000) { if (icons) Ghost(h, true); return; } // à peine créée, avant d'être montrée
+            if (icons) { if (!popping && unchecked(Environment.TickCount - popped) > 3000) Unveil(h); } // ouverte sans nous (Win + B) : elle garde son aspect
+            else if (seeking) { if (classes.Contains(Native.Class(h))) Ghost(h, true); } else if (!Lent) Cover(h);
+        };
+        static volatile bool seeking; static int popped = Environment.TickCount - 10000;
         static readonly string[] classes = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };
         /// <summary>Montrée un instant, pour les icônes que seul Windows sait afficher.</summary>
         public static bool Lent { get; private set; }
@@ -118,7 +125,19 @@ namespace Docks
             // Si Docks s'arrête brutalement, ce petit gardien rend la barre à sa place.
             try { using (var me = Process.GetCurrentProcess()) guard = Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, $"--garde {me.Id} {was}") { UseShellExecute = false }); } catch (Exception e) { Log.Write("Gardien de la barre des tâches", e); }
             // Réglée pour se masquer, elle rend la place qu'elle réservait. Windows peut mettre longtemps à répondre au démarrage du PC.
-            System.Threading.Tasks.Task.Run(() => { State = was | 1; Application.Current?.Dispatcher.BeginInvoke(new Action(Keep)); });
+            Seek(was);
+        }
+        /// <summary>
+        /// Pendant qu'elle est encore affichée, mais déjà transparente, retient sa flèche des icônes : ensuite elle ne se trouve plus. Puis la cache.
+        /// </summary>
+        static void Seek(int was)
+        {
+            if (seeking) return; seeking = true; foreach (var h in All()) Ghost(h, true);
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { Tuck(); arrow = null; var tray = Native.FindWindow("Shell_TrayWnd", null); if (tray != IntPtr.Zero && Native.IsWindowVisible(tray)) Find(tray); } catch (Exception e) { Log.Write("Flèche des icônes", e); }
+                if (MainDocks.On) State = was | 1; seeking = false; Application.Current?.Dispatcher.BeginInvoke(new Action(Keep));
+            });
         }
         /// <summary>Windows la fait parfois revenir de lui-même (menu Démarrer, Explorateur relancé).</summary>
         public static void Keep()
@@ -127,10 +146,10 @@ namespace Docks
             uint now = Native.GetWindowThreadProcessId(tray, out var pid);
             if (now != thread)
             {
-                if (hook != IntPtr.Zero) { Native.UnhookWinEvent(hook); System.Threading.Tasks.Task.Run(() => State = (S.BarState ?? 0) | 1); MainDocks.Reserve(); }
-                thread = now; hook = Native.SetWinEventHook(0x8002 /*fenêtre montrée*/, 0x8002, IntPtr.Zero, shown, pid, 0, 0); // toutes celles de l'Explorateur : la barre d'un autre écran peut avoir son propre fil
+                if (hook != IntPtr.Zero) { Native.UnhookWinEvent(hook); Seek(S.BarState ?? 0); MainDocks.Reserve(); }
+                thread = now; hook = Native.SetWinEventHook(0x8000 /*fenêtre créée*/, 0x8002 /*montrée*/, IntPtr.Zero, shown, pid, 0, 0); // toutes celles de l'Explorateur : la barre d'un autre écran peut avoir son propre fil
             }
-            if (!Lent) foreach (var h in All()) { Ghost(h, true); Cover(h); }
+            if (!Lent) foreach (var h in All()) { Ghost(h, true); if (!seeking) Cover(h); }
         }
         public static void Show()
         {
@@ -140,7 +159,7 @@ namespace Docks
         }
         /// <summary>Au lancement : rend la barre si la dernière fois s'est mal finie.</summary>
         public static void Mend() { if (S.BarState != null) Show(); }
-        static void GiveBack(int state) { Untuck(); Unveil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null)); State = state; foreach (var h in All()) { Ghost(h, false); Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); } }
+        static void GiveBack(int state) { Untuck(); Unveil(Flyout); State = state; foreach (var h in All()) { Ghost(h, false); Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); } }
 
         /// <summary>Docks.exe --garde : attend la fin de Docks, puis rend la barre.</summary>
         public static void Guard(string[] a)
@@ -153,11 +172,12 @@ namespace Docks
 
         // ---- Les icônes de la zone de notification, dans leur petite fenêtre, sans montrer la barre
         static AutomationElement arrow; static bool popping; public static bool IconsOn => popping || Overflow != IntPtr.Zero;
-        static IntPtr Overflow => Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null) is var o && Native.IsWindowVisible(o) ? o : IntPtr.Zero;
+        static IntPtr Flyout => Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null);
+        static IntPtr Overflow => Flyout is var o && Native.IsWindowVisible(o) ? o : IntPtr.Zero;
         /// <summary>Ouvre la fenêtre des icônes au-dessus d'une case, ou la referme.</summary>
         public static async void Icons(int x, int bottom)
         {
-            if (popping || Lent) return; if (Overflow != IntPtr.Zero) { Native.Press(0x1B); return; }
+            if (popping || Lent || seeking) return; if (Overflow != IntPtr.Zero) { Native.Press(0x1B); return; }
             popping = true; bool ok = false;
             try
             {
@@ -172,15 +192,23 @@ namespace Docks
             }
             catch (Exception e) { Log.Write("Icônes de Windows", e); }
             finally { popping = false; }
-            if (ok) Dress(); else { Unveil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null)); if (MainDocks.On) Lend(); }
+            if (ok) Dress(x, bottom); else { Unveil(Flyout); if (MainDocks.On) Lend(); }
         }
         /// <summary>Ouverte mais encore invisible : la nôtre se dessine dessous. Sans aucune icône reconnue, on montre celle de Windows.</summary>
-        static async void Dress()
+        static async void Dress(int x, int bottom)
         {
-            var o = Overflow; if (o == IntPtr.Zero) return;
-            var found = new List<object>(); try { found = await System.Threading.Tasks.Task.Run(() => { for (int i = 0; ; i++, System.Threading.Thread.Sleep(40)) { var l = HiddenApps.Read(o); if (l.Count > 0 || i == 8) return l; } }); } catch (Exception e) { Log.Write("Applis en arrière-plan", e); }
-            if (found.Count > 0) { Native.SetLayeredWindowAttributes(o, 0, 1, 2); HiddenApps.Show(o, found); } else Unveil(o); // 1 sur 255 : on ne la voit pas, mais elle reçoit les clics
+            var o = Overflow; if (o == IntPtr.Zero) return; bool known = HiddenApps.Again(o); if (known) Native.SetLayeredWindowAttributes(o, 0, 1, 2); // comme la dernière fois, en attendant de vérifier
+            var found = new List<object>(); try { found = await System.Threading.Tasks.Task.Run(() => HiddenApps.Read(o, () => Place(o, x, bottom))); } catch (Exception e) { Log.Write("Applis en arrière-plan", e); }
+            if (found.Count > 0) { if (!known) Native.SetLayeredWindowAttributes(o, 0, 1, 2); HiddenApps.Show(o, found); } else if (!known) Unveil(o); // 1 sur 255 : on ne la voit pas, mais elle reçoit les clics
         }
+        /// <summary>Juste au-dessus de sa case.</summary>
+        static void Place(IntPtr o, int x, int bottom)
+        {
+            Native.GetWindowRect(o, out var r); var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x, bottom)).Bounds; int left = Math.Max(a.Left + 8, Math.Min(a.Right - 8 - r.Width, x - r.Width / 2)), top = bottom - r.Height;
+            if (r.Left != left || r.Top != top) Native.SetWindowPos(o, IntPtr.Zero, left, top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
+        }
+        /// <summary>La nôtre s'en va : celle de Windows reste invisible pour la prochaine fois.</summary>
+        public static void Veil(IntPtr h) { if (MainDocks.On) Ghost(h, true); else Unveil(h); }
         /// <summary>Rend à la fenêtre des icônes son aspect normal.</summary>
         public static void Unveil(IntPtr h) { if (h != IntPtr.Zero) Ghost(h, false); }
         static bool Find(IntPtr tray)
@@ -191,18 +219,13 @@ namespace Docks
         }
         static bool Pop(int x, int bottom)
         {
-            Ghost(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null), true); // elle s'ouvre là où serait la barre, et sans que la nôtre soit prête
+            popped = Environment.TickCount; Ghost(Flyout, true); // elle s'ouvre là où serait la barre, et sans que la nôtre soit prête
             {
                 try { ((InvokePattern)arrow.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch (Exception) { arrow = null; return false; /* l'Explorateur a redémarré */ }
                 for (int i = 0; i < 100; i++, System.Threading.Thread.Sleep(8))
                 {
                     var o = Overflow; if (o == IntPtr.Zero) continue; Ghost(o, true);
-                    for (int n = 0; n < 2; n++, System.Threading.Thread.Sleep(30))
-                    {
-                        Native.GetWindowRect(o, out var r); var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x, bottom)).Bounds;
-                        Native.SetWindowPos(o, IntPtr.Zero, Math.Max(a.Left + 8, Math.Min(a.Right - 8 - r.Width, x - r.Width / 2)), bottom - r.Height, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
-                    }
-                    Native.SetForegroundWindow(o); return true;
+                    Place(o, x, bottom); Native.SetForegroundWindow(o); return true;
                 }
                 arrow = null; return false;
             }

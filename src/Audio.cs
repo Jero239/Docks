@@ -8,7 +8,7 @@ namespace Docks
     class AppSound { public string Exe; public float Volume; public bool Muted; }
 
     /// <summary>Volume, sourdine et choix de la sortie, via l'API Core Audio de Windows.</summary>
-    static class Audio
+    static partial class Audio
     {
         const int Render = 0, Capture = 1;
         static readonly IMMDeviceEnumerator devices = (IMMDeviceEnumerator)new MMDeviceEnumerator();
@@ -34,12 +34,12 @@ namespace Docks
         public static float Volume
         {
             get => Voicemeeter.On ? Voicemeeter.Volume : Try(() => { Endpoint(Render).GetMasterVolumeLevelScalar(out var v); return v; }, -1f);
-            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Volume = value; return 0; } var e = Endpoint(Render); var g = Guid.Empty; e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, value)), ref g); return 0; }, 0);
+            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Volume = value; return 0; } var e = Endpoint(Render); e.SetMasterVolumeLevelScalar(Math.Max(0, Math.Min(1, value)), ref mine); return 0; }, 0);
         }
         public static bool Muted
         {
             get => Voicemeeter.On ? Voicemeeter.Muted : Try(() => { Endpoint(Render).GetMute(out var m); return m; }, false);
-            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Muted = value; return 0; } var g = Guid.Empty; Endpoint(Render).SetMute(value, ref g); return 0; }, 0);
+            set => Try(() => { if (Voicemeeter.On) { Voicemeeter.Muted = value; return 0; } Endpoint(Render).SetMute(value, ref mine); return 0; }, 0);
         }
         public static bool HasMic => Voicemeeter.On && Voicemeeter.HasMic || Try(() => Endpoint(Capture) != null, false);
         public static bool MicMuted
@@ -68,7 +68,7 @@ namespace Docks
                     d.OpenPropertyStore(0, out var ps); int form = ps.GetInt(PROPERTYKEY.AudioForm);
                     var full = ps.Get(PROPERTYKEY.FriendlyName) ?? "Sortie audio";
                     list.Add(new AudioDevice { Id = id, Name = full, Default = id == def,
-                        Glyph = form == 9 ? "\uE7F4" : form == 3 || form == 5 ? "\uE7F6" : "\uE7F5" });
+                        Glyph = form == 9 ? "\uE7F4" : IsHead(full, form) ? "\uE7F6" : "\uE7F5" });
                 }
                 var names = list.ConvertAll(x => ShortName(x.Name));
                 for (int i = 0; i < list.Count; i++) if (names.FindAll(x => x == names[i]).Count == 1) list[i].Name = names[i];
@@ -142,6 +142,8 @@ namespace Docks
         {
             void EnumAudioEndpoints(int flow, uint state, out IMMDeviceCollection c);
             [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d);
+            void GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice d);
+            [PreserveSig] int RegisterEndpointNotificationCallback(IMMNotificationClient c);
         }
         [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IMMDeviceCollection { void GetCount(out uint n); void Item(uint i, out IMMDevice d); }
@@ -155,7 +157,7 @@ namespace Docks
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IAudioEndpointVolume
         {
-            void RegisterControlChangeNotify(IntPtr p); void UnregisterControlChangeNotify(IntPtr p);
+            void RegisterControlChangeNotify(IAudioEndpointVolumeCallback c); void UnregisterControlChangeNotify(IAudioEndpointVolumeCallback c);
             void GetChannelCount(out int n);
             void SetMasterVolumeLevel(float db, ref Guid ctx);
             void SetMasterVolumeLevelScalar(float v, ref Guid ctx);

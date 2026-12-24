@@ -64,8 +64,8 @@ namespace Docks
         [DataMember] public List<Favorite> Favorites;
         /// <summary>La fenêtre Fichiers : en liste ou en icônes, son tri (nom, date, taille, type), les dossiers ajoutés à gauche ; et si les dossiers et Win + E l'ouvrent.</summary>
         [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;
-        /// <summary>Les touches du volume montrent la bulle du dock, à la place de celle de Windows.</summary>
-        [DataMember] public bool Loud = true;
+        /// <summary>La bulle du dock quand le son change, à la place de celle de Windows ; son symbole : 0 selon la sortie, 1 un casque, 2 un haut-parleur.</summary>
+        [DataMember] public bool Loud = true; [DataMember] public int LoudIcon;
         /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
