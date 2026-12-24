@@ -56,7 +56,7 @@ namespace Docks
         protected override bool Full { get => S.FilesFull; set => S.FilesFull = value; }
 
         // ---- Ce qui est montré
-        string here; List<Entry> all = new List<Entry>(), seen = new List<Entry>(); readonly List<string> past = new List<string>(), next = new List<string>(); int turn; bool deep;
+        string here; List<Entry> all = new List<Entry>(), seen = new List<Entry>(); readonly List<string> past = new List<string>(), next = new List<string>(); int turn, hunt; bool hunting; List<Entry> far = new List<Entry>();
         // ---- Ce qui est choisi : des chemins, pour que le choix survive à une relecture
         readonly HashSet<string> picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int at = -1, from = -1; static HashSet<string> cut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -82,14 +82,14 @@ namespace Docks
             Heads(); view.Content = field; note.HorizontalAlignment = HorizontalAlignment.Center; note.IsHitTestVisible = false; var middle = new Grid(); middle.Children.Add(view); middle.Children.Add(note);
             var page = new DockPanel(); foreach (var (e, d) in new (UIElement, Dock)[] { (bar, Dock.Top), (heads, Dock.Top), (foot, Dock.Bottom) }) { DockPanel.SetDock(e, d); page.Children.Add(e); } page.Children.Add(middle); Frame(side, page);
 
-            search.TextChanged += (s, e) => { hint.Visibility = search.Text == "" ? Visibility.Visible : Visibility.Collapsed; find.Stop(); picked.Clear(); at = from = -1; Sift(); if (search.Text.Trim().Length > 1) find.Start(); };
+            search.TextChanged += (s, e) => { hint.Visibility = search.Text == "" ? Visibility.Visible : Visibility.Collapsed; find.Stop(); hunt++; hunting = false; picked.Clear(); at = from = -1; var w = Search.Words(search.Text); far = w.Length == 0 ? new List<Entry>() : far.Where(x => w.All(m => Search.Has(x.Name, m))).ToList(); Sift(); if (search.Text.Trim().Length > 1) find.Start(); };
             find.Tick += (s, e) => { find.Stop(); Deeper(); }; soon.Tick += (s, e) => { soon.Stop(); Again(); };
             view.ScrollChanged += (s, e) => Lay(); view.SizeChanged += (s, e) => { Lay(); Crumbs(); };
             field.MouseLeftButtonDown += Press; field.MouseMove += Band; field.MouseLeftButtonUp += (s, e) => EndBand(); field.LostMouseCapture += (s, e) => EndBand();
             field.MouseRightButtonUp += (s, e) => { field.Focus(); if (picked.Count > 0) { picked.Clear(); Marks(); } Menu(null); };
             Accept(field, () => here); PreviewKeyDown += Keys_; field.TextInput += Typed; Activated += (s, e) => Places();
             PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(past, next); else if (e.ChangedButton == MouseButton.XButton2) Step(next, past); };
-            Looks(); Closed += (s, e) => { open.Remove(this); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
+            Looks(); Closed += (s, e) => { open.Remove(this); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; hunt++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
         }
 
         // ------------------------------------------------------------------ Aller quelque part
@@ -97,7 +97,7 @@ namespace Docks
         void Go(string dir, string choose = null, bool keep = true)
         {
             dir = Clean(dir); bool other = !Same(dir, here); if (other && here != null && keep) { past.Add(here); next.Clear(); }
-            here = last = dir; if (other) { picked.Clear(); at = from = -1; all = new List<Entry>(); trouble = null; loading = true; if (search.Text != "") search.Text = ""; else Sift(); view.ScrollToHome(); }
+            here = last = dir; if (other) { picked.Clear(); at = from = -1; all = new List<Entry>(); far = new List<Entry>(); hunt++; hunting = false; trouble = null; loading = true; if (search.Text != "") search.Text = ""; else Sift(); view.ScrollToHome(); }
             title.Text = Title_(dir); Title = title.Text; back.IsEnabled = past.Count > 0; forth.IsEnabled = next.Count > 0; Crumbs(); Places(); Watch(); Load(other, choose);
         }
         void Step(List<string> a, List<string> b) { if (a.Count == 0) return; var to = a[a.Count - 1]; a.RemoveAt(a.Count - 1); b.Add(here); var was = here; Go(to, was, false); }
@@ -129,7 +129,7 @@ namespace Docks
             });
             if (me != turn) return;
             if (bad == "Dossier introuvable" && !fresh) { var p = dir; while ((p = Path.GetDirectoryName(p)) != null && !Directory.Exists(p)) { } if (p != null) { Go(p, null, false); return; } } // effacé pendant qu'on le regardait
-            loading = false; trouble = bad; all = l; if (!deep) picked.IntersectWith(l.Select(e => e.Path)); Sift(); if (search.Text.Trim().Length > 1 && !fresh) find.Start();
+            loading = false; trouble = bad; all = l; picked.IntersectWith(l.Concat(far).Select(e => e.Path)); Sift(); if (search.Text.Trim().Length > 1 && !fresh && !hunting) find.Start();
             if (choose != null) { int i = seen.FindIndex(e => Same(e.Path, choose)); if (i >= 0) Pick(i, false, false); }
             if (fresh && IsLoaded) Anim.Enter(field, 0, 10, 220);
         }
@@ -152,7 +152,7 @@ namespace Docks
         [System.Runtime.InteropServices.DllImport("shlwapi", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int StrCmpLogicalW(string a, string b);
         void Sift()
         {
-            deep = false; var words = Search.Words(search.Text); Set(Sorted(words.Length == 0 ? all : all.Where(e => words.All(w => Search.Has(e.Name, w)))));
+            var words = Search.Words(search.Text); Set(Sorted(words.Length == 0 ? all : all.Where(e => words.All(w => Search.Has(e.Name, w))).Concat(far)));
         }
         static List<Entry> Sorted(IEnumerable<Entry> e)
         {
@@ -172,14 +172,14 @@ namespace Docks
             note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : "Dossier vide"); note.Visibility = l.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
         }
         bool loading = true;
-        /// <summary>Ce qui correspond dans les sous-dossiers, ajouté à la suite.</summary>
+        /// <summary>Ce qui correspond dans les sous-dossiers. Ce qui était trouvé reste affiché pendant qu'on relit.</summary>
         async void Deeper()
         {
-            int me = ++turn; var dir = here; var words = Search.Words(search.Text); string why = ""; if (words.Length == 0) return;
+            var dir = here; var words = Search.Words(search.Text); if (words.Length == 0) return; int me = ++hunt; hunting = true;
             var got = await Task.Run(() =>
             {
                 var l = new List<Entry>(); var q = new Queue<string>(); q.Enqueue(dir); var t = System.Diagnostics.Stopwatch.StartNew(); bool first = true;
-                while (q.Count > 0 && l.Count < 300 && t.ElapsedMilliseconds < 4000 && me == turn)
+                while (q.Count > 0 && l.Count < 300 && t.ElapsedMilliseconds < 4000 && me == hunt)
                 {
                     try
                     {
@@ -189,13 +189,12 @@ namespace Docks
                             if ((f.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory) q.Enqueue(f.FullName);
                         }
                     }
-                    catch (Exception e) { why += " ; " + e.Message; } // interdit ou disparu
+                    catch (Exception) { } // interdit ou disparu
                     first = false;
                 }
                 return l;
             });
-            Log.Write($"ESSAI recherche : {got.Count} trouvés, tour {me}/{turn}, {string.Join(" ", words)} dans {dir}{why}");
-            if (me != turn || got.Count == 0) return; deep = true; Set(Sorted(all.Where(e => words.All(w => Search.Has(e.Name, w))).Concat(got)));
+            if (me != hunt) return; hunting = false; far = got; Sift();
         }
 
         // ------------------------------------------------------------------ Les cases : seules celles qu'on voit existent
