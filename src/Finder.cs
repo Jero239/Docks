@@ -25,6 +25,7 @@ namespace Docks
             Path = f.FullName; Dir = (f.Attributes & FileAttributes.Directory) != 0; Name = Dir && (f.Attributes & FileAttributes.ReadOnly) != 0 ? Finder.Called(f.FullName) : f.Name; When = f.LastWriteTime; Size = f is FileInfo i ? i.Length : -1;
             Plain = Dir && (f.Attributes & (FileAttributes.ReadOnly | FileAttributes.System | FileAttributes.ReparsePoint)) == 0; // Windows ne lit une icône à part que dans les dossiers marqués ainsi
         }
+        public bool Like(Entry e) => Path == e.Path && Name == e.Name && When == e.When && Size == e.Size && Dir == e.Dir && Plain == e.Plain;
         public string Kind => Dir ? "Dossier" : System.IO.Path.GetExtension(Name).TrimStart('.').ToUpperInvariant();
         public string Weight => Dir ? "" : Size < 1000 ? Size + " o" : Size < 1e6 ? (Size / 1e3).ToString("0") + " Ko" : Size < 1e9 ? (Size / 1e6).ToString("0.#") + " Mo" : (Size / 1e9).ToString("0.##") + " Go";
     }
@@ -163,10 +164,11 @@ namespace Docks
             });
             return l;
         }
-        void Set(List<Entry> l)
+        /// <summary>Les cases qui n'ont pas changé restent : sinon chaque fichier écrit ici les ferait clignoter, et couperait un glisser.</summary>
+        void Set(List<Entry> l, bool anew = false)
         {
             var on = at >= 0 && at < seen.Count ? seen[at].Path : null; seen = l; at = on == null ? -1 : l.FindIndex(e => Same(e.Path, on)); if (at < 0) from = -1;
-            foreach (var c in cells.Values) field.Children.Remove(c); cells.Clear(); Lay(); Marks();
+            foreach (var c in cells.Values.ToList()) if (anew || c.At >= l.Count || !c.E.Like(l[c.At])) { field.Children.Remove(c); cells.Remove(c.At); } Lay(); Marks();
             note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : "Dossier vide"); note.Visibility = l.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
         }
         bool loading = true;
@@ -217,7 +219,7 @@ namespace Docks
         void Looks()
         {
             ((TextBlock)look.Content).Text = List_ ? "\uECA5" : "\uE8FD"; look.ToolTip = List_ ? "Icônes" : "Liste"; AutomationProperties.SetName(look, (string)look.ToolTip); heads.Visibility = List_ ? Visibility.Visible : Visibility.Collapsed; Heads();
-            Set(Sorted(seen)); if (at >= 0) Reveal(at); if (IsLoaded) Anim.Enter(field, 0, 8, 220);
+            Set(Sorted(seen), true); if (at >= 0) Reveal(at); if (IsLoaded) Anim.Enter(field, 0, 8, 220);
         }
         void Heads()
         {
