@@ -38,9 +38,9 @@ namespace Docks
                     // Quand l'icône est trop petite, Windows l'entoure d'un cadre : on redemande alors une taille plus basse.
                     foreach (var n in new[] { size, 48, 32 })
                     {
-                        if (((IShellItemImageFactory)o).GetImage(new SIZE { cx = n, cy = n }, 4 /*ICONONLY*/, out var hbm) != 0) continue;
-                        try { img = FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
-                        if (!Framed(img)) break;
+                        BitmapSource Ask(int d) { if (((IShellItemImageFactory)o).GetImage(new SIZE { cx = d, cy = d }, 4 /*ICONONLY*/, out var hbm) != 0) return null; try { return FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); } }
+                        var got = Ask(n); if (got == null) continue; img = got;
+                        if (!Framed(n > 48 && n < 256 ? Ask(256) ?? img : img)) break; // réduit, le cadre devient flou et ne se reconnaît plus
                     }
             }
             catch (Exception e) { Log.Write("Icône de " + path, e); }

@@ -16,7 +16,7 @@ namespace Docks
     {
         const int Column = 104, Across = 7, First = 42;
 
-        public static UIElement Panel(PanelWindow w, DockWindow dock) => Search.Panel(w, dock, Column * Across, (rows, box) => Home(w, dock, rows, box));
+        public static UIElement Panel(PanelWindow w, DockWindow dock) => Search.Panel(w, dock, Column * Across + 24 /*barre de défilement*/, (rows, box) => Home(w, dock, rows, box));
 
         static UIElement Home(PanelWindow w, DockWindow dock, StackPanel rows, TextBox box)
         {
