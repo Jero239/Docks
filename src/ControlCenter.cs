@@ -204,7 +204,7 @@ namespace Docks
                     var pct = Ui.Text("", 12, false, "Fg"); void P() => pct.Text = Math.Round(100.0 * (s.Value - s.Min) / (s.Max - s.Min)) + " %"; P();
                     var h = new DockPanel { Margin = new Thickness(0, list.Children.Count > 0 ? 8 : 0, 0, 4) }; DockPanel.SetDock(pct, Dock.Right); h.Children.Add(pct); h.Children.Add(Ui.Text(s.Name, 12));
                     list.Children.Add(h);
-                    list.Children.Add(Ui.Level("Luminosité " + s.Name, "\uE706", s.Min, s.Max, s.Value, v => { s.Value = (int)Math.Round(v); P(); Brightness.Set(s, s.Value); }));
+                    list.Children.Add(Ui.Before(Ui.Glyph("\uE706", 15).With(g => g.TextAlignment = TextAlignment.Center), Ui.Level("Luminosité " + s.Name, s.Min, s.Max, s.Value, v => { s.Value = (int)Math.Round(v); P(); Brightness.Set(s, s.Value); })));
                 }
             }
             async void Load()
@@ -223,15 +223,15 @@ namespace Docks
 
         static UIElement Sound(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
         {
-            var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false, open = false; Slider vol = null; Button mute = null;
-            vol = Ui.Level("Volume", "\uE995", 0, 1, Math.Max(0, Audio.Volume), v => { if (self) return; Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); });
-            mute = new Button { Style = (Style)Application.Current.Resources["Row"], Width = 26, MinHeight = 24, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
+            var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false, open = false; Slider vol = null; Button mute = null; var sign = Ui.Glyph("", 15);
+            vol = Ui.Level("Volume", 0, 1, Math.Max(0, Audio.Volume), v => { if (self) return; Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); });
+            mute = new Button { Content = sign, Style = (Style)Application.Current.Resources["Row"], MinHeight = 24, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
             AutomationProperties.SetName(mute, "Couper le son"); AutomationProperties.SetAutomationId(mute, "cc-mute"); mute.Click += (s, e) => { Audio.Muted = !Audio.Muted; Update(); };
             void Update()
             {
                 float v = Audio.Volume; bool cut = v < 0 || Audio.Muted;
                 self = true; if (v >= 0 && !vol.IsMouseCaptureWithin) vol.Value = v; self = false;
-                vol.IsEnabled = mute.IsEnabled = v >= 0; vol.Tag = cut ? "\uE74F" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995";
+                vol.IsEnabled = mute.IsEnabled = v >= 0; sign.Text = cut ? "\uE74F" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995";
                 pct.Text = v < 0 ? "Aucune sortie" : cut ? "Coupé" : Math.Round(v * 100) + " %";
                 var l = Audio.Outputs(); var k = string.Join("|", l.Select(o => o.Id + o.Name + o.Default)); if (k == key) return;
                 key = k; outs.Children.Clear();
@@ -249,7 +249,7 @@ namespace Docks
                 }
             }
             Update(); w.Refresh += Update;
-            return Card(Ui.Stack(Header("Son", "cc-sound", () => go(Panels.Sound), pct), new Grid().With(g => { g.Children.Add(vol); g.Children.Add(mute); }), outs));
+            return Card(Ui.Stack(Header("Son", "cc-sound", () => go(Panels.Sound), pct), Ui.Before(mute, vol), outs));
         }
 
         static UIElement Music(PanelWindow w)
@@ -277,7 +277,7 @@ namespace Docks
                     {
                         if (i++ < 5) icons.Children.Add(AppIcon(a.Exe, 18).With(x => x.Margin = new Thickness(5, 0, 0, 0)));
                         var name = Apps.Describe(a.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(a.Exe);
-                        var s = Ui.Level("Volume de " + name, "\uE995", 0, 1, a.Volume, v => { if (!self) Audio.SetApp(a.Exe, (float)v, false); });
+                        var s = Ui.Level("Volume de " + name, 0, 1, a.Volume, v => { if (!self) Audio.SetApp(a.Exe, (float)v, false); });
                         var b = new Button { Content = AppIcon(a.Exe, 24), Style = (Style)Application.Current.Resources["Row"], Width = 34, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(-4, 0, 8, 0) };
                         AutomationProperties.SetName(b, "Couper " + name); b.Click += (o, e) => { var c = Audio.Apps().FirstOrDefault(x => x.Exe == a.Exe); if (c != null) Audio.SetApp(a.Exe, c.Volume, !c.Muted); Update(); };
                         list.Children.Add(new DockPanel { Margin = new Thickness(0, 10, 0, 0) }.With(d => { d.Children.Add(b); d.Children.Add(Ui.Stack(Ui.Text(name, 12).With(t => t.Margin = new Thickness(0, 0, 0, 4)), s)); }));
@@ -289,7 +289,7 @@ namespace Docks
                 foreach (var (exe, s, b) in rows)
                 {
                     var a = apps.First(x => x.Exe == exe); if (!s.IsMouseCaptureWithin) s.Value = a.Volume;
-                    s.Tag = a.Muted ? "\uE74F" : "\uE995"; b.Opacity = a.Muted ? .4 : 1;
+                    b.Opacity = a.Muted ? .4 : 1;
                 }
                 self = false;
             }

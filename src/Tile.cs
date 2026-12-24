@@ -84,7 +84,7 @@ namespace Docks
         }
     }
 
-    /// <summary>Case de réglage : symbole sur un carré arrondi, coloré seulement quand la fonction est active.</summary>
+    /// <summary>Case de réglage : un symbole seul, coloré quand la fonction est active.</summary>
     class ControlFace : Border
     {
         readonly TextBlock glyph; string was;
@@ -92,17 +92,14 @@ namespace Docks
         public TextBlock Sign => glyph;
         public ControlFace(string g)
         {
-            Margin = new Thickness(5); CornerRadius = new CornerRadius(14); BorderThickness = new Thickness(1);
             glyph = new TextBlock { Text = g, FontSize = 27, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             glyph.SetResourceReference(TextBlock.FontFamilyProperty, "Glyphs");
             Child = glyph; Active(null);
-            SetResourceReference(BorderBrushProperty, "Card");
         }
         public string Glyph { set { if (glyph.Text == value) return; glyph.Text = value; if (IsLoaded) Anim.Pop(glyph); } }
         public void Active(string color)
         {
-            if (IsLoaded && color != was) Anim.Pop(glyph); was = color; SetResourceReference(BackgroundProperty, color ?? "Face");
-            if (color == null) glyph.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else glyph.Foreground = Brushes.White;
+            if (IsLoaded && color != was) Anim.Pop(glyph); was = color; glyph.SetResourceReference(TextBlock.ForegroundProperty, color ?? "Fg");
         }
     }
 

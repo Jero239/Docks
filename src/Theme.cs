@@ -42,7 +42,7 @@ namespace Docks
             Glass();
             if (Dark)
             {
-                Set("Face", "#FF3A3A3C"); Set("Page", "#FF1C1C1E");
+                Set("Page", "#FF1C1C1E");
                 Set("Fg", "#FFFFFFFF"); Set("Fg2", "#B3FFFFFF");
                 Set("Fill", "#24FFFFFF"); Set("FillHover", "#33FFFFFF"); Set("Card", "#14FFFFFF");
                 Set("Track", "#33FFFFFF"); Set("Stroke", "#38FFFFFF"); Set("StrokeOuter", "#80000000"); Set("Sep", "#40FFFFFF");
@@ -51,7 +51,7 @@ namespace Docks
             }
             else
             {
-                Set("Face", "#FFFFFFFF"); Set("Page", "#FFF6F6F9");
+                Set("Page", "#FFF6F6F9");
                 Set("Fg", "#FF1D1D1F"); Set("Fg2", "#B31D1D1F");
                 Set("Fill", "#14000000"); Set("FillHover", "#21000000"); Set("Card", "#73FFFFFF");
                 Set("Track", "#26000000"); Set("Stroke", "#99FFFFFF"); Set("StrokeOuter", "#2E000000"); Set("Sep", "#30000000");

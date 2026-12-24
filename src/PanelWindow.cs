@@ -205,9 +205,9 @@ namespace Docks
             return s;
         }
 
-        /// <summary>Curseur blanc du Centre de contrôle, avec son symbole (dans Tag).</summary>
-        public static Slider Level(string name, string glyph, double min, double max, double v, Action<double> set) =>
-            Slider(name, min, max, v, set).With(s => { s.Style = (Style)Application.Current.Resources["Level"]; s.Margin = new Thickness(0); s.Tag = glyph; });
+        /// <summary>Le même curseur, sans marge, avec si besoin un symbole ou un bouton devant.</summary>
+        public static Slider Level(string name, double min, double max, double v, Action<double> set) => Slider(name, min, max, v, set).With(s => s.Margin = new Thickness(0));
+        public static UIElement Before(FrameworkElement sign, Slider s) { sign.Width = 26; sign.Margin = new Thickness(-5, 0, 5, 0); return new DockPanel { Children = { sign, s } }; }
 
         public static UIElement Menu(PanelWindow w, params (string text, Action run)[] items)
         {

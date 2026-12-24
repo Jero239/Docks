@@ -562,7 +562,6 @@ namespace Docks
     {
         public StartFace()
         {
-            Margin = new Thickness(5); CornerRadius = new CornerRadius(14); BorderThickness = new Thickness(1); SetResourceReference(BorderBrushProperty, "Card"); SetResourceReference(BackgroundProperty, "Face");
             var g = new UniformGrid { Rows = 2, Columns = 2, Width = 28, Height = 28 }; for (int i = 0; i < 4; i++) { var r = new Border { CornerRadius = new CornerRadius(2.5), Margin = new Thickness(1.2) }; r.SetResourceReference(BackgroundProperty, "Accent"); g.Children.Add(r); }
             Child = g;
         }
@@ -594,7 +593,6 @@ namespace Docks
         readonly TextBlock net = Ui.Glyph("", 25), vol = Ui.Glyph("", 25); static int reads;
         public StateFace()
         {
-            Margin = new Thickness(5); CornerRadius = new CornerRadius(14); BorderThickness = new Thickness(1); SetResourceReference(BorderBrushProperty, "Card"); SetResourceReference(BackgroundProperty, "Face");
             net.Margin = new Thickness(0, 0, 11, 0); Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { net, vol } }; Update();
         }
         public async void Update()

@@ -34,6 +34,39 @@ namespace Docks
         /// <summary>Remplace une capture par sa version modifiée, à la même place.</summary>
         public static void Replace(string old, string path) { var o = open.FirstOrDefault(x => x.path == old); if (o == null || !o.Set(path)) Add(path); }
 
+        static bool pasting;
+        /// <summary>On vient de coller : si c'est une de ces captures, elle a fini son travail et s'en va par la droite.</summary>
+        public static async void Pasted()
+        {
+            if (pasting || !shown || open.Count == 0) return; Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out var pid); if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return; pasting = true;
+            try
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    await System.Threading.Tasks.Task.Delay(600); // l'application lit d'abord le presse-papiers
+                    try
+                    {
+                        var d = Clipboard.GetDataObject(); if (d == null) return;
+                        if (d.GetDataPresent(DataFormats.FileDrop)) { var files = d.GetData(DataFormats.FileDrop) as string[] ?? new string[0]; open.LastOrDefault(o => files.Contains(o.path, StringComparer.OrdinalIgnoreCase))?.Dismiss(true); return; }
+                        byte[] png = d.GetDataPresent("PNG", false) && d.GetData("PNG", false) is MemoryStream m ? m.ToArray() : null; System.Windows.Media.Imaging.BitmapSource raw = null;
+                        if (png == null) { if (!Clipboard.ContainsImage() || !(Clipboard.GetImage() is System.Windows.Media.Imaging.BitmapSource b)) return; raw = new System.Windows.Media.Imaging.FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0); raw.Freeze(); }
+                        var all = open.Where(o => !o.film).Select(o => o.path).Reverse().ToList(); var it = await System.Threading.Tasks.Task.Run(() => { var img = raw ?? Docks.Clips.Decode(png); return all.FirstOrDefault(f => Same(img, f)); });
+                        if (it != null) open.LastOrDefault(o => o.path == it)?.Dismiss(true); return;
+                    }
+                    catch (System.Runtime.InteropServices.ExternalException) { } // un autre programme tient le presse-papiers
+                }
+            }
+            catch (Exception e) { Log.Write("Capture collée", e); }
+            finally { pasting = false; }
+        }
+        /// <summary>La même image, à un arrondi de couleur près.</summary>
+        static bool Same(System.Windows.Media.Imaging.BitmapSource a, string file)
+        {
+            if (!File.Exists(file)) return false; var b = Shots.Load(file); if (a.PixelWidth != b.PixelWidth || a.PixelHeight != b.PixelHeight) return false;
+            byte[] Raw(System.Windows.Media.Imaging.BitmapSource s) { int n = (s.PixelWidth * 3 + 3) / 4 * 4; var p = new byte[n * s.PixelHeight]; new System.Windows.Media.Imaging.FormatConvertedBitmap(s, PixelFormats.Bgr24, null, 0).CopyPixels(p, n, 0); return p; }
+            var x = Raw(a); var y = Raw(b); long off = 0; for (int i = 0; i < x.Length; i++) off += Math.Abs(x[i] - y[i]); return off < x.Length / 50;
+        }
+
         public static bool Any => open.Count > 0;
         public static void Clear() { foreach (var s in open.ToArray()) s.Dismiss(false); }
         public static void Shown(bool on) { shown = on; Loose.Reveal(on); foreach (var s in open) s.Reveal(on); }

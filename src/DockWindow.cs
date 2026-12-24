@@ -547,7 +547,7 @@ namespace Docks
         public void Captures()
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
-            Shelf.Read = ReadText; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
+            Shelf.Read = ReadText; Shortcuts.Pasted = Shelf.Pasted; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
             if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();

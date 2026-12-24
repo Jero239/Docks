@@ -23,7 +23,7 @@ namespace Docks
     static class Shortcuts
     {
         static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
-        public static Action Snip, Cancel, Whole; // appelés sur le fil d'affichage
+        public static Action Snip, Cancel, Whole, Pasted; // appelés sur le fil d'affichage
         public static volatile bool Snipping, SnipOn, ClipsOn, StartOn;
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
         public const byte Relay = 0xE8, Start = 0x97; static bool alone; static readonly IntPtr Mine = new IntPtr(0xD0C5);
@@ -67,6 +67,7 @@ namespace Docks
                     keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
+                if (down && (key == 0x56 && Held(0x11) || key == 0x2D && Held(0x10)) && !Held(0x12) && !Held(0x5B) && !Held(0x5C)) Run(Pasted);
                 if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) Again();
                 if (!down && (key == 0x12 || key == 0xA4 || key == 0xA5)) lock (alt) if (again) { released = key; return (IntPtr)1; }
                 if (key == eaten) { if (!down) eaten = 0; return (IntPtr)1; }
