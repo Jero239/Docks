@@ -32,16 +32,15 @@ namespace Docks
             if (e.Args.Contains(FolderIcons.All) || e.Args.Contains(FolderIcons.None)) { FolderIcons.Admin(e.Args.Contains(FolderIcons.All)); Shutdown(); return; }
 
             bool again = Revive.Asked(e.Args);
-            if (!again && !e.Args.Contains("--updated") && Updater.Better() is string better)
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better) { UseShellExecute = false }).Dispose(); Shutdown(); return; }
+            bool updated = e.Args.Contains("--updated");
+            if (!again && Updater.Better() is string better)
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better, updated ? "--updated" : "") { UseShellExecute = false }).Dispose(); Shutdown(); return; }
                 catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
 
             single = new Mutex(true, "Docks.SingleInstance", out var first);
-            bool updated = e.Args.Contains("--updated");
             if (!first && (updated || again)) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; } // l'ancien dock se ferme
             if (!first) { Shutdown(); return; }
 
-            if (updated) Updater.Better(); // la retient comme la bonne copie
             Settings.Load();
             var S = Settings.Current;
             if (S.Favorites == null) { S.Favorites = Apps.Defaults(); S.HiddenApps = new List<Favorite>(); Settings.Save(); }

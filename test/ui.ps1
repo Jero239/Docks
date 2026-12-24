@@ -1010,6 +1010,17 @@ if ($Maj) {
   # Ouvert depuis le zip : s'installe à une place fixe
   Stop-Process -Name Docks; Start-Sleep 1; Remove-Item 'HKCU:\Software\Docks' -Recurse; Remove-Item $dir -Recurse; $z = "$env:USERPROFILE\AppData\Local\Temp\Temp1_Docks.zip"; New-Item -ItemType Directory -Force $z | Out-Null; Copy-Item $Exe "$z\Docks.exe"
   $fixe = "$env:LOCALAPPDATA\Programs\Docks\Docks.exe"; Relancer "$z\Docks.exe"; Check 'depuis le zip : tourne à une place fixe' ($p.Path -eq $fixe -and (Tile 'settings')); Check 'et Windows la lancera' ((Get-ItemProperty $run).Docks -eq "`"$fixe`"")
+  $lien = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Docks.lnk"; Check 'et le menu Démarrer aussi' ((Test-Path $lien) -and (New-Object -ComObject WScript.Shell).CreateShortcut($lien).TargetPath -eq $fixe)
+  # La 1.9 lancée par erreur efface du fichier les réglages qu'elle ne connaît pas : ils reviennent
+  function Comme-La-19($copie) {
+    Stop-Process -Name Docks; Start-Sleep 1; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.ToastTime = 15; $j.IconSize = 57; $j | ConvertTo-Json -Depth 9 | Set-Content $copie -Encoding UTF8
+    foreach ($n in 'ToastTime', 'MainSize', 'MainGap', 'Files', 'FilesKey', 'Widgets', 'Order', 'MacFolders', 'Badges') { $j.PSObject.Properties.Remove($n) }; $j.IconSize = 40; $j | ConvertTo-Json -Depth 9 | Set-Content $sf -Encoding UTF8
+  }
+  $garde = "$env:APPDATA\Docks\settings.garde.json"; Comme-La-19 $garde; Relancer $fixe; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; Check 'une ancienne version a effacé des réglages : ils reviennent' ($j.ToastTime -eq 15 -and $j.IconSize -eq 57)
+  Comme-La-19 "$sf.avant"; Remove-Item $garde; Relancer $fixe; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; Check 'pareil la toute première fois' ($j.ToastTime -eq 15 -and $j.IconSize -eq 57)
+  # Mise à jour d'une copie ouverte depuis le zip : elle s'installe à la place fixe
+  Stop-Process -Name Docks; Start-Sleep 1; Remove-Item 'HKCU:\Software\Docks' -Recurse; Remove-Item (Split-Path $fixe) -Recurse; Start-Process "$z\Docks.exe" '--updated'; Start-Sleep 9; $p = Get-Process Docks | Select-Object -First 1; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+  Check 'mise à jour depuis le zip : tourne à la place fixe' ($p.Path -eq $fixe -and (Tile 'settings')); Check 'et sera la bonne la prochaine fois' ((Get-ItemProperty 'HKCU:\Software\Docks').Exe -eq $fixe)
 }
 
 }

@@ -45,12 +45,23 @@ namespace Docks
                         if (!(VersionOf(home) >= Current)) { Directory.CreateDirectory(Path.GetDirectoryName(home)); File.Copy(Exe, home, true); }
                         return home;
                     }
+                    if (!Same(known, Exe)) Shortcut();
                     k.SetValue("Exe", Exe);
                 }
                 if (Settings.AutoStart) { if (Same(Settings.AutoStartExe, Exe)) Settings.Hurry(true); else Settings.AutoStart = true; }
             }
             catch (Exception e) { Log.Write("Recherche de la copie la plus récente", e); }
             return null;
+        }
+        /// <summary>« Docks » dans le menu Démarrer : plus besoin de rouvrir le zip, qui contient une ancienne version.</summary>
+        static void Shortcut()
+        {
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); var l = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Docks.lnk"));
+                l.TargetPath = Exe; l.WorkingDirectory = Path.GetDirectoryName(Exe); l.Save();
+            }
+            catch (Exception e) { Log.Write("Raccourci du menu Démarrer", e); }
         }
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         static Version VersionOf(string exe)

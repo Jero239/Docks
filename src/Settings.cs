@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using Microsoft.Win32;
@@ -97,11 +98,26 @@ namespace Docks
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
         [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
-        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
+        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;
 
+        /// <summary>
+        /// Une ancienne version efface du fichier les réglages qu'elle ne connaît pas. Si une copie en sait plus que lui, c'est elle la bonne.
+        /// </summary>
+        static void Recover()
+        {
+            try
+            {
+                var names = typeof(Settings).GetFields().Where(f => f.IsDefined(typeof(DataMemberAttribute), false)).Select(f => "\"" + f.Name + "\":").ToArray();
+                int Knows(string f) { if (!File.Exists(f)) return 0; var t = File.ReadAllText(f).TrimEnd(); return t.StartsWith("{") && t.EndsWith("}") ? names.Count(t.Contains) : 0; }
+                int now = Knows(File_); if (now == 0) return; // absent ou abîmé : Load s'en charge
+                var best = new[] { Kept, Before }.OrderByDescending(Knows).First(); if (Knows(best) > now) File.Copy(best, File_, true);
+            }
+            catch (Exception e) { Log.Write("Réglages d'avant l'ancienne version", e); }
+        }
         public static void Load()
         {
+            Recover();
             // La copie d'avant sert si l'arrêt du PC a coupé le dernier enregistrement.
             foreach (var f in new[] { File_, Before })
                 try
@@ -149,6 +165,7 @@ namespace Docks
                 var tmp = File_ + ".tmp";
                 using (var s = File.Create(tmp)) { new DataContractJsonSerializer(typeof(Settings)).WriteObject(s, Current); s.Flush(true); }
                 if (File.Exists(File_)) File.Replace(tmp, File_, Before); else File.Move(tmp, File_);
+                File.Copy(File_, Kept, true);
             }
             catch (Exception e) { Log.Write("Enregistrement des réglages", e); }
         }

@@ -8,7 +8,7 @@ Des docks façon macOS pour Windows 11 : un à droite de l'écran, et un en bas 
 2. Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires › Exécuter quand même**.
 3. Clic sur **Paramètres** (les curseurs) › **Réglages du dock** › **Dock** › **Ouvrir au démarrage de Windows**. Cette option lève aussi l'attente d'une dizaine de secondes que Windows impose à tous les programmes à l'ouverture de session (valeurs `StartupDelayInMSec` et `WaitForIdleState` de `HKCU\…\Explorer\Serialize`) ; la couper remet tout comme avant.
 
-S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend toujours la place des autres, au démarrage de Windows aussi. Ouvert directement depuis le zip, le dock se range dans `%LOCALAPPDATA%\Programs\Docks`.
+S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend toujours la place des autres, au démarrage de Windows aussi. Ouvert directement depuis le zip, le dock se range dans `%LOCALAPPDATA%\Programs\Docks`. Il s'ajoute aussi au menu Démarrer. Les réglages survivent même si une ancienne version a été lancée entre-temps. Si la carte graphique redémarre, le dock se relance tout seul.
 
 ## Ce qu'il contient
 
