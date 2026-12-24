@@ -141,7 +141,7 @@ namespace Docks
             try
             {
                 var got = await Read(p); if (p != path || leaving) { got.stop?.Invoke(); return; }
-                stop?.Invoke(); stop = got.stop; name.Text = Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p; page.Child = got.view; Fit(got.size); got.start?.Invoke();
+                stop?.Invoke(); stop = got.stop; name.Text = Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p; name.Opacity = got.named ? 0 : 1; page.Child = got.view; Fit(got.size); got.start?.Invoke();
             }
             catch (Exception e) { Log.Write("Coup d'œil sur " + p, e); if (hwnd == IntPtr.Zero) Glance.Close(); }
         }
@@ -179,7 +179,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Ce qu'elle montre
 
-        struct Sight { public UIElement view; public Size size; public Action start, stop; }
+        struct Sight { public UIElement view; public Size size; public Action start, stop; public bool named; }
 
         static readonly HashSet<string> Photos = Set(".png .jpg .jpeg .jfif .gif .bmp .tif .tiff .webp .heic .heif .avif .ico .jxr .dng .cr2 .nef .arw"), Films = Set(".mp4 .m4v .mov .mkv .avi .wmv .webm .mpg .mpeg .3gp .ts"), Sounds = Set(".mp3 .wav .m4a .aac .flac .wma .ogg .opus"),
             Never = Set(".exe .dll .zip .7z .rar .iso .msi .lnk .url .docx .xlsx .pptx .doc .xls .ppt");
@@ -258,7 +258,7 @@ namespace Docks
                 while (stage.Children.Count > 1) stage.Children.RemoveAt(0); if (page.Child == root) Fit(new Size(size.Width, size.Height + Bar));
             };
             m.MediaEnded += (s, e) => { playing = false; m.Pause(); glyph.Text = "\uE768"; };
-            m.MediaFailed += async (s, e) => { tick.Stop(); Log.Write("Coup d'œil : lecture impossible, " + e.ErrorException?.GetType().Name); if (page.Child != root) return; var plain = await Plain(p); if (page.Child == root && !leaving) { page.Child = plain.view; Fit(plain.size); } };
+            m.MediaFailed += async (s, e) => { tick.Stop(); Log.Write("Coup d'œil : lecture impossible, " + e.ErrorException?.GetType().Name); if (page.Child != root) return; var plain = await Plain(p); if (page.Child == root && !leaving) { name.Opacity = 0; page.Child = plain.view; Fit(plain.size); } };
             return new Sight { view = root, size = new Size(size.Width, size.Height + Bar), start = () => { try { m.Source = new Uri(p); Play(true); tick.Start(); } catch (Exception e) { Log.Write("Lecture", e); } }, stop = () => { tick.Stop(); m.Close(); } };
         }
 
@@ -323,8 +323,8 @@ namespace Docks
                 string a = "", d = "";
                 try
                 {
-                    if (Directory.Exists(p)) { int n = Directory.EnumerateFileSystemEntries(p).Take(10000).Count(); a = n == 0 ? "Dossier vide" : n == 1 ? "1 élément" : n + " éléments"; d = Directory.GetLastWriteTime(p).ToString("d MMMM yyyy, HH:mm"); }
-                    else { var f = new FileInfo(p); a = Heavy(f.Length); d = f.LastWriteTime.ToString("d MMMM yyyy, HH:mm"); }
+                    if (Directory.Exists(p)) { int n = Directory.EnumerateFileSystemEntries(p).Take(10000).Count(); a = n == 0 ? "Dossier vide" : n == 1 ? "1 élément" : n + " éléments"; d = Directory.GetLastWriteTime(p).ToString("d MMMM yyyy, HH:mm", French); }
+                    else { var f = new FileInfo(p); a = Heavy(f.Length); d = f.LastWriteTime.ToString("d MMMM yyyy, HH:mm", French); }
                 }
                 catch (Exception) { } // dossier sans droit de lecture
                 return (Icons.Look(p), a, d);
@@ -333,8 +333,9 @@ namespace Docks
             var title = Ui.Text(Path.GetFileName(p.TrimEnd('\\')) is string s && s != "" ? s : p, 18, true); title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 74;
             var weight = Ui.Text(about, 14, false, "Fg2"); weight.Margin = new Thickness(0, 6, 0, 0); AutomationProperties.SetAutomationId(weight, "glance-size"); var day = Ui.Text(when, 14, false, "Fg2"); day.Margin = new Thickness(0, 2, 0, 0);
             var words = Ui.Stack(title, weight, day); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(22, 0, 16, 0); words.Width = 290;
-            return new Sight { view = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { pic, words } }, size = new Size(480, 190) };
+            return new Sight { view = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { pic, words } }, size = new Size(480, 190), named = true };
         }
-        static string Heavy(long n) => n < 1024 ? n + " octets" : n < 1 << 20 ? n / 1024 + " Ko" : n < 1 << 30 ? (n / 1048576.0).ToString("0.#") + " Mo" : (n / 1073741824.0).ToString("0.##") + " Go";
+        static readonly System.Globalization.CultureInfo French = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        static string Heavy(long n) => n < 1024 ? n + " octets" : n < 1 << 20 ? n / 1024 + " Ko" : n < 1 << 30 ? (n / 1048576.0).ToString("0.#", French) + " Mo" : (n / 1073741824.0).ToString("0.##", French) + " Go";
     }
 }
