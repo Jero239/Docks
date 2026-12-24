@@ -123,7 +123,7 @@ namespace Docks
         }
         /// <summary>Au lancement : rend la barre si la dernière fois s'est mal finie.</summary>
         public static void Mend() { if (S.BarState != null) Show(); }
-        static void GiveBack(int state) { Untuck(); State = state; foreach (var h in All()) { Ghost(h, false); Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); } }
+        static void GiveBack(int state) { Untuck(); Unveil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null)); State = state; foreach (var h in All()) { Ghost(h, false); Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE); } }
 
         /// <summary>Docks.exe --garde : attend la fin de Docks, puis rend la barre.</summary>
         public static void Guard(string[] a)
@@ -155,8 +155,17 @@ namespace Docks
             }
             catch (Exception e) { Log.Write("Icônes de Windows", e); }
             finally { popping = false; }
-            if (!ok && MainDocks.On) Lend();
+            if (ok) Dress(); else { Unveil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null)); if (MainDocks.On) Lend(); }
         }
+        /// <summary>Ouverte mais encore invisible : la nôtre se dessine dessous. Sans aucune icône reconnue, on montre celle de Windows.</summary>
+        static async void Dress()
+        {
+            var o = Overflow; if (o == IntPtr.Zero) return;
+            var found = new List<object>(); try { found = await System.Threading.Tasks.Task.Run(() => { for (int i = 0; ; i++, System.Threading.Thread.Sleep(40)) { var l = HiddenApps.Read(o); if (l.Count > 0 || i == 8) return l; } }); } catch (Exception e) { Log.Write("Applis en arrière-plan", e); }
+            if (found.Count > 0) { Native.SetLayeredWindowAttributes(o, 0, 1, 2); HiddenApps.Show(o, found); } else Unveil(o); // 1 sur 255 : on ne la voit pas, mais elle reçoit les clics
+        }
+        /// <summary>Rend à la fenêtre des icônes son aspect normal.</summary>
+        public static void Unveil(IntPtr h) { if (h != IntPtr.Zero) Ghost(h, false); }
         static bool Find(IntPtr tray)
         {
             var which = new AndCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "SystemTrayIcon"), new PropertyCondition(AutomationElement.ClassNameProperty, "SystemTray.NormalButton"));
@@ -165,12 +174,12 @@ namespace Docks
         }
         static bool Pop(int x, int bottom)
         {
-            using (Veil(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null))) // elle s'ouvre là où serait la barre : montrée une fois à sa place
+            Ghost(Native.FindWindow("TopLevelWindowForOverflowXamlIsland", null), true); // elle s'ouvre là où serait la barre, et sans que la nôtre soit prête
             {
                 try { ((InvokePattern)arrow.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch (Exception) { arrow = null; return false; /* l'Explorateur a redémarré */ }
                 for (int i = 0; i < 100; i++, System.Threading.Thread.Sleep(8))
                 {
-                    var o = Overflow; if (o == IntPtr.Zero) continue;
+                    var o = Overflow; if (o == IntPtr.Zero) continue; Ghost(o, true);
                     for (int n = 0; n < 2; n++, System.Threading.Thread.Sleep(30))
                     {
                         Native.GetWindowRect(o, out var r); var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x, bottom)).Bounds;
@@ -181,13 +190,6 @@ namespace Docks
                 arrow = null; return false;
             }
         }
-        /// <summary>Rend une fenêtre invisible, jusqu'à ce qu'on la relâche.</summary>
-        static IDisposable Veil(IntPtr h)
-        {
-            int was = h == IntPtr.Zero ? 0 : Native.GetWindowLong(h, Native.GWL_EXSTYLE); if (h != IntPtr.Zero) { Native.SetWindowLong(h, Native.GWL_EXSTYLE, was | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
-            return new Undo(() => { if (h == IntPtr.Zero) return; Native.SetLayeredWindowAttributes(h, 0, 255, 2); if ((was & Native.WS_EX_LAYERED) == 0) Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED); });
-        }
-        class Undo : IDisposable { Action act; public Undo(Action a) { act = a; } public void Dispose() { act?.Invoke(); act = null; } }
 
         const string Tray = @"Control Panel\NotifyIconSettings", Mark = "DocksPromoted";
         /// <summary>Les icônes gardées sur la barre rejoignent les autres, sinon on ne pourrait plus les atteindre. Une marque dit lesquelles rendre.</summary>
@@ -371,7 +373,7 @@ namespace Docks
             foreach (var f in Pins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
             foreach (var (key, ws) in loose) Reuse("win:" + key, () => { var w = ws[0]; var shell = w.Aumid != null ? Apps.AppsFolder + w.Aumid : null; var name = (shell != null ? Icons.DisplayName(shell) : null) ?? (w.Exe != null ? Apps.Describe(w.Exe) : null) ?? w.Title; return App("win:" + key, () => name, shell ?? w.Exe, w.Exe); });
             Reuse("main-sep", () => new Tile("main-sep", TileKind.Separator, null).With(t => { t.Width = 1; t.Height = Tile.Design; }));
-            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Icônes de Windows" }.With(t => t.Click = () => { dock.ClosePanel(); Hush(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
+            if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Applis en arrière-plan" }.With(t => t.Click = () => { dock.ClosePanel(); Hush(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
             Reuse("main-state", () => new Tile("main-state", TileKind.Control, state) { Long = 1.5, LabelText = () => clock.Elapsed.TotalSeconds < soundUntil ? Sound() : "Paramètres" }.With(t => { t.Click = () => Open(t, w => ControlCenter.Build(w, dock)); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; Volume(t); }; }));
             Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = TimeFace.Wide, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
 
