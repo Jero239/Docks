@@ -385,18 +385,16 @@ namespace Docks
         const int FileSide = 104, FileHigh = 116;
         static WrapPanel FileGrid() => new WrapPanel { ItemWidth = FileSide, ItemHeight = FileHigh };
         /// <summary>Les flèches passent d'un fichier à l'autre, d'une ligne à la suivante aussi, même si plus aucun n'a le clavier.</summary>
-        static string Say(object o) => o is DependencyObject d ? o.GetType().Name + " " + AutomationProperties.GetName(d) : "rien";
         static void Arrows(PanelWindow w, WrapPanel grid)
         {
             object last = null; grid.GotKeyboardFocus += (s, e) => last = (e.NewFocus as FrameworkElement)?.Tag;
             w.PreviewKeyDown += (s, e) =>
             {
                 int row = Math.Max(1, (int)(grid.ActualWidth / FileSide)), by = e.Key == Key.Right ? 1 : e.Key == Key.Left ? -1 : e.Key == Key.Down ? row : e.Key == Key.Up ? -row : 0;
-                Log.Write($"TRACE touche {e.Key} mod {Keyboard.Modifiers} focus {Say(Keyboard.FocusedElement)} dans {string.Join(",", grid.Children.OfType<Button>().Select(b => AutomationProperties.GetName(b) + (b.IsKeyboardFocused ? "*" : "")))} dernier {last}");
-                var l = grid.Children.OfType<Button>().ToList(); if (by == 0 || l.Count == 0 || Keyboard.Modifiers != ModifierKeys.None) return;
+                var l = grid.Children.OfType<Button>().ToList(); if (by == 0 || l.Count == 0) return; if (Keyboard.Modifiers != ModifierKeys.None) Log.Write("Flèche avec " + Keyboard.Modifiers); // une touche Ctrl que Windows croit restée enfoncée ne bloque pas les flèches
                 int at = l.FindIndex(b => b.IsKeyboardFocused); if (at < 0 && Keyboard.FocusedElement is Button) return; // sur « Ouvrir le dossier »
                 if (at < 0) at = l.FindIndex(b => Equals(b.Tag, last)); int to = at < 0 ? 0 : at + by; if (to < 0 || to >= l.Count) { if (Math.Abs(by) == 1) e.Handled = true; return; }
-                e.Handled = true; bool ok = l[to].Focus(); Log.Write($"TRACE vers {to} : {ok}, focus {Say(Keyboard.FocusedElement)}");
+                e.Handled = true; l[to].Focus();
             };
         }
 
@@ -433,9 +431,9 @@ namespace Docks
             var b = new Button { Content = Ui.Stack(look, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 7, 0, 3), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(1), ToolTip = title }; AutomationProperties.SetName(b, title);
             b.Click += (s, e) => { w?.Dismiss(); DockWindow.Here.OpenFile(path); };
             // Espace sur le fichier survolé ou choisi aux flèches le montre en grand.
-            b.MouseEnter += (s, e) => { Log.Write("TRACE souris sur " + title + " " + e.GetPosition(b)); if (w != null && Settings.Current.Glance) b.Focus(); }; b.LostKeyboardFocus += (s, e) => Log.Write("TRACE perdu " + title + " pour " + Say(e.NewFocus)); b.RequestBringIntoView += (s, e) => { if (b.IsMouseOver) e.Handled = true; };
+            b.MouseEnter += (s, e) => { if (w != null && Settings.Current.Glance) b.Focus(); }; b.RequestBringIntoView += (s, e) => { if (b.IsMouseOver) e.Handled = true; };
             b.PreviewKeyDown += (s, e) => { if (e.Key != Key.Space || !Settings.Current.Glance) return; e.Handled = true; if (!e.IsRepeat) Glance.Show(path); };
-            b.GotKeyboardFocus += (s, e) => { Log.Write("TRACE clavier sur " + title); if (Glance.On) Glance.Show(path); };
+            b.GotKeyboardFocus += (s, e) => { if (Glance.On) Glance.Show(path); };
             Draggable(w, b, () => new[] { path }, () => image, dropped); return b;
         }
         public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
