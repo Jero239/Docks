@@ -437,7 +437,9 @@ namespace Docks
             b.GotKeyboardFocus += (s, e) => { if (Glance.On) Glance.Show(path); };
             Draggable(w, b, () => new[] { path }, () => image, dropped); return b;
         }
-        public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
+        // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
+        public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped) => Draggable(w, b, () => dropped(Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move)));
+        static void Draggable(PanelWindow w, Button b, Action drag)
         {
             Point? press = null;
             b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);
@@ -445,9 +447,8 @@ namespace Docks
             b.PreviewMouseMove += (s, e) =>
             {
                 if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(b) - press.Value).Length < 6) return;
-                press = null; b.ReleaseMouseCapture(); e.Handled = true; var done = DragDropEffects.None;
-                // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
-                if (w != null) w.Hold = true; try { done = Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move); dropped(done); } finally { if (w != null) w.Hold = false; }
+                press = null; b.ReleaseMouseCapture(); e.Handled = true;
+                if (w != null) w.Hold = true; try { drag(); } finally { if (w != null) w.Hold = false; }
             };
         }
 
@@ -659,13 +660,25 @@ namespace Docks
                 }
                 var b = new Button { Content = look, Tag = c, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 7, 8, 7) }; AutomationProperties.SetName(b, c.Text); AutomationProperties.SetAutomationId(b, "clip");
                 b.GotKeyboardFocus += (s, e) => b.SetResourceReference(Control.BackgroundProperty, "Fill"); b.LostKeyboardFocus += (s, e) => b.Background = Brushes.Transparent;
-                b.Click += (s, e) => dock.Paste(c); b.KeyDown += (s, e) => { if (e.Key == Key.Delete) { e.Handled = true; Change(b, Clips.Remove(c)); } };
+                Draggable(w, b, () => Take(b, c)); b.Click += (s, e) => dock.Paste(c); b.KeyDown += (s, e) => { if (e.Key == Key.Delete) { e.Handled = true; Change(b, Clips.Remove(c)); } };
                 foreach (var width in new[] { new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = width }); g.Children.Add(b);
                 Button Side(int col, string glyph, string name, double size, Func<Task> act) { var x = Ui.Icon(glyph, name, () => Change(b, act()), size); x.Width = 28; x.Focusable = false; Grid.SetColumn(x, col); g.Children.Add(x); return x; }
                 var pin = Side(1, c.Pinned ? "\uE840" : "\uE718", c.Pinned ? "Ne plus épingler" : "Épingler", 12, () => Clips.Pin(c, !c.Pinned)); if (c.Pinned) ((TextBlock)pin.Content).SetResourceReference(TextBlock.ForegroundProperty, "Accent");
                 Side(2, "\uE711", "Retirer", 10, () => Clips.Remove(c)); return g;
             }
             async void Show(Image i, string path) => i.Source = await Task.Run(() => Icons.Preview(path, 64));
+            void Take(Button b, Clip c)
+            {
+                DataObject data; try { data = Clips.Data(c, true); } catch (Exception e) { Log.Write("Copie à glisser", e); return; } if (data == null) return;
+                // Le panneau s'efface dès qu'on en sort : on peut déposer sur ce qu'il cachait.
+                Dragging.Data(b, data, Ghost(c), DragDropEffects.Copy, () => { Native.GetCursorPos(out var p); if (Native.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(w).Handle, out var r) && (p.X < r.Left || p.X >= r.Right || p.Y < r.Top || p.Y >= r.Bottom)) w.Dismiss(); });
+            }
+            UIElement Ghost(Clip c)
+            {
+                if (c.Kind == 'i') return new Image { Source = Clips.Decode(c.Thumb), MaxWidth = 150, MaxHeight = 100 }; if (c.Kind == 'f') return new Image { Width = 48, Height = 48 }.With(i => Show(i, c.Path));
+                var t = Ui.Text(c.Text.Length > 120 ? c.Text.Substring(0, 120) : c.Text, 12); t.TextWrapping = TextWrapping.Wrap; t.MaxHeight = 34; t.MaxWidth = 200; t.SetResourceReference(TextBlock.FontFamilyProperty, "Font");
+                var g = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(10, 6, 10, 7), BorderThickness = new Thickness(1), Child = t }; g.SetResourceReference(Border.BackgroundProperty, "Page"); g.SetResourceReference(Border.BorderBrushProperty, "Sep"); return g;
+            }
         }
 
         // ------------------------------------------------------------------ Le dock lui-même

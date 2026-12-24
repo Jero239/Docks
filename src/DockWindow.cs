@@ -189,7 +189,7 @@ namespace Docks
         public void Quit()
         {
             // Chaque étape à part : si l'une rate (affichage perdu), les autres remettent quand même Windows comme avant.
-            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
+            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
                 try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
             Application.Current.Shutdown();
         }
@@ -428,7 +428,7 @@ namespace Docks
             if (ws.Count == 0) { Launch(t); return; }
             var fg = Native.GetForegroundWindow();
             if (!ws.Any(w => w.Hwnd == fg)) Running.Activate(ws[0].Hwnd);
-            else if (ws.Count == 1) Native.ShowWindowAsync(fg, Native.SW_MINIMIZE);
+            else if (ws.Count == 1) Moves.Minimize(fg);
             else Running.Activate(ws[ws.Count - 1].Hwnd); // fait défiler les fenêtres de l'appli
         }
 
@@ -590,7 +590,7 @@ namespace Docks
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
             Shelf.Read = ReadText; Shortcuts.Pasted = Shelf.Pasted; Shortcuts.Glance = Glance.Key; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
-            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); Dispatcher.BeginInvoke(new Action(Mission.Front)); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { Usage.Front(w); if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); Dispatcher.BeginInvoke(new Action(Mission.Front)); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)

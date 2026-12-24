@@ -32,8 +32,6 @@ namespace Docks
             if (open == null) { open = new Prefs(dock); open.Go(section ?? last); open.Appear(1120, 780); return; }
             if (section != null) open.Go(section); open.Come();
         }
-        /// <summary>La fenêtre, pour que les docks du bas la montrent comme une application.</summary>
-        public static IntPtr Shown => open?.Handle ?? IntPtr.Zero;
         /// <summary>La rubrique affichée, si la fenêtre se voit.</summary>
         public static string Seen => open != null && open.WindowState != WindowState.Minimized ? last : null;
         /// <summary>Un réglage a changé ailleurs : la page est refaite.</summary>

@@ -155,24 +155,39 @@ namespace Docks
 
         // ---- Écriture
 
+        static readonly string Out = Path.Combine(Log.Dir, "copies");
+        /// <summary>Le contenu entier d'une copie ; null si ses fichiers n'existent plus.</summary>
+        /// <param name="drag">Pour la glisser : une image devient un vrai fichier, seule chose que beaucoup d'applications acceptent.</param>
+        public static DataObject Data(Clip c, bool drag)
+        {
+            byte[] body; using (var r = new BinaryReader(System.IO.File.OpenRead(c.File))) { r.ReadBytes(r.ReadInt32()); body = Unlock(r.ReadBytes((int)(r.BaseStream.Length - r.BaseStream.Position))); }
+            var d = new DataObject();
+            using (var r = new BinaryReader(new MemoryStream(body)))
+                for (int n = r.ReadInt32(); n > 0; n--)
+                {
+                    var f = r.ReadString(); var b = r.ReadBytes(r.ReadInt32());
+                    if (f == "PNG" && drag) d.SetData(DataFormats.FileDrop, new[] { Loose(b, c.Text) });
+                    else if (f == "PNG") { d.SetData(f, new MemoryStream(b), false); d.SetImage(Decode(b)); }
+                    else if (f == DataFormats.FileDrop)
+                    {
+                        var there = Encoding.UTF8.GetString(b).Split('\n').Where(x => System.IO.File.Exists(x) || Directory.Exists(x)).ToArray(); if (there.Length == 0) return null;
+                        d.SetData(f, there); d.SetData("Preferred DropEffect", new MemoryStream(new byte[] { 5, 0, 0, 0 }), false); // toujours copier, même s'ils avaient été coupés
+                    }
+                    else d.SetData(f, (f == DataFormats.UnicodeText ? Encoding.Unicode : Encoding.UTF8).GetString(b));
+                }
+            return d;
+        }
+        static string Loose(byte[] png, string name)
+        {
+            Directory.CreateDirectory(Out); foreach (var f in new DirectoryInfo(Out).GetFiles()) if (f.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)) try { f.Delete(); } catch (IOException) { } // encore lu ailleurs
+            var to = Path.Combine(Out, name + ".png"); for (int i = 2; System.IO.File.Exists(to); i++) to = Path.Combine(Out, $"{name} ({i}).png"); System.IO.File.WriteAllBytes(to, png); return to;
+        }
+
         static bool Set(Clip c)
         {
             try
             {
-                byte[] body; using (var r = new BinaryReader(System.IO.File.OpenRead(c.File))) { r.ReadBytes(r.ReadInt32()); body = Unlock(r.ReadBytes((int)(r.BaseStream.Length - r.BaseStream.Position))); }
-                var d = new DataObject();
-                using (var r = new BinaryReader(new MemoryStream(body)))
-                    for (int n = r.ReadInt32(); n > 0; n--)
-                    {
-                        var f = r.ReadString(); var b = r.ReadBytes(r.ReadInt32());
-                        if (f == "PNG") { d.SetData(f, new MemoryStream(b), false); d.SetImage(Decode(b)); }
-                        else if (f == DataFormats.FileDrop)
-                        {
-                            var there = Encoding.UTF8.GetString(b).Split('\n').Where(x => System.IO.File.Exists(x) || Directory.Exists(x)).ToArray(); if (there.Length == 0) return false;
-                            d.SetData(f, there); d.SetData("Preferred DropEffect", new MemoryStream(new byte[] { 5, 0, 0, 0 }), false); // toujours copier, même s'ils avaient été coupés
-                        }
-                        else d.SetData(f, (f == DataFormats.UnicodeText ? Encoding.Unicode : Encoding.UTF8).GetString(b));
-                    }
+                var d = Data(c, false); if (d == null) return false;
                 Clipboard.SetDataObject(d, true); mine = GetClipboardSequenceNumber(); current = c.Hash;
                 if (items.Remove(c)) { items.Insert(0, c); var to = Next(c.Pinned); System.IO.File.Move(c.File, to); c.File = to; Publish(); }
                 return true;

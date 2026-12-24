@@ -162,6 +162,21 @@ function Opacity($v) {
 }
 function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
 Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; public static class Slide { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static volatile int Far; public static volatile bool Gone; public static void Watch(IntPtr h) { Far = 0; Gone = false; var th = new Thread(() => { R r; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 20000) { if (!GetWindowRect(h, out r)) { Gone = true; return; } if (r.L > Far) Far = r.L; Thread.Sleep(4); } }); th.IsBackground = true; th.Start(); } }'
+# Filme une fenêtre pendant qu'elle bouge : ses positions, quand elle se réduit ou disparaît, et des images de l'écran
+Add-Type -ReferencedAssemblies System.Drawing 'using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Linq; using System.Runtime.InteropServices; using System.Threading;
+public static class Film {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32")] static extern bool IsIconic(IntPtr h); [DllImport("user32")] static extern bool IsWindow(IntPtr h); [DllImport("user32")] static extern short GetAsyncKeyState(int k);
+  static Thread look, shoot; static List<Bitmap> all; static List<long> at; public static List<string> Path = new List<string>(); public static long Click, Small, Gone;
+  public static string Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r.L + "," + r.T + "," + r.Rr + "," + r.Bb; }
+  public static void Start(IntPtr h, int ms) {
+    var t = Stopwatch.StartNew(); all = new List<Bitmap>(); at = new List<long>(); Path.Clear(); Click = Small = Gone = -1;
+    look = new Thread(() => { while (t.ElapsedMilliseconds < ms) { if (Click < 0 && GetAsyncKeyState(1) < 0) Click = t.ElapsedMilliseconds; if (Small < 0 && IsIconic(h)) Small = t.ElapsedMilliseconds; if (Gone < 0 && !IsWindow(h)) Gone = t.ElapsedMilliseconds; if (Gone < 0 && !IsIconic(h)) { var x = Rect(h); if (Path.Count == 0 || Path[Path.Count - 1] != x) Path.Add(x); } Thread.Sleep(4); } }); look.Start();
+    shoot = new Thread(() => { while (t.ElapsedMilliseconds < ms) { if (Click < 0) { Thread.Sleep(3); continue; } var b = new Bitmap(1920, 1080); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); all.Add(b); at.Add(t.ElapsedMilliseconds - Click); Thread.Sleep(15); } }); shoot.Start();
+  }
+  public static string End(string file) {
+    look.Join(); shoot.Join(); int n = Math.Min(12, all.Count); using (var s = new Bitmap(4 * 640, 3 * 360)) { using (var g = Graphics.FromImage(s)) for (int i = 0; i < n; i++) g.DrawImage(all[i], 640 * (i % 4), 360 * (i / 4), 640, 360); s.Save(file); }
+    foreach (var b in all) b.Dispose(); return "images à " + string.Join(", ", at.Take(n).Select(x => x.ToString()).ToArray()) + " ms ; " + Path.Count + " positions ; réduite à " + (Small < 0 ? -1 : Small - Click) + " ms, fermée à " + (Gone < 0 ? -1 : Gone - Click) + " ms"; } }'
+function Filmer($h, $nom, $quoi) { [U]::SetCursorPos(300, 500) | Out-Null; [Film]::Start([IntPtr]$h, 3500); & $quoi; "$nom : $([Film]::End("$((Resolve-Path $Out).Path)\$nom.png"))" }
 function Glide($x0, $y0, $x1, $y1) {
   [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
@@ -482,6 +497,23 @@ Keys 0x5B 0x56; Check 'Win + V la referme' ((Clip-Rows).Count -eq 0)
 Keys 0x5B 0x56; Start-Sleep 1; Keys 0x28; Keys 0x0D; Start-Sleep 1; "Bloc-notes : $(Note)"; Check 'flèche et Entrée : la première copie est collée' ((Note) -like '*Premier texte copié*'); Check 'la liste s''est fermée' ((Clip-Rows).Count -eq 0)
 Keys 0x5B 0x56; Start-Sleep 1; $e = Clip-Rows | ? { $_.Current.Name -like 'Deuxième*' } | Select-Object -First 1; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1; "Bloc-notes : $(Note)"
 Check 'un clic colle l''autre à la suite' ((Note) -like "*Premier texte copiéDeuxième texte copié,*sur deux lignes*"); Check 'aucun doublon' ((Stored) -eq $n0 + 4)
+
+# Glisser une copie jusqu'à une autre application
+@"
+using System; using System.IO; using System.Drawing; using System.Windows.Forms;
+static class P { [STAThread] static void Main(string[] a) {
+  var f = new Form { Text = "Depot", StartPosition = FormStartPosition.Manual, Left = 900, Top = 60, Width = 980, Height = 900, AllowDrop = true, BackColor = Color.SteelBlue };
+  f.DragEnter += (s, e) => { e.Effect = DragDropEffects.Copy; f.BackColor = Color.SeaGreen; }; f.DragLeave += (s, e) => f.BackColor = Color.SteelBlue;
+  f.DragDrop += (s, e) => { f.BackColor = Color.SteelBlue; var d = e.Data; File.WriteAllText(a[0], d.GetDataPresent(DataFormats.FileDrop) ? "fichier:" + string.Join("|", (string[])d.GetData(DataFormats.FileDrop)) : "texte:" + d.GetData(DataFormats.UnicodeText)); }; Application.Run(f); } }
+"@ | Set-Content "$env:TEMP\depot.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$env:TEMP\Depot.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "$env:TEMP\depot.cs"
+$dep = Start-Process "$env:TEMP\Depot.exe" "`"$env:TEMP\depot.txt`"" -PassThru; Start-Sleep 3; $avant = $CB::GetText()
+function Deposer($like, $shot, $x = 1500, $y = 500) { Remove-Item "$env:TEMP\depot.txt" -ErrorAction SilentlyContinue; if ((Clip-Rows).Count -eq 0) { Keys 0x5B 0x56; Start-Sleep 1 }; $c = Center (Clip-Rows | ? { $_.Current.Name -like $like } | Select-Object -First 1); Drag ([int]$c[0]) ([int]$c[1]) $x $y $shot; Get-Content "$env:TEMP\depot.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue }
+$t = Deposer 'Deuxième*' '66-glisser-texte'; "Déposé : $t"; Check 'un texte glissé arrive entier' ($t -like "texte:Deuxième texte copié,*sur deux lignes*"); Check 'la liste s''est effacée' ((Clip-Rows).Count -eq 0)
+$t = Deposer 'Image 640*' '67-glisser-image'; "Déposé : $t"; $f = "$t" -replace '^fichier:', ''; $ok = $false; if ($f -and (Test-Path $f)) { $i = [Drawing.Bitmap]::FromFile($f); $ok = $i.Width -eq 640 -and $i.GetPixel(320, 180).R -gt 200; $i.Dispose() }; Check 'une image glissée arrive comme un fichier PNG' ($ok -and $f -like '*.png')
+$t = Deposer 'Facture*' '68-glisser-fichier'; "Déposé : $t"; Check 'un fichier glissé arrive' ($t -eq "fichier:$file")
+Check 'le presse-papiers n''a pas changé' ($CB::GetText() -eq $avant); Check 'ni la liste' ((Stored) -eq $n0 + 4)
+Stop-Process $dep; Start-Sleep 1; Click-At 700 500; Keys 0x5B 0x56; Start-Sleep 1; $c = Center (Clip-Rows)[0]; Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 40); Check 'relâchée dans la liste : elle reste ouverte, rien n''est collé' ((Clip-Rows).Count -eq $n0 + 4); Keys 0x1B; Check 'et se ferme' ((Clip-Rows).Count -eq 0); Click-At 700 500
 
 # Redémarrage : Windows vide le presse-papiers, le dock le remplit de nouveau
 function Restart-Dock { Stop-Process $p; Start-Sleep 1; $CB::Clear(); Check 'presse-papiers vidé' (-not $CB::ContainsText()) | Out-Host; $script:p = Start-Process $Exe -PassThru; Start-Sleep 8; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
@@ -921,6 +953,13 @@ if (Get-Service WSearch -ErrorAction SilentlyContinue) {
   "Index de Windows : $((Get-Service WSearch).Status), réponses : $n"; Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers, index en marche' { (By-Id 'find-file').Count -eq 2 }; Keys 0x1B
 }
 Ouvrir 'keys'; $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, $t1) | ? { $_.Current.Name -like 'Recherche :*' } }; "Réglage : $($e.Current.Name)"; Check 'réglable' ($e.Current.Name -eq 'Recherche : Alt + Espace'); $e.SetFocus(); Start-Sleep 1; Shot 'S5-reglage'; Fermer
+
+# Les applications les plus utilisées passent devant
+function Chercher($t) { if (-not (Tile 'find')) { Keys 0x12 0x20 }; Ecrire $t; Start-Sleep 2; @(Noms 'find-app') }
+$l1 = Chercher 'c'; "Avant : $($l1 -join ', ')"; Shot 'SU1-avant'; $choix = $l1[-1]; Keys 0x1B
+foreach ($i in 1..3) { [void](Chercher 'c'); $j = [array]::IndexOf(@(Noms 'find-app'), $choix); if ($j -gt 0) { 1..$j | % { Keys 0x28 } }; Keys 0x0D; Start-Sleep 3 }
+$l2 = Chercher 'c'; "Après trois ouvertures de $choix : $($l2 -join ', ')"; Shot 'SU2-apres'; Check 'la plus utilisée est en premier' ($l1.Count -gt 1 -and $l2[0] -eq $choix); Keys 0x1B
+$u = (Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Used; "Usage : $($u | ConvertTo-Json -Compress)"; Check 'le temps passé devant est compté' (@($u.PSObject.Properties | ? { $_.Name -like '*.exe' }).Count -gt 0 -or @($u | ? { $_.Key -like '*.exe' }).Count -gt 0)
 Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 if ($Partie -in 0, 3) {
@@ -1070,6 +1109,20 @@ Outil 'notes'; Start-Sleep 2; Check 'Notes s''ouvre' (@(Win 'notes').Count -eq 1
 Click-Tile 'note-new'; [Windows.Forms.SendKeys]::SendWait('Film du soir{ENTER}21 h'); Start-Sleep 2; Shot 'D9-notes'; "Notes : $((Lignes-Notes) -join ' | ')"; Check 'la plus récente en haut' ((Lignes-Notes)[0] -eq 'Film du soir' -and (By-Notes).Count -eq 2); Check 'la fenêtre a sa case dans le dock' ([bool](Case-De 'win:*Docks.exe'))
 Click-Tile 'note-delete'; Start-Sleep 1; Shot 'D9-notes-supprime'; Check 'supprimée' ((By-Notes).Count -eq 1); Click-Row 'Annuler la suppression'; Start-Sleep 1; Check 'puis revenue' ((By-Notes).Count -eq 2); Click-Tile 'notes-close'; Start-Sleep 1; Check 'la fenêtre se ferme' (-not @(Win 'notes'))
 Outil 'notes'; Start-Sleep 2; Check 'les notes sont gardées' ((By-Notes).Count -eq 2); Click-Tile 'notes-close'; Start-Sleep 1
+
+# Les fenêtres bougent : ouvrir, réduire dans sa case, revenir, agrandir, rétrécir, fermer
+function Poignee($id) { (@(Win $id)[0]).Current.NativeWindowHandle }
+Outil 'notes'; Start-Sleep 1; Click-Tile 'notes-close'; Start-Sleep 1; Ouvrir 'look'; $h = Poignee 'prefs'; $r0 = [Film]::Rect([IntPtr]$h); "Réglages : $r0"
+Filmer $h 'DA1-reduire' { Click-Tile 'set-min' }; $l = @([Film]::Path); Check 'réduire : elle descend, en plusieurs images' ($l.Count -ge 4 -and [int]$l[-1].Split(',')[1] -gt [int]$l[0].Split(',')[1] + 50 -or $l.Count -ge 6); Check 'puis elle est réduite' ([Film]::Small -gt 0 -and [Film]::Small - [Film]::Click -lt 1500)
+"Cases : $((Cases) -join ', ')"; Check 'sa case reste dans le dock' ([bool](Case-De 'win:*docks*')); $c = Center (Case-De 'win:*docks*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'DA2-case'; Repos
+Filmer $h 'DA3-revenir' { Clic 'win:*docks*' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "revenue exactement à sa place ($r)" ($r -eq $r0); Check 'devant' ([Bw]::GetForegroundWindow() -eq [IntPtr]$h)
+Filmer $h 'DA4-agrandir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "agrandie : toute la place, sans couvrir les docks ($r)" ($r -ne $r0 -and [int]$r.Split(',')[3] -eq (Bas)); Shot 'DA5-grande'
+Filmer $h 'DA6-reduire-grande' { Click-Tile 'set-min' }; Clic 'win:*docks*'; Start-Sleep 1; $r2 = [Film]::Rect([IntPtr]$h); Check "agrandie, réduite, puis revenue : toujours agrandie ($r2)" ($r2 -eq $r)
+Filmer $h 'DA7-retrecir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "rétrécie : sa taille d'avant ($r)" ($r -eq $r0); Shot 'DA8-normale'
+Repos; $x = [int]$r0.Split(',')[0] + 620; $y = [int]$r0.Split(',')[1] + 14; function Deux { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 400; 1..2 | % { [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }; Start-Sleep 2 }
+Deux; $r = [Film]::Rect([IntPtr]$h); $y = 14; Check "un double-clic en haut l'agrandit ($r)" ([int]$r.Split(',')[3] -eq (Bas) -and $r -ne $r0); Deux; $r = [Film]::Rect([IntPtr]$h); Check "un autre la rétrécit ($r)" ($r -eq $r0)
+Filmer $h 'DA9-fermer' { Click-Tile 'set-close' }; Check 'fermée, sans traîner' ([Film]::Gone -gt 0 -and [Film]::Gone - [Film]::Click -lt 1500); Check 'mais pas d''un coup' ([Film]::Gone - [Film]::Click -gt 120); Repos; Shot 'DAA-fermee'; Start-Sleep 2; Check 'sa case s''en va' (-not (Case-De 'win:*docks*'))
+Ouvrir 'look'; Start-Sleep 1; Check 'elle se rouvre' (@(Win 'prefs').Count -eq 1); Shot 'DAB-rouverte'; Fermer
 
 # Avec celui de Windows
 Ouvrir 'main'; Click-Named 'Menu Démarrer façon Apple'; Fermer

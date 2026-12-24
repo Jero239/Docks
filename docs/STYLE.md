@@ -55,6 +55,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Mouvement
 - Court (140 à 320 ms), avec ralenti à la fin. Ce qui est au bord droit arrive et repart par la droite. Rien ne bouge si Windows coupe les animations.
+- Une grande fenêtre passe par `Moves` : elle s'ouvre et se ferme en grandissant ou rétrécissant un peu, se réduit dans sa case du dock, et s'étire pour s'agrandir.
 
 ## Avant d'ajouter un écran
 1. Prendre les briques ci-dessus. S'il en manque une, l'ajouter au socle, pas à l'écran.

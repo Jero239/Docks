@@ -27,7 +27,6 @@ namespace Docks
     class Notes : Pane
     {
         public static readonly string File_ = Path.Combine(Log.Dir, "notes.json"); static Notes open; static Settings S => Settings.Current;
-        public static IntPtr Shown => open?.Handle ?? IntPtr.Zero;
         /// <param name="m">La note à montrer ; sans elle, la dernière.</param>
         public static void Open(DockWindow dock, Memo m = null)
         {

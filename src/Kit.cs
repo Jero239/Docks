@@ -47,7 +47,7 @@ namespace Docks
         public Lights(Window w, string ids)
         {
             win = w; Orientation = Orientation.Horizontal; HorizontalAlignment = HorizontalAlignment.Left; VerticalAlignment = VerticalAlignment.Top; Background = Brushes.Transparent; WindowChrome.SetIsHitTestVisibleInChrome(this, true);
-            Add("\uE711", "Fermer", "close", "#FF5F57", w.Close); Add("\uE738", "Réduire", "min", "#FEBC2E", () => w.WindowState = WindowState.Minimized); Add("\uE710", "Agrandir", "max", "#28C840", () => w.WindowState = w.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+            Add("\uE711", "Fermer", "close", "#FF5F57", w.Close); Add("\uE738", "Réduire", "min", "#FEBC2E", () => SystemCommands.MinimizeWindow(w)); Add("\uE710", "Agrandir", "max", "#28C840", () => { if (w.WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(w); else SystemCommands.MaximizeWindow(w); });
             MouseEnter += (s, e) => Show(); MouseLeave += (s, e) => Show(); w.Activated += (s, e) => Show(); w.Deactivated += (s, e) => Show(); Show();
             void Add(string glyph, string name, string id, string color, Action run)
             {

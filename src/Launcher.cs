@@ -34,7 +34,7 @@ namespace Docks
             };
             Load(); return Ui.Stack(Ui.Line(), both, Ui.Line(), Foot());
 
-            void Run(AppInfo a) { w.Dismiss(); Task.Run(() => Shell.Open(a.Path)); }
+            void Run(AppInfo a) { w.Dismiss(); Usage.Opened(a); Task.Run(() => Shell.Open(a.Path)); }
             void Mark(int i)
             {
                 if (at >= 0 && at < cells.Count) { cells[at].b.ClearValue(Control.BackgroundProperty); AutomationProperties.SetItemStatus(cells[at].b, ""); }

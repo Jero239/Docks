@@ -124,16 +124,19 @@ namespace Docks
     static class Dragging
     {
         public static DragDropEffects File(UIElement from, string path, ImageSource image, DragDropEffects allowed) => Files(from, new[] { path }, image, allowed);
-        public static DragDropEffects Files(UIElement from, string[] paths, ImageSource image, DragDropEffects allowed)
+        public static DragDropEffects Files(UIElement from, string[] paths, ImageSource image, DragDropEffects allowed) => Data(from, new DataObject(DataFormats.FileDrop, paths), new Image { Source = image, MaxWidth = 150, MaxHeight = 100 }, allowed);
+        /// <param name="look">Ce qui suit la souris.</param>
+        /// <param name="moved">Appelé à chaque mouvement.</param>
+        public static DragDropEffects Data(UIElement from, IDataObject data, UIElement look, DragDropEffects allowed, Action moved = null)
         {
             // Les clics traversent la miniature, pour déposer sur ce qui est dessous.
-            var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = new Image { Source = image, MaxWidth = 150, MaxHeight = 100 } };
+            var ghost = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false, SizeToContent = SizeToContent.WidthAndHeight, Opacity = .8, Content = look };
             var h = new WindowInteropHelper(ghost).EnsureHandle(); Native.SetWindowLong(h, Native.GWL_EXSTYLE, Native.GetWindowLong(h, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TRANSPARENT);
             void Follow() { Native.GetCursorPos(out var p); Native.SetWindowPos(h, Native.HWND_TOPMOST, p.X + 14, p.Y + 14, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE); }
-            GiveFeedbackEventHandler move = (s, e) => { Follow(); e.UseDefaultCursors = true; e.Handled = true; };
+            GiveFeedbackEventHandler move = (s, e) => { Follow(); moved?.Invoke(); e.UseDefaultCursors = true; e.Handled = true; };
             Follow(); ghost.Show(); from.GiveFeedback += move;
-            try { return DragDrop.DoDragDrop(from, new DataObject(DataFormats.FileDrop, paths), allowed); }
-            catch (Exception e) { Log.Write("Glisser un fichier", e); return DragDropEffects.None; }
+            try { return DragDrop.DoDragDrop(from, data, allowed); }
+            catch (Exception e) { Log.Write("Glisser vers une autre fenêtre", e); return DragDropEffects.None; }
             finally { from.GiveFeedback -= move; ghost.Close(); }
         }
     }

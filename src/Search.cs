@@ -27,7 +27,7 @@ namespace Docks
             AutomationProperties.SetName(box, "Rechercher"); AutomationProperties.SetAutomationId(box, "find");
             var hint = Ui.Text("Rechercher", 22, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 1); var field = new Grid(); field.Children.Add(hint); field.Children.Add(box);
             var top = new DockPanel(); top.Children.Add(Ui.Glyph("\uE721", 20, "Fg2").With(g => g.Margin = new Thickness(8, 0, 12, 0))); top.Children.Add(field); root.Children.Add(top);
-            Task<List<AppInfo>> apps = Apps.All(); _ = Apps.All(true); // la prochaine recherche verra les applications installées depuis
+            Task<List<AppInfo>> apps = Apps.All(); var usage = Usage.Read(); _ = Apps.All(true); // la prochaine recherche verra les applications installées depuis
 
             box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed; Look(); };
             box.PreviewKeyDown += (s, e) =>
@@ -44,8 +44,9 @@ namespace Docks
                 int me = ++turn; var text = box.Text.Trim(); if (text == "") { at = 0; Fill(new List<Hit>()); return; }
                 var first = new List<Hit>(); var sum = Calc.Solve(text);
                 if (sum != null) first.Add(new Hit { Id = "find-sum", Title = "= " + sum, Sub = text, Glyph = "\uE8EF", Run = () => dock.CopyNumber(sum) });
-                var all = await apps; if (me != turn) return;
-                foreach (var a in all.Select(a => (a, r: Rank(a.Name, text))).Where(x => x.r < 9).OrderBy(x => x.r).ThenBy(x => x.a.Name.Length).Take(5)) first.Add(new Hit { Id = "find-app", Title = a.a.Name, Sub = "Application", Icon = () => Icons.Get(a.a.Path, 64), Run = () => Task.Run(() => Shell.Open(a.a.Path)) });
+                var all = await apps; var used = await usage; if (me != turn) return;
+                foreach (var a in all.Select(a => (a, r: Rank(a.Name, text))).Where(x => x.r < 9).OrderBy(x => x.r > 2).ThenByDescending(x => Math.Round(used(x.a))).ThenBy(x => x.r).ThenBy(x => x.a.Name.Length).Take(5)) // les plus utilisées d'abord
+                    first.Add(new Hit { Id = "find-app", Title = a.a.Name, Sub = "Application", Icon = () => Icons.Get(a.a.Path, 64), Run = () => { Usage.Opened(a.a); Task.Run(() => Shell.Open(a.a.Path)); } });
                 var web = new Hit { Id = "find-web", Title = $"Chercher « {text} » sur le web", Glyph = "\uE774", Run = () => Shell.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(text)) };
                 // Les fichiers déjà trouvés pour les lettres d'avant restent s'ils conviennent encore : la liste ne saute pas à chaque lettre.
                 var kept = now.Where(h => h.Id == "find-file" && Words(text).All(m => Has(h.Title, m))).ToList(); at = 0; Fill(first.Concat(kept).Append(web).ToList());

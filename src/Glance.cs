@@ -114,10 +114,10 @@ namespace Docks
     /// <summary>La fenêtre de verre du Coup d'œil, au milieu de l'écran, à la taille de ce qu'elle montre.</summary>
     class Viewer : Window
     {
-        const double Round = Metric.Window, Head = 46, Side = 10;
+        const double Head = 46, Side = 10;
         readonly WinForms.Screen screen; readonly Backdrop drop = new Backdrop(); readonly Border page = new Border { Margin = new Thickness(Side, 0, Side, Side) }, inner; readonly TextBlock name = Ui.Text("", 13, true);
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        IntPtr hwnd; double k = 1; string path; bool leaving; Action stop;
+        IntPtr hwnd; double k = 1; string path; bool leaving; readonly Moves moves; Action stop;
 
         public Viewer(WinForms.Screen s)
         {
@@ -129,10 +129,10 @@ namespace Docks
             var head = new DockPanel { Height = Head, Background = Brushes.Transparent }; System.Windows.Controls.DockPanel.SetDock(x, System.Windows.Controls.Dock.Left); System.Windows.Controls.DockPanel.SetDock(go, System.Windows.Controls.Dock.Right); head.Children.Add(x); head.Children.Add(go); head.Children.Add(name);
             head.MouseLeftButtonDown += (a, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
             var all = new DockPanel(); System.Windows.Controls.DockPanel.SetDock(head, System.Windows.Controls.Dock.Top); all.Children.Add(head); all.Children.Add(page);
-            inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1), Child = all }; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            var outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1), Child = inner }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            inner = new Border { BorderThickness = new Thickness(1), Child = all }; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var outer = new Border { BorderThickness = new Thickness(1), Child = inner }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             new WindowInteropHelper(this).Owner = drop.Hwnd; watch.Tick += (a, e) => Glance.Follow();
-            Closed += (a, e) => { watch.Stop(); stop?.Invoke(); stop = null; drop.Show(false); drop.Dispose(); };
+            Closed += (a, e) => { watch.Stop(); stop?.Invoke(); stop = null; }; moves = new Moves(this, outer, inner, Metric.Window, false);
         }
 
         public async void Show(string p)
@@ -155,27 +155,14 @@ namespace Docks
             if (first)
             {
                 hwnd = new WindowInteropHelper(this).EnsureHandle(); Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
-                HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
-                {
-                    if (m == 0x47 /*WM_WINDOWPOSCHANGED*/) Under(); if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); } return IntPtr.Zero;
-                });
+                HwndSource.FromHwnd(hwnd).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m != 0x21 /*WM_MOUSEACTIVATE*/) return IntPtr.Zero; done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }); moves.Attach(hwnd, drop);
                 Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + 60, a.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); k = Native.GetDpiForWindow(hwnd) / 96.0;
             }
-            int wide = (int)(Math.Max(380, Math.Min(Room.Width, s.Width) + 2 * Side + 4) * k), high = (int)((Math.Min(Room.Height, s.Height) + Head + Side + 4) * k);
+            if (!first) moves.Settle(); int wide = (int)(Math.Max(380, Math.Min(Room.Width, s.Width) + 2 * Side + 4) * k), high = (int)((Math.Min(Room.Height, s.Height) + Head + Side + 4) * k);
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, a.Left + (a.Width - wide) / 2, a.Top + (a.Height - high) / 2, wide, high, Native.SWP_NOACTIVATE);
-            if (!first) return;
-            Opacity = Anim.On ? 0 : 1; base.Show(); drop.Show(true); Under(); watch.Start(); if (!Anim.On) return;
-            drop.FadeIn(160); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160))); Anim.Grow(page, .94, 260, 0, false);
+            if (first) { base.Show(); watch.Start(); moves.Open(260); }
         }
-        void Under()
-        {
-            if (!Native.GetWindowRect(hwnd, out var r)) return; drop.Place(r); drop.SetShape(k, k, r.Width - 2 * k, r.Height - 2 * k, Round * k);
-        }
-        public void Leave()
-        {
-            if (leaving) return; leaving = true; IsHitTestVisible = false; watch.Stop(); if (!Anim.On || !IsVisible) { Close(); return; }
-            var o = new DoubleAnimation(0, TimeSpan.FromMilliseconds(120)); o.CurrentTimeInvalidated += (s, e) => drop.SetOpacity(Opacity); o.Completed += (s, e) => Close(); BeginAnimation(OpacityProperty, o);
-        }
+        public void Leave() { if (leaving) return; leaving = true; watch.Stop(); Close(); }
 
         // ------------------------------------------------------------------ Ce qu'elle montre
 

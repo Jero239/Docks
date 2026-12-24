@@ -48,7 +48,7 @@ namespace Docks
         /// <summary>Chaque seconde : les fenêtres ouvertes, l'heure, le réseau et le son.</summary>
         public static void Scan(List<AppWindow> windows)
         {
-            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); foreach (var p in new[] { Notes.Shown, Prefs.Shown }.Concat(Finder.Shown)) if (p != IntPtr.Zero && Native.IsWindowVisible(p)) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
+            if (!On) return; last = windows ?? Running.Windows(); WindowsBar.Keep(); foreach (var p in Moves.Shown) { last = new List<AppWindow>(last); last.Insert(0, new AppWindow { Hwnd = p, Exe = typeof(App).Assembly.Location }); } var mine = dock.OnMySide();
             foreach (var m in open) m.Scan(last, mine);
         }
         /// <summary>La touche Windows : le menu s'ouvre sur l'écran où est la souris.</summary>
@@ -59,6 +59,15 @@ namespace Docks
         public static void Raise() { foreach (var m in open) m.Raise(); }
         /// <summary>L'Explorateur a redémarré : il a oublié la place réservée.</summary>
         public static void Reserve() { foreach (var m in open) m.Forgotten(); }
+        /// <summary>Où est la case de cette fenêtre sur cet écran ; null si aucun dock du bas ne la montre.</summary>
+        public static Rect? Spot(IntPtr h, System.Drawing.Rectangle screen)
+        {
+            foreach (var t in Tiles.Where(t => t.IsVisible && t.Windows.Any(w => w.Hwnd == h)))
+            {
+                Point a = t.PointToScreen(new Point(0, 0)), b = t.PointToScreen(new Point(Tile.Design, Tile.Design)); if (b.X > a.X && a.X >= screen.Left && a.X < screen.Right && a.Y >= screen.Top) return new Rect(a, b);
+            }
+            return null;
+        }
         public static IEnumerable<Tile> Tiles => open.SelectMany(m => m.tiles);
         public static void IconsChanged() { foreach (var m in open) m.IconsChanged(); }
         public static void Glass() { foreach (var m in open) m.Glass(); }
@@ -402,7 +411,7 @@ namespace Docks
         void Go(Tile t)
         {
             var ws = t.Windows.Count > 0 || t.Fav == null ? t.Windows : all.Where(w => Pin(w) == t.Fav).ToList(); if (ws.Count == 0) { Launch(t); return; }
-            var fg = Native.GetForegroundWindow(); if (!ws.Any(w => w.Hwnd == fg)) Running.Activate(ws[0].Hwnd); else if (ws.Count == 1) Native.ShowWindowAsync(fg, Native.SW_MINIMIZE); else Running.Activate(ws[ws.Count - 1].Hwnd);
+            var fg = Native.GetForegroundWindow(); if (!ws.Any(w => w.Hwnd == fg)) Running.Activate(ws[0].Hwnd); else if (ws.Count == 1) Moves.Minimize(fg); else Running.Activate(ws[ws.Count - 1].Hwnd);
         }
         void Launch(Tile t)
         {

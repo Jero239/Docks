@@ -35,7 +35,6 @@ namespace Docks
     {
         static Settings S => Settings.Current; static readonly List<Finder> open = new List<Finder>(); static string last;
         /// <summary>Les fenêtres ouvertes, pour les docks du bas et la vue des fenêtres.</summary>
-        public static IEnumerable<IntPtr> Shown => open.Select(f => f.Handle);
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         /// <summary>Ouvre ce dossier, ou ramène la fenêtre qui le montre déjà.</summary>

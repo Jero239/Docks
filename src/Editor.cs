@@ -117,7 +117,7 @@ namespace Docks
         static readonly List<Editor> open = new List<Editor>();
         public static void Open(string path)
         {
-            var e = open.FirstOrDefault(x => x.path == path); if (e != null) { if (e.WindowState == WindowState.Minimized) e.WindowState = WindowState.Normal; e.Activate(); return; }
+            var e = open.FirstOrDefault(x => x.path == path); if (e != null) { e.moves.Come(); return; }
             try { e = new Editor(path); } catch (Exception x) { Log.Write("Ouverture de " + path, x); return; }
             open.Add(e); e.Closed += (s, a) => { open.Remove(e); Shots.Free(); }; e.Start();
         }
@@ -181,9 +181,7 @@ namespace Docks
             DockPanel.SetDock(top, Dock.Top); root.Children.Insert(0, top);
             inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PanelTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
-            StateChanged += (s, e) => { bool full = WindowState == WindowState.Maximized; outer.CornerRadius = new CornerRadius(full ? 0 : Round + 1); inner.CornerRadius = new CornerRadius(full ? 0 : Round); Under(); };
-            Closed += (s, e) => { drop?.Show(false); drop?.Dispose(); drop = null; };
-
+            moves = new Moves(this, outer, inner, Metric.Window);
 
             // On peut commencer un trait un peu en dehors de l'image : il s'arrête au bord.
             stage.MouseLeftButtonDown += Down; stage.MouseMove += Moving; stage.MouseLeftButtonUp += Up; stage.LostMouseCapture += (s, e) => { paper.Draft = null; paper.Select = null; paper.InvalidateVisual(); };
@@ -193,45 +191,20 @@ namespace Docks
             Marked();
         }
 
-        const double Head = 40, Round = Metric.Window;
-        readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) };
-        Backdrop drop; IntPtr hwnd; bool moving;
+        const double Head = 40;
+        readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { BorderThickness = new Thickness(1) }, inner = new Border { BorderThickness = new Thickness(1) };
+        readonly Moves moves;
 
         void Rename() => name.Text = Title = Path.GetFileNameWithoutExtension(path);
 
-        /// <summary>Garde le flou juste sous la fenêtre, quand elle bouge, change de taille ou passe devant une autre.</summary>
-        void Under()
-        {
-            if (drop == null || moving) return;
-            moving = true;
-            try
-            {
-                bool seen = IsVisible && WindowState != WindowState.Minimized; drop.Show(seen); if (!seen) return;
-                Native.GetWindowRect(hwnd, out var r); double k = Native.GetDpiForWindow(hwnd) / 96.0, edge = WindowState == WindowState.Maximized ? 0 : k;
-                drop.Place(r); drop.SetShape(edge, edge, r.Width - 2 * edge, r.Height - 2 * edge, edge == 0 ? 0 : Round * k);
-            }
-            finally { moving = false; }
-        }
-        IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
-        {
-            if (m == 0x47 /*WM_WINDOWPOSCHANGED*/) Under();
-            if (m == 0x24 /*WM_GETMINMAXINFO*/)
-            {
-                // Sans bordure de Windows, une fenêtre agrandie couvrirait la barre des tâches et le dock.
-                var s = System.Windows.Forms.Screen.FromHandle(h); int[] v = { s.WorkingArea.Width, s.WorkingArea.Height, s.WorkingArea.Left - s.Bounds.Left, s.WorkingArea.Top - s.Bounds.Top };
-                for (int i = 0; i < 4; i++) Marshal.WriteInt32(l, 8 + 4 * i, v[i]);
-            }
-            return IntPtr.Zero;
-        }
-
         void Start()
         {
-            var h = hwnd = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(h, 33 /*coins : les nôtres*/, ref square, 4); HwndSource.FromHwnd(h).AddHook(Hook);
-            drop = new Backdrop(h); new WindowInteropHelper(this).Owner = drop.Hwnd;
+            var h = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(h, 33 /*coins : les nôtres*/, ref square, 4);
+            var drop = new Backdrop(h); new WindowInteropHelper(this).Owner = drop.Hwnd; moves.Attach(h, drop);
             Native.GetCursorPos(out var p); var wa = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).WorkingArea;
             Native.SetWindowPos(h, IntPtr.Zero, wa.Left + 60, wa.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(h) / 96.0;
             int w = (int)Math.Min(wa.Width * .86, Math.Max(980 * k, paper.Image.PixelWidth + 80 * k)), hh = (int)Math.Min(wa.Height * .88, Math.Max(560 * k, paper.Image.PixelHeight + 150 * k));
-            Native.SetWindowPos(h, IntPtr.Zero, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - hh) / 2, w, hh, Native.SWP_NOACTIVATE | 4); Show(); Under(); Native.SetForegroundWindow(h); Activate(); Focus();
+            Native.SetWindowPos(h, IntPtr.Zero, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - hh) / 2, w, hh, Native.SWP_NOACTIVATE | 4); Show(); Native.SetForegroundWindow(h); Activate(); Focus(); moves.Open();
         }
 
         void Fit()
