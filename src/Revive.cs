@@ -26,15 +26,26 @@ namespace Docks
             try
             {
                 device = Open(); if (device == IntPtr.Zero) return; // pas de carte graphique
-                alarm = CreateEvent(IntPtr.Zero, false, false, null); var id = new Guid("8992ab71-02e6-4b8d-ba48-b056dcda42c4"); // ID3D11Device4
-                if (Marshal.QueryInterface(device, ref id, out var d4) >= 0) { Slot<Register>(d4, 65)(d4, alarm, out _); Marshal.Release(d4); }
+                alarm = CreateEvent(IntPtr.Zero, false, false, null); Tell(device, alarm);
                 var wait = new AutoResetEvent(false); wait.SafeWaitHandle.Dispose(); wait.SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(alarm, true);
                 // Prévenu aussitôt ; et toutes les 3 secondes on demande quand même, au cas où.
                 ThreadPool.RegisterWaitForSingleObject(wait, (s, late) => { int r = Slot<Reason>(device, 39)(device); if (r != 0) Restart("carte graphique redémarrée, " + r.ToString("X8")); }, null, 3000, false);
             }
             catch (Exception e) { Log.Write("Surveillance de la carte graphique", e); }
         });
-        static IntPtr Open() => D3D11CreateDevice(IntPtr.Zero, 1 /*HARDWARE*/, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, out var d, out _, IntPtr.Zero) >= 0 ? d : IntPtr.Zero;
+        /// <summary>Demande à être prévenu quand cette connexion est perdue ; 0 si c'est accepté.</summary>
+        static int Tell(IntPtr device, IntPtr alarm)
+        {
+            var id = new Guid("8992ab71-02e6-4b8d-ba48-b056dcda42c4"); /* ID3D11Device4 */ int r = Marshal.QueryInterface(device, ref id, out var d4); if (r < 0) return r;
+            try { return Slot<Register>(d4, 65)(d4, alarm, out _); } finally { Marshal.Release(d4); }
+        }
+        /// <summary>Pour --diagnostic : la même chose, avec la vraie carte puis avec celle que Windows simule.</summary>
+        public static string Check() => string.Join(" ; ", new[] { (1, "vraie"), (5, "simulée") }.Select(t =>
+        {
+            var d = Open(t.Item1); if (d == IntPtr.Zero) return t.Item2 + " absente"; var a = CreateEvent(IntPtr.Zero, false, false, null);
+            var level = Slot<Reason>(d, 37)(d); var s = $"{t.Item2} : niveau {level:X}, prévenu {Tell(d, a):X}, état {Slot<Reason>(d, 39)(d):X}"; Marshal.Release(d); return s; // le niveau (B000 = 11) prouve qu'on lit au bon endroit
+        }));
+        static IntPtr Open(int type = 1 /*HARDWARE*/) => D3D11CreateDevice(IntPtr.Zero, type, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, out var d, out _, IntPtr.Zero) >= 0 ? d : IntPtr.Zero;
         static T Slot<T>(IntPtr o, int n) => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), n * IntPtr.Size));
 
         // ---- Se relancer

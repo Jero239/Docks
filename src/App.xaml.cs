@@ -73,6 +73,7 @@ namespace Docks
             Try("Micro", () => Audio.HasMic);
             Try("Volume par appli", () => string.Join(" | ", Audio.Apps().Select(a => $"{Path.GetFileName(a.Exe)} {a.Volume:0.00}")));
             Try("Performances", () => { for (int i = 0; i < 3; i++) { Perf.Sample(); Thread.Sleep(700); } string L(float[] a) => a.Length > 0 ? (a[a.Length - 1] * 100).ToString("0") + " %" : "?"; return $"processeur {L(Perf.Cpu)}, graphique {L(Perf.Gpu)} {Perf.GpuTemp}°, mémoire {Perf.RamUsed:0.0} / {Perf.RamTotal:0.0} Go"; });
+            Try("Surveillance de la carte graphique", Revive.Check);
             Try("Accès aux radios", () => System.Threading.Tasks.Task.Run(async () => await global::Windows.Devices.Radios.Radio.RequestAccessAsync()).Result);
             Try("Mode du flou", () => { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return "transparence=" + k?.GetValue("EnableTransparency"); });
             Try("Sorties audio", () => string.Join(" | ", Audio.Outputs().Select(a => a.Name + (a.Default ? " *" : ""))));
