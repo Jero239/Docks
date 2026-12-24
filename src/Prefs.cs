@@ -136,7 +136,8 @@ namespace Docks
                 Theme.CanBlur ? null : Theme.Transparency ? (UIElement)Ui.Text("Flou indisponible avec cette carte graphique", 13, false, "Fg2").With(t => t.Margin = new Thickness(12, 14, 12, 14)) : Way("\uE790", "Le flou demande les « Effets de transparence » de Windows", () => Shell.Open("ms-settings:colors"), Arrow())),
             Group("Style",
                 Toggle("Mode sombre", Theme.Dark, v => Theme.SetDark(v)),
-                Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); })));
+                Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }),
+                Toggle("Dossiers de Windows façon Mac", S.MacFolders, v => { S.MacFolders = v; Settings.Save(); dock.Folders(); })));
 
         UIElement TheDock()
         {

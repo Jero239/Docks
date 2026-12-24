@@ -28,6 +28,8 @@ namespace Docks
             var img = Load(path, size); if (img != null) cache[key] = img;
             return img;
         }
+        /// <summary>Les dossiers ont changé d'icône : tout sera relu.</summary>
+        public static void Forget() => cache.Clear();
         static BitmapSource Load(string path, int size)
         {
             BitmapSource img = null;

@@ -104,6 +104,7 @@ namespace Docks
         {
             MainDocks.Start(this); Shade.Start(); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
+            System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(Folders)));
         }
 
         // ------------------------------------------------------------------ Fenêtre et écran
@@ -190,6 +191,13 @@ namespace Docks
         /// <summary>Repasse les docks devant tout : Mission Control ne couvre qu'elle-même et les fenêtres.</summary>
         public void Raise() { if (!hiddenForGame) { EndPeek(); foreach (var h in new[] { main.Drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); } MainDocks.Raise(); }
         public void ShowMission() { if (hiddenForGame || Snip.Open || Scroller.On) return; panel?.Dismiss(); PanelWindow.Vanish(); Mission.Toggle(this); }
+
+        /// <summary>Les icônes des dossiers de Windows suivent le réglage.</summary>
+        public async void Folders()
+        {
+            if (!await System.Threading.Tasks.Task.Run(FolderIcons.Sync)) return;
+            await System.Threading.Tasks.Task.Delay(1200); Icons.Forget(); IconsChanged(); // le temps que Windows les relise
+        }
 
         public void SettingsChanged() { BuildTiles(); Place(); MainDocks.Sync(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
         public void TrayChanged() { Settings.Save(); TrayFaces(); Loose.Refresh(); }
