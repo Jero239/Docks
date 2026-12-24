@@ -87,7 +87,7 @@ namespace Docks
             field.MouseRightButtonUp += (s, e) => { field.Focus(); if (picked.Count > 0) { picked.Clear(); Marks(); } Menu(null); };
             Accept(field, () => here); PreviewKeyDown += Keys_; field.TextInput += Typed; Activated += (s, e) => Places();
             PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(past, next); else if (e.ChangedButton == MouseButton.XButton2) Step(next, past); };
-            Closed += (s, e) => { open.Remove(this); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
+            Looks(); Closed += (s, e) => { open.Remove(this); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
         }
 
         // ------------------------------------------------------------------ Aller quelque part
@@ -95,7 +95,7 @@ namespace Docks
         void Go(string dir, string choose = null, bool keep = true)
         {
             dir = Clean(dir); bool other = !Same(dir, here); if (other && here != null && keep) { past.Add(here); next.Clear(); }
-            here = last = dir; if (other) { picked.Clear(); at = from = -1; all = new List<Entry>(); if (search.Text != "") search.Text = ""; else Sift(); view.ScrollToHome(); }
+            here = last = dir; if (other) { picked.Clear(); at = from = -1; all = new List<Entry>(); trouble = null; loading = true; if (search.Text != "") search.Text = ""; else Sift(); view.ScrollToHome(); }
             title.Text = Title_(dir); Title = title.Text; back.IsEnabled = past.Count > 0; forth.IsEnabled = next.Count > 0; Crumbs(); Places(); Watch(); Load(other, choose);
         }
         void Step(List<string> a, List<string> b) { if (a.Count == 0) return; var to = a[a.Count - 1]; a.RemoveAt(a.Count - 1); b.Add(here); var was = here; Go(to, was, false); }
@@ -117,7 +117,7 @@ namespace Docks
             });
             if (me != turn) return;
             if (bad == "Dossier introuvable" && !fresh) { var p = dir; while ((p = Path.GetDirectoryName(p)) != null && !Directory.Exists(p)) { } if (p != null) { Go(p, null, false); return; } } // effacé pendant qu'on le regardait
-            trouble = bad; all = l; picked.RemoveWhere(p => !l.Any(e => Same(e.Path, p)) && !deep); Sift(); if (search.Text.Trim().Length > 1 && !fresh) find.Start();
+            loading = false; trouble = bad; all = l; if (!deep) picked.IntersectWith(l.Select(e => e.Path)); Sift(); if (search.Text.Trim().Length > 1 && !fresh) find.Start();
             if (choose != null) { int i = seen.FindIndex(e => Same(e.Path, choose)); if (i >= 0) Pick(i, false, false); }
             if (fresh && IsLoaded) Anim.Enter(field, 0, 10, 220);
         }
@@ -129,7 +129,7 @@ namespace Docks
             watch?.Dispose(); watch = null;
             try
             {
-                var w = new FileSystemWatcher(here) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size }; void Tell() => Dispatcher.BeginInvoke(new Action(() => { if (watch == w) { soon.Stop(); soon.Start(); } }));
+                var w = new FileSystemWatcher(here) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size }; void Tell() => Dispatcher.BeginInvoke(new Action(() => { if (watch == w && !soon.IsEnabled) soon.Start(); }));
                 w.Created += (s, e) => Tell(); w.Deleted += (s, e) => Tell(); w.Renamed += (s, e) => Tell(); w.Changed += (s, e) => Tell(); w.Error += (s, e) => Tell(); w.EnableRaisingEvents = true; watch = w;
             }
             catch (Exception e) when (e is ArgumentException || e is IOException || e is UnauthorizedAccessException) { /* dossier absent ou lecteur réseau : relu avec F5 */ }
@@ -156,9 +156,9 @@ namespace Docks
         {
             var on = at >= 0 && at < seen.Count ? seen[at].Path : null; seen = l; at = on == null ? -1 : l.FindIndex(e => Same(e.Path, on)); if (at < 0) from = -1;
             foreach (var c in cells.Values) field.Children.Remove(c); cells.Clear(); Lay(); Marks();
-            note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : "Dossier vide"); note.Visibility = l.Count == 0 && (trouble != null || turnedOnce) ? Visibility.Visible : Visibility.Collapsed; turnedOnce = true;
+            note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : "Dossier vide"); note.Visibility = l.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
         }
-        bool turnedOnce;
+        bool loading = true;
         /// <summary>Ce qui correspond dans les sous-dossiers, ajouté à la suite.</summary>
         async void Deeper()
         {
@@ -206,7 +206,7 @@ namespace Docks
         void Looks()
         {
             ((TextBlock)look.Content).Text = List_ ? "\uECA5" : "\uE8FD"; look.ToolTip = List_ ? "Icônes" : "Liste"; AutomationProperties.SetName(look, (string)look.ToolTip); heads.Visibility = List_ ? Visibility.Visible : Visibility.Collapsed; Heads();
-            Set(deep ? Sorted(seen) : Sorted(seen)); if (at >= 0) Reveal(at); if (IsLoaded) Anim.Enter(field, 0, 8, 220);
+            Set(Sorted(seen)); if (at >= 0) Reveal(at); if (IsLoaded) Anim.Enter(field, 0, 8, 220);
         }
         void Heads()
         {
@@ -470,7 +470,7 @@ namespace Docks
                 Add("Nouveau dossier", NewFolder); if (paste) Add("Coller", () => Paste(here)); Line(); int n = 0; foreach (var t in new[] { "nom", "date", "taille", "type" }) { int sort = n++; Add((S.FilesSort == sort ? "✓  " : "") + "Trier par " + t, () => Order(sort)); }
                 Line(); Add("Ouvrir une nouvelle fenêtre", () => Another(here)); Add("Ouvrir dans l'Explorateur", () => Shell.Open("explorer.exe", "\"" + here + "\"")); Add("Informations", () => FileJobs.Info(Handle, here));
             }
-            PanelWindow.AtMouse(w => Ui.Menu(w, l.ToArray()));
+            PanelWindow.AtMouse(w => Ui.Menu(w, l.Select(x => (x.Item1, x.Item2 == null ? null : (Action)(() => { Native.SetForegroundWindow(Handle); Activate(); field.Focus(); x.Item2(); }))).ToArray()));
         }
     }
 }
