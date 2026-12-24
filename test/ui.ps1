@@ -291,6 +291,7 @@ $c = Center (Case-Essai); Click-At $c[0] $c[1] $true; Click-Row 'Retirer du dock
 # Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
 Stop-Process $p; Start-Sleep 1
 $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps'); $j.PSObject.Properties.Remove('Tools'); $j.Hidden = @(); $j | Add-Member Order @('trash', 'apps', 's1', 'settings', 's2', 'pick', 'tray', 'downloads') -Force
+Remove-Item "$env:APPDATA\Docks\settings.garde.json", "$sf.avant" -ErrorAction SilentlyContinue # à l'époque, ces copies n'existaient pas
 [IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
 $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
