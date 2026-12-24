@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cas: [rien, element, dossier, image, taille, vue, commande, contexte]
+        cas: [relance, cache, cache48, icones, tailles, theme, attente]
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
