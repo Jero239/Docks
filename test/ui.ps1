@@ -632,6 +632,7 @@ function Loose-At { (@(Win 'loose-tray')[0]).Current.BoundingRectangle }
 Outil 'tray'; Start-Sleep 1; Click-Tile 'tray-off'; Start-Sleep 1; Shot 'S8A-detachee'; Check 'l''étagère se détache' (@(Win 'loose-tray').Count -eq 1 -and -not (Tile 'cc-back')); Outside; Check 'elle reste ouverte quand on clique ailleurs' (@(Win 'loose-tray').Count -eq 1)
 $c = Center (@(Win 'loose-tray')[0]); Glide 380 380 ([int]$c[0]) ([int]$c[1]); Start-Sleep 2; $c = Center (@(Win 'loose-tray')[0]); Glide 600 380 ([int]$c[0]) ([int]$c[1]); Start-Sleep 2; Shot 'S8B-remplie'; Check 'fichier et image posés dedans' (@((Conf).Tray).Count -eq 2 -and [bool](By-Name 'photo.png'))
 $c = Center (Tile 'loose-head'); $o = Loose-At; Glide ([int]$c[0]) ([int]$c[1]) 900 300; Start-Sleep 2; $r = Loose-At; "Étagère : $o, puis $r ; prise en $c"; Check 'on la déplace par son titre' ([math]::Abs($r.X - $o.X - 900 + $c[0]) -lt 40 -and [math]::Abs($r.Y - $o.Y - 300 + $c[1]) -lt 40)
+Remove-Item "$bur\photo.png" -ErrorAction SilentlyContinue # laissé là si le premier glisser a manqué l'étagère
 $c = Center (By-Name 'photo.png'); Glide ([int]$c[0]) ([int]$c[1]) 700 960; Start-Sleep 3; Check 'un fichier en ressort' ((Test-Path "$bur\photo.png") -and @((Conf).Tray).Count -eq 1); Shot 'S8C-ressortie'
 Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 7; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Check 'gardée à sa place après un redémarrage' (@(Win 'loose-tray').Count -eq 1 -and (Loose-At).X -eq $r.X -and (Loose-At).Y -eq $r.Y)
 Click-Tile 'loose-close'; Start-Sleep 1; Check 'la croix la ferme' (@(Win 'loose-tray').Count -eq 0 -and @((Conf).Tray).Count -eq 1); Outil 'tray'; Start-Sleep 1; Check 'Outils la rouvre' (@(Win 'loose-tray').Count -eq 1)
@@ -695,15 +696,15 @@ if ($m.Count) {
   if ($carte) { $son = [Ecoute]::Lire($m[-1].FullName); "Son relu (secondes, % de temps audible, Hz) : $son"; "  Accrocs : $([Ecoute]::Accrocs.Count) : $([Ecoute]::Accrocs[0..14] -join ', ')"; $v = $son -split ' ' | % { [int]$_ }; Check 'le son du PC y est, sans trou' ([math]::Abs($v[0] - $s) -le 1 -and $v[1] -ge 97); Check 'et il est juste, sans accroc' ([math]::Abs($v[2] - 440) -le 12 -and [Ecoute]::Accrocs.Count -eq 0) }
   $vives = @($lu -like 'COULEUR*' | % { $v = $_.Substring(8) -split ',' | % { [int]$_ }; if (($v | Measure-Object -Maximum).Maximum -gt 180 -and @($v | ? { $_ -lt 80 }).Count -eq 2) { $_ } } | Select-Object -Unique); Check 'les couleurs filmées sont justes, et l''image bouge' ($vives.Count -ge 2)
 }
-if ($m.Count) {
-  # Coup d'œil sur cette vidéo : elle se lit sans s'ouvrir
-  Explorer-Sur $m[-1].FullName; Keys 0x20; Start-Sleep 2; $t1 = (Dans-Apercu 'glance-time').Current.Name; Shot '9C-coup-doeil-video'; Start-Sleep 2; $t2 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $t1 puis $t2"
-  Check 'le coup d''œil lit la vidéo' ($t1 -match '/ 0:' -and $t2 -ne $t1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
-}
 $bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture')[0]; $b = $w.Current.BoundingRectangle; Glide ([int]($b.X + $b.Width / 2)) ([int]($b.Y + 60)) 1200 960; Start-Sleep 4; Check 'glissée sur le bureau' (@(Get-ChildItem $bur -Filter *.mp4).Count -eq 1); Check 'puis elle s''en va' (-not (Has-Id 'capture'))
 # Annuler, puis tout l'écran arrêté par le raccourci
 Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Annuler l'enregistrement"))); $c = Center $x; Click-At $c[0] $c[1]; Start-Sleep 3; Check 'annulée : aucun fichier' ((Movies).Count -eq 1 -and -not (Has-Id 'capture') -and -not (Has-Id 'record'))
 Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
+if ($m.Count) {
+  # Coup d'œil sur cette vidéo : elle se lit sans s'ouvrir
+  Explorer-Sur $m[0].FullName; Keys 0x20; Start-Sleep 2; $t1 = (Dans-Apercu 'glance-time').Current.Name; Shot '9C-coup-doeil-video'; Start-Sleep 2; $t2 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $t1 puis $t2"
+  Check 'le coup d''œil lit la vidéo' ($t1 -match '/ 0:' -and $t2 -ne $t1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
+}
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
 }
@@ -1113,8 +1114,9 @@ Keys 0x20; Check 'Espace referme' (@(Win 'glance').Count -eq 0); Keys 0x20; Star
 Keys 0x71; Keys 0x5A; Keys 0x20; Check 'pas pendant qu''on renomme' (@(Win 'glance').Count -eq 0); Keys 0x1B; Start-Sleep 1; Check 'le fichier garde son nom' (Test-Path "$d\f archive.zip")
 Keys 0x20; Start-Sleep 1; Mettre-Devant (Get-Process -Id $note.Id).MainWindowHandle; Start-Sleep 1; Check 'il part quand on change de fenêtre' (@(Win 'glance').Count -eq 0); Keys 0x20; Check 'et Espace écrit normalement ailleurs' (@(Win 'glance').Count -eq 0)
 # Sur le menu Téléchargements
-$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; Copy-Item "$d\a photo.png", "$d\c texte.txt" $dl; Start-Sleep 1; (Get-Item "$dl\a photo.png").LastWriteTime = Get-Date; Click-Tile 'downloads'; Start-Sleep 3; $c = Center (Named 'a photo.png'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 1; Keys 0x20; Start-Sleep 1; Shot 'S06-telechargements'; "Téléchargements : $(Apercu)"; Check 'Espace sur le fichier survolé' ((Apercu) -eq 'a photo.png')
-[U]::SetCursorPos(300, 1000) | Out-Null; Keys 0x27; Start-Sleep 1; "Flèche : $(Apercu)"; Check 'les flèches passent aux autres' ((Apercu) -and (Apercu) -ne 'a photo.png'); Keys 0x1B; Check 'Échap ferme l''aperçu, pas le menu' (@(Win 'glance').Count -eq 0 -and [bool](Named 'a photo.png')); Outside
+function Par-Nom($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n)); if ($e) { return $e } } }
+$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; Copy-Item "$d\a photo.png", "$d\c texte.txt" $dl; Start-Sleep 1; (Get-Item "$dl\a photo.png").LastWriteTime = Get-Date; Click-Tile 'downloads'; Start-Sleep 3; $c = Center (Par-Nom 'a photo.png'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 1; Keys 0x20; Start-Sleep 1; Shot 'S06-telechargements'; "Téléchargements : $(Apercu)"; Check 'Espace sur le fichier survolé' ((Apercu) -eq 'a photo.png')
+[U]::SetCursorPos(300, 1000) | Out-Null; Keys 0x27; Start-Sleep 1; "Flèche : $(Apercu)"; Check 'les flèches passent aux autres' ((Apercu) -and (Apercu) -ne 'a photo.png'); Keys 0x1B; Check 'Échap ferme l''aperçu, pas le menu' (@(Win 'glance').Count -eq 0 -and [bool](Par-Nom 'a photo.png')); Outside
 
 # Toutes les fenêtres étalées
 $n2 = Start-Process notepad -PassThru; $n3 = Start-Process notepad -PassThru; Start-Sleep 5; [void][Ex]::ShowWindow((Get-Process -Id $n3.Id).MainWindowHandle, 6); Start-Sleep 1
