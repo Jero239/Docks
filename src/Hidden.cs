@@ -25,7 +25,7 @@ namespace Docks
         /// <summary>Une icône de la fenêtre de Windows : son nom, et sa place en pixels de l'écran.</summary>
         class Spot { public string Name; public RECT At; public BitmapSource Image; }
 
-        const double Room = 8, Big = 20;
+        const double Room = 8, Big = 24;
         static HiddenApps open; static (List<Spot> spots, RECT over) last; readonly IntPtr real; readonly Canvas board = new Canvas(); readonly List<Border> cells = new List<Border>(); List<Spot> spots; RECT over; int beat, looking;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
 
@@ -68,7 +68,7 @@ namespace Docks
             {
                 // Une petite image garde sa taille exacte : agrandie, elle serait floue.
                 double own = (s.Image?.PixelWidth ?? 0) / z, side = own >= Big ? Big : Math.Max(16, own); bool exact = Math.Abs(own - side) < .01 && own < Big;
-                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 18) : new Image { Source = s.Image, Width = side, Height = side }; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, exact ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 20) : new Image { Source = s.Image, Width = side, Height = side }; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, exact ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
                 var c = new Border { Width = s.At.Width / z, Height = s.At.Height / z, CornerRadius = new CornerRadius(9), Child = pic }; AutomationProperties.SetAutomationId(c, "hidden-app"); AutomationProperties.SetName(c, s.Name);
                 Canvas.SetLeft(c, (s.At.Left - over.Left) / z + Room - 2); Canvas.SetTop(c, (s.At.Top - over.Top) / z + Room - 2); board.Children.Add(c); cells.Add(c);
             }
@@ -101,7 +101,7 @@ namespace Docks
 
         // ---- Ce que montre la fenêtre de Windows
         /// <summary>À appeler hors du fil de l'affichage.</summary>
-        public static List<object> Read(IntPtr real, Action place) { var known = Task.Run(Entries); var l = Settled(real, place); Dress(l, known.Result); return l.Cast<object>().ToList(); }
+        public static List<object> Read(IntPtr real, Action place) { var known = Task.Run(Entries); var l = Settled(real, place); Dress(l, known.Result); Warm(1500); return l.Cast<object>().ToList(); }
         /// <summary>Windows range ses icônes en plusieurs fois à l'ouverture : on attend qu'elles ne bougent plus.</summary>
         static List<Spot> Settled(IntPtr real, Action place)
         {
@@ -194,31 +194,37 @@ namespace Docks
         }
         static string Plain(string s) => s.Split('\r', '\n')[0].Trim().ToLowerInvariant();
 
-        static BitmapSource Picture(Known k)
+        static BitmapSource Picture(Known k, bool deep = false)
         {
-            var own = Icons.Get(k.Exe, 48) as BitmapSource;
-            if (k.Shot != null && k.Shot.Length > 0)
-                try { var f = BitmapFrame.Create(new MemoryStream(k.Shot), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return own != null && own.PixelWidth > f.PixelWidth && Twins(own, f) ? own : f; } catch (Exception e) when (e is NotSupportedException || e is IOException || e is FileFormatException) { /* image illisible */ }
-            return own;
+            BitmapSource f = null; if (k.Shot != null && k.Shot.Length > 0) try { f = BitmapFrame.Create(new MemoryStream(k.Shot), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); } catch (Exception e) when (e is NotSupportedException || e is IOException || e is FileFormatException) { /* image illisible */ }
+            if (f != null && Icons.Larger(k.Exe, k.Shot, f, deep) is BitmapSource big) return big;
+            var own = Icons.Get(k.Exe, 48) as BitmapSource; return f == null || own != null && own.PixelWidth > f.PixelWidth && Twins(own, f) ? own : f;
+        }
+        static int warming;
+        /// <summary>Cherche d'avance les grandes images, sans se presser : la fenêtre s'ouvre avec elles, rien ne change sous les yeux.</summary>
+        public static void Warm(int wait)
+        {
+            if (System.Threading.Interlocked.Exchange(ref warming, 1) == 1) return;
+            new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(wait); bool news = false; foreach (var k in Entries()) { var had = Picture(k)?.PixelWidth; news |= Picture(k, true)?.PixelWidth != had; }
+                    if (news) Application.Current?.Dispatcher.BeginInvoke(new Action(() => last = default));
+                }
+                catch (Exception e) { Log.Write("Images des applis en arrière-plan", e); }
+                finally { warming = 0; }
+            }) { IsBackground = true, Name = "Icônes", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
         }
         /// <summary>Le même dessin, en grand et en petit ? L'image que Windows garde est minuscule : celle du programme, bien plus nette, la remplace si rien ne les distingue (pastille, état…).</summary>
         static bool Twins(BitmapSource big, BitmapSource small)
         {
-            byte[] Dots(BitmapSource b) { var c = new FormatConvertedBitmap(b, PixelFormats.Pbgra32, null, 0); var d = new byte[c.PixelWidth * c.PixelHeight * 4]; c.CopyPixels(d, c.PixelWidth * 4, 0); return d; }
-            int w = small.PixelWidth, h = small.PixelHeight, W = big.PixelWidth, H = big.PixelHeight; byte[] s = Dots(small), g = Dots(big); double sum = 0; int off = 0;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    int x0 = x * W / w, x1 = Math.Max(x0 + 1, (x + 1) * W / w), y0 = y * H / h, y1 = Math.Max(y0 + 1, (y + 1) * H / h); double worst = 0;
-                    for (int c = 0; c < 4; c++) { double t = 0; for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) t += g[(j * W + i) * 4 + c]; double d = Math.Abs(t / ((x1 - x0) * (y1 - y0)) - s[(y * w + x) * 4 + c]); sum += d; worst = Math.Max(worst, d); }
-                    if (worst > 100) off++;
-                }
-            return sum / (4.0 * w * h) < 26 && off < .1 * w * h;
+            var (mean, off) = Icons.Far(big, small); return mean < 26 && off < .1 * small.PixelWidth * small.PixelHeight;
         }
         /// <summary>Pour les essais : ce que Windows sait de chaque icône.</summary>
         public static string Describe()
         {
-            var b = new StringBuilder(); foreach (var k in Entries()) { var i = Picture(k) as BitmapSource; var w = Where(k); b.AppendLine($"{Path.GetFileName(k.Exe)} ; « {Plain(k.Tip)} » ; n° {k.Id} {(k.Guid == Guid.Empty ? "" : k.Guid.ToString())} ; {k.Windows.Count} fenêtres ; {(w is POINT p ? p.X + "," + p.Y : "place inconnue")} ; image {k.Shot?.Length ?? 0} o, {(k.Shot == null ? 0 : k.Shot.Aggregate(17, (h, x) => unchecked(h * 31 + x))):X}, {i?.PixelWidth}x{i?.PixelHeight}"); }
+            var b = new StringBuilder(); foreach (var k in Entries()) { var i = Picture(k, true); var w = Where(k); b.AppendLine($"{Path.GetFileName(k.Exe)} ; « {Plain(k.Tip)} » ; n° {k.Id} {(k.Guid == Guid.Empty ? "" : k.Guid.ToString())} ; {k.Windows.Count} fenêtres ; {(w is POINT p ? p.X + "," + p.Y : "place inconnue")} ; image {k.Shot?.Length ?? 0} o, {(k.Shot == null ? 0 : k.Shot.Aggregate(17, (h, x) => unchecked(h * 31 + x))):X}, {i?.PixelWidth}x{i?.PixelHeight}"); }
             return b.ToString();
         }
     }

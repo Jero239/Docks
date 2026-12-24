@@ -32,7 +32,7 @@ namespace Docks
             if (dock == null) return;
             if (!Wanted) { Stop(); return; }
             if (S.MainPins == null) { S.MainPins = Apps.Defaults(); Settings.Save(); }
-            if (!On) { On = true; WindowsBar.Hide(); }
+            if (!On) { On = true; WindowsBar.Hide(); HiddenApps.Warm(12000); }
             var screens = WinForms.Screen.AllScreens.Select(s => s.DeviceName).ToList();
             foreach (var m in open.Where(m => !screens.Contains(m.Device)).ToList()) { open.Remove(m); m.Close(); }
             foreach (var s in screens.Where(s => open.All(m => m.Device != s))) { var m = new MainDock(dock, s); open.Add(m); m.Show(); }

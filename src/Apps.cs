@@ -15,7 +15,7 @@ using System.Windows.Media.Imaging;
 
 namespace Docks
 {
-    static class Icons
+    static partial class Icons
     {
         static readonly ConcurrentDictionary<string, ImageSource> cache = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 

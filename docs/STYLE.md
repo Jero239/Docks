@@ -54,7 +54,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - Dans un groupe, toutes les lignes ont un symbole ou aucune.
 
 ## Mouvement
-- Une image plus petite que sa place garde sa taille exacte, au milieu : agrandie, elle devient floue.
+- Une image plus petite que sa place garde sa taille exacte, au milieu : agrandie, elle devient floue. Avant cela, chercher la grande version dans les fichiers de l'appli (`Icons.Larger`).
 - Une fenêtre apparaît une fois rangée : rien ne s'y déplace après coup.
 - Court (140 à 320 ms), avec ralenti à la fin. Ce qui est au bord droit arrive et repart par la droite. Rien ne bouge si Windows coupe les animations.
 - Une grande fenêtre passe par `Moves` : elle s'ouvre et se ferme en grandissant ou rétrécissant un peu, se réduit dans sa case du dock, et s'étire pour s'agrandir.
