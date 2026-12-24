@@ -16,7 +16,7 @@ namespace Docks
         /// <summary>Jamais tout à fait noir : il faut encore voir le curseur pour remonter.</summary>
         public const int Least = 20;
         static readonly Dictionary<string, Veil> veils = new Dictionary<string, Veil>(); static Dispatcher ui; static DispatcherTimer above;
-        static Dictionary<string, int> Kept => Settings.Current.Dim = Settings.Current.Dim ?? new Dictionary<string, int>();
+        static Dictionary<string, int> Kept => Settings.Current == null ? new Dictionary<string, int>() /*diagnostic : réglages pas encore lus*/ : Settings.Current.Dim = Settings.Current.Dim ?? new Dictionary<string, int>();
 
         public static void Start()
         {

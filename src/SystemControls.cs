@@ -122,6 +122,10 @@ namespace Docks
             {
                 EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr hm, IntPtr dc, ref RECT r, IntPtr l) =>
                 {
+                    try { return One(hm); } catch (Exception e) { Log.Write("Luminosité d'un écran", e); return true; } // une erreur ici, appelée par Windows, fermerait le programme
+                }, IntPtr.Zero);
+                bool One(IntPtr hm)
+                {
                     var mi = new MONITORINFOEX { size = Marshal.SizeOf<MONITORINFOEX>() };
                     bool who = GetMonitorInfo(hm, ref mi); string model = who && names.TryGetValue(mi.device, out var nm) && nm != "" ? nm : null; int had = list.Count;
                     if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hm, out var n)) n = 0; var arr = new PHYSICAL_MONITOR[n]; if (n > 0 && !GetPhysicalMonitorsFromHMONITOR(hm, n, arr)) n = 0;
@@ -141,7 +145,7 @@ namespace Docks
                     else list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = Shade.Least, Max = 100, Value = Shade.Level(device), Write = v => Shade.Set(device, v), Soft = model == null });
                     return true;
                     string Unique(string x) { var y = x; for (int k = 2; list.Any(s => s.Name == y); k++) y = $"{x} ({k})"; return y; }
-                }, IntPtr.Zero);
+                }
             }
             finally { gate.Release(); }
             try
