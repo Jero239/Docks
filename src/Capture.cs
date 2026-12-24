@@ -24,7 +24,7 @@ namespace Docks
     {
         static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
         public static Action Snip, Cancel, Whole, Pasted, Glance; // appelés sur le fil d'affichage
-        public static volatile bool Snipping, SnipOn, ClipsOn, StartOn, GlanceOn, MissionOn, FilesOn, LoudOn;
+        public static volatile bool Snipping, SnipOn, ClipsOn, StartOn, GlanceOn, MissionOn, FilesOn, LoudOn, LightOn;
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
         public const byte Relay = 0xE8, Start = 0x97, Spread = 0x98, Folders = 0x99; static bool alone; static int typed, held; static readonly IntPtr Mine = new IntPtr(0xD0C5);
 
@@ -54,6 +54,7 @@ namespace Docks
             {
                 int key = Marshal.ReadInt32(data); bool down = msg == (IntPtr)0x100 || msg == (IntPtr)0x104;
                 bool Held(int k) => (GetAsyncKeyState(k) & 0x8000) != 0;
+                if (LightOn && (key == 0xAE || key == 0xAF) && Held(0x10) && !Held(0x11) && !Held(0x12)) { if (down) Run(() => Glow.Step(key == 0xAF)); return (IntPtr)1; } // Maj : l'écran au lieu du son
                 if (LoudOn && key >= 0xAD && key <= 0xAF) { if (down) Run(() => LoudBubble.Key(key)); return (IntPtr)1; } // muet, moins, plus : la bulle de Windows ne vient pas
                 // La touche Windows seule ouvre le menu du dock : relâchée après une autre touche (celle du raccourci), elle n'ouvre pas celui de Windows.
                 if (key == 0x5B || key == 0x5C)

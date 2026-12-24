@@ -65,7 +65,7 @@ namespace Docks
         /// <summary>La fenêtre Fichiers : en liste ou en icônes, son tri (nom, date, taille, type), les dossiers ajoutés à gauche ; et si les dossiers et Win + E l'ouvrent.</summary>
         [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;
         /// <summary>La bulle du dock quand le son change, à la place de celle de Windows ; son symbole : 0 selon la sortie, 1 un casque, 2 un haut-parleur.</summary>
-        [DataMember] public bool Loud = true; [DataMember] public int LoudIcon;
+        [DataMember] public bool Loud = true, LightKeys = true; [DataMember] public int LoudIcon;
         /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
@@ -102,7 +102,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = Loud = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         public static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;

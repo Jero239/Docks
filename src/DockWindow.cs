@@ -257,7 +257,7 @@ namespace Docks
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
-            if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
+            if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
             if (Has("tools")) Control("tools", "\uE90F", () => "Outils" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tools(w, this));
             if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => PickColor(); t.Menu = w => Panels.Colors(w, this); }));
@@ -661,7 +661,7 @@ namespace Docks
         public void Listen()
         {
             bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
-            Shortcuts.StartOn = start && !InPlay; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || S.Loud || start) && !hiddenForGame);
+            Shortcuts.StartOn = start && !InPlay; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.LightOn = S.LightKeys && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || S.Loud || S.LightKeys || start) && !hiddenForGame);
             if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
             if (S.FilesKey != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.FilesKey && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.FilesKey && !filesKey) Log.Write("Win + E indisponible"); }
             Shortcuts.FilesOn = filesKey && !InPlay; Shortcuts.MissionOn = missionKey && !InPlay;

@@ -105,7 +105,7 @@ namespace Docks
         public static void SignOut() => Shell.Hidden("shutdown.exe", "/l");
     }
 
-    class Screen_ { public string Name; public int Value, Min, Max; public bool Soft; public Func<int, bool> Write; }
+    class Screen_ { public string Name, Device; public int Value, Min, Max; public bool Soft; public Func<int, bool> Write; }
 
     /// <summary>Luminosité : écrans externes (DDC/CI) et écran intégré (WMI). Lent, donc jamais sur le fil de l'interface.</summary>
     static class Brightness
@@ -141,12 +141,12 @@ namespace Docks
                         if (said)
                         {
                             int idx = i;
-                            list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = (int)min, Max = (int)max, Value = (int)cur, Write = v => WriteDdc(hm, idx, v) });
+                            list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = (int)min, Max = (int)max, Value = (int)cur, Device = mi.device, Write = v => WriteDdc(hm, idx, v) });
                         }
                     }
                     if (n > 0) DestroyPhysicalMonitors(n, arr); if (!who) return true; var device = mi.device;
                     if (list.Count > had) Shade.Clear(device); // il se règle lui-même
-                    else list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = Shade.Least, Max = 100, Value = Shade.Level(device), Write = v => Shade.Set(device, v), Soft = model == null });
+                    else list.Add(new Screen_ { Name = Unique(model ?? "Écran " + (list.Count + 1)), Min = Shade.Least, Max = 100, Value = Shade.Level(device), Device = device, Write = v => Shade.Set(device, v), Soft = model == null });
                     return true;
                     string Unique(string x) { var y = x; for (int k = 2; list.Any(s => s.Name == y); k++) y = $"{x} ({k})"; return y; }
                 }
@@ -157,7 +157,7 @@ namespace Docks
                 using (var s = new ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
                     foreach (var o in s.Get())
                     {
-                        list.RemoveAll(x => x.Soft); list.Insert(0, new Screen_ { Name = "Écran intégré", Min = 0, Max = 100, Value = Convert.ToInt32(o["CurrentBrightness"]), Write = WriteWmi });
+                        var at = list.Find(x => x.Soft)?.Device; list.RemoveAll(x => x.Soft); list.Insert(0, new Screen_ { Name = "Écran intégré", Device = at, Min = 0, Max = 100, Value = Convert.ToInt32(o["CurrentBrightness"]), Write = WriteWmi });
                     }
             }
             catch (ManagementException) { /* pas d'écran intégré */ }
