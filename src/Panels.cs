@@ -298,7 +298,7 @@ namespace Docks
         {
             Action Do(Action a) => () => { w.Dismiss(); a(); };
             Action Ask(string t, string yes, Action a) => () => w.Replace(Ui.Confirm(w, t, "Les documents non enregistrés seront perdus.", yes, a));
-            return Ui.Stack(
+            return Ui.Stack(Ui.Title("Veille et arrêt"),
                 Ui.Row("\uE708", "Mettre en veille", Do(Power.Sleep)),
                 Ui.Row("\uE7F4", "Éteindre l'écran", Do(async () => { await Task.Delay(400); Power.ScreenOff(dock); })),
                 Ui.Row("\uE72E", "Verrouiller", Do(Power.Lock)),
@@ -538,7 +538,7 @@ namespace Docks
                 void Put(FrameworkElement c, int col) { Grid.SetColumn(c, col); g.Children.Add(c); }
                 var icon = new Image { Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left }; RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality); Load(); async void Load() => icon.Source = await Task.Run(() => Icons.Get(e.Exe));
                 var size = Ui.Text(Memory.Say(e.Bytes), 12, false, "Fg2"); size.Margin = new Thickness(8, 0, 4, 0); AutomationProperties.SetAutomationId(size, "mem-size");
-                Button close = null, force = null; close = Ui.Icon("\uE711", "Fermer " + e.Name, Close, 10); close.Width = 30; AutomationProperties.SetAutomationId(close, "mem-close");
+                Button close = null, force = null; close = Ui.Cross("Fermer " + e.Name, Close); close.Margin = new Thickness(8, 0, 4, 0); AutomationProperties.SetAutomationId(close, "mem-close");
                 force = Ui.Pill("Forcer", Force, "Red"); force.MinHeight = 26; force.Padding = new Thickness(10, 2, 10, 2); force.ToolTip = "Ce qui n'est pas enregistré sera perdu"; force.Visibility = Visibility.Collapsed; AutomationProperties.SetName(force, "Forcer " + e.Name); AutomationProperties.SetAutomationId(force, "mem-force");
                 Put(icon, 0); Put(Ui.Text(e.Name), 1); Put(size, 2); Put(close, 3); Put(force, 3); list.Children.Add(g); rows[e.Exe] = (e, size, g, Turn);
                 void Turn(bool hard) { close.Visibility = hard ? Visibility.Collapsed : Visibility.Visible; force.Visibility = hard ? Visibility.Visible : Visibility.Collapsed; close.IsEnabled = true; }
@@ -560,7 +560,7 @@ namespace Docks
         /// <summary>L'étagère : des fichiers posés là en attendant, à ressortir un par un ou tous ensemble. Ils ne bougent pas de leur dossier.</summary>
         public static UIElement Tray(PanelWindow w, DockWindow dock)
         {
-            var title = Ui.Title("Étagère"); var off = Ui.Icon("\uE8A7", "Détacher du dock", () => { w.Dismiss(); Loose.Open(); }, 13); off.Width = 30; off.MinHeight = 28; off.Margin = new Thickness(0, -4, 0, 0); AutomationProperties.SetAutomationId(off, "tray-off"); DockPanel.SetDock(off, Dock.Right);
+            var title = Ui.Title("Étagère"); var off = Ui.Icon("\uE8A7", "Détacher du dock", () => { w.Dismiss(); Loose.Open(); }, 13); off.VerticalAlignment = VerticalAlignment.Top; AutomationProperties.SetAutomationId(off, "tray-off"); DockPanel.SetDock(off, Dock.Right);
             var head = new DockPanel { Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; head.Children.Add(off); head.Children.Add(title); Point? press = null;
             head.MouseLeftButtonDown += (s, e) => { press = e.GetPosition(head); head.CaptureMouse(); }; head.MouseLeftButtonUp += (s, e) => head.ReleaseMouseCapture(); head.LostMouseCapture += (s, e) => press = null; // tirée vite, la souris sort aussitôt du titre
             head.MouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(head) - press.Value).Length < 10) return; head.ReleaseMouseCapture(); w.Dismiss(); Loose.Pull(); };
@@ -584,7 +584,7 @@ namespace Docks
                 foreach (var p in l)
                 {
                     var g = new Grid(); g.Children.Add(FileCard(w, p, done => { if (done != DragDropEffects.None || !Exists(p)) Out(new[] { p }); }));
-                    var x = Ui.Icon("\uE711", "Retirer de l'étagère", () => Out(new[] { p }), 9); x.Width = 22; x.MinHeight = 22; x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; g.Children.Add(x); grid.Children.Add(g);
+                    var x = Ui.Cross("Retirer de l'étagère", () => Out(new[] { p })); x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 4, 4, 0); g.Children.Add(x); grid.Children.Add(g);
                 }
                 root.Children.Add(new ScrollViewer { Content = grid, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); root.Children.Add(Ui.Line());
                 if (l.Count > 1)
@@ -669,7 +669,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Le dock lui-même
 
-        public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
+        public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.AsMenu(Ui.Stack(
             Settings.Current.Hidden.Contains("settings") ? Ui.Row("\uE9E9", "Paramètres…", () => w.Navigate(x => ControlCenter.Build(x, dock))) : null,
             Ui.Row(Settings_, "Réglages du dock…", () => { w.Dismiss(); Prefs.Open(dock); }),
             Ui.Row("\uE721", "Rechercher…", () => { w.Dismiss(); dock.Find(); }),
@@ -678,7 +678,7 @@ namespace Docks
             Ui.Row("\uE9F9", "Gestionnaire des tâches", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }),
             Ui.Row(Settings.Current.Locked ? "\uE785" : "\uE72E", Settings.LockText, () => { w.Dismiss(); Settings.Lock(); }),
             Ui.Line(),
-            Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
+            Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 220));
 
         /// <summary>Ligne qui montre le raccourci clavier ; un clic, puis les touches voulues, le remplace.</summary>
         public static UIElement Shortcut(DockWindow dock, string glyph, string title, Func<(int mods, int key)> get, Action<int, int> set, Func<bool> taken)

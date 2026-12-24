@@ -20,9 +20,9 @@ namespace Docks
     {
         static readonly (string id, string name, string glyph, string color, Func<Prefs, UIElement> page)[] sections =
         {
-            ("look", "Apparence", "\uE790", "#0A84FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#5E5CE6", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#1E8E9E", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
-            ("widgets", "Widgets", "\uF246", "#FF9F0A", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#32ADE6", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF375F", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF453A", p => p.Notices()),
-            ("modes", "Modes", "\uE708", "#5856D6", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#6E7681", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#30B158", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0A84FF", p => p.Update()),
+            ("look", "Apparence", "\uE790", "#0088FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#6155F5", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#00A6B2", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
+            ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
+            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
         };
 
         static Prefs open; static string last = "look";
@@ -40,27 +40,27 @@ namespace Docks
         public static void Again(string section) { if (Seen == section) { open.still = true; open.Go(section); open.still = false; } }
 
         static Settings S => Settings.Current;
-        readonly Dictionary<string, Button> tabs = new Dictionary<string, Button>(); readonly TextBlock title = Ui.Text("", 24, true); readonly ScrollViewer body = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        readonly Dictionary<string, Button> tabs = new Dictionary<string, Button>(); readonly TextBlock title = Ui.Text("", 22, true); readonly ScrollViewer body = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         bool still; protected override bool Full { get => S.PrefsFull; set => S.PrefsFull = value; }
         /// <summary>La rubrique choisie : un seul fond, qui glisse de l'une à l'autre.</summary>
-        readonly Border glow = new Border { CornerRadius = new CornerRadius(8), Height = 40, VerticalAlignment = VerticalAlignment.Top, RenderTransform = new TranslateTransform() };
+        readonly Border glow = new Border { CornerRadius = new CornerRadius(Metric.Row), Height = 34, VerticalAlignment = VerticalAlignment.Top, RenderTransform = new TranslateTransform() };
 
-        Prefs(DockWindow dock) : base(dock, "Réglages du dock", "prefs", "set-", 252)
+        Prefs(DockWindow dock) : base(dock, "Réglages du dock", "prefs", "set-", 236)
         {
             MinWidth = 860; MinHeight = 520;
-            var list = new StackPanel { Margin = new Thickness(12, 0, 12, 12) };
+            var list = new StackPanel { Margin = new Thickness(8, 0, 8, 8) };
             foreach (var (id, name, glyph, color, _) in sections)
             {
-                var badge = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Child = Ui.Glyph(glyph, 14).With(g => g.Foreground = Brushes.White), Margin = new Thickness(0, 0, 11, 0) };
-                var d = new DockPanel(); d.Children.Add(badge); d.Children.Add(Ui.Text(name, 14));
-                var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 5), MinHeight = 40, Margin = new Thickness(0, 0, 0, 2) }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "set-" + id);
+                var badge = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Child = Ui.Glyph(glyph, 12).With(g => g.Foreground = Brushes.White), Margin = new Thickness(0, 0, 10, 0) };
+                var d = new DockPanel(); d.Children.Add(badge); d.Children.Add(Ui.Text(name, 13));
+                var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 5), MinHeight = 34, Margin = new Thickness(0, 0, 0, 2) }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "set-" + id);
                 b.Click += (s, e) => Go(id); tabs[id] = b; list.Children.Add(b);
             }
-            glow.SetResourceReference(Border.BackgroundProperty, "FillHover"); glow.Margin = new Thickness(12, 0, 12, 0); var both = new Grid(); both.Children.Add(glow); both.Children.Add(list);
-            var bar = new DockPanel(); var top = Ui.Text("Réglages", 17, true); top.Margin = new Thickness(22, 15, 12, 14); DockPanel.SetDock(top, System.Windows.Controls.Dock.Top); bar.Children.Add(top); bar.Children.Add(new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            glow.SetResourceReference(Border.BackgroundProperty, "FillHover"); glow.Margin = new Thickness(8, 0, 8, 0); var both = new Grid(); both.Children.Add(glow); both.Children.Add(list);
+            var bar = new Border { Padding = new Thickness(0, 44, 0, 0), Child = new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
             Loaded += (s, e) => { Glow(false); Anim.Cascade(list, -14, 0); };
 
-            title.Margin = new Thickness(36, 26, 140, 10); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body); Frame(bar, main); Closed += (s, e) => open = null;
+            title.Margin = new Thickness(30, 16, 30, 12); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body); Frame(bar, main); Closed += (s, e) => open = null;
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         }
 
@@ -76,20 +76,20 @@ namespace Docks
         }
         void Glow(bool slide)
         {
-            var b = tabs[last]; double y = b.TranslatePoint(new Point(), (UIElement)glow.Parent).Y; glow.Height = Math.Max(40, b.ActualHeight); var at = (TranslateTransform)glow.RenderTransform;
+            var b = tabs[last]; double y = b.TranslatePoint(new Point(), (UIElement)glow.Parent).Y; glow.Height = Math.Max(34, b.ActualHeight); var at = (TranslateTransform)glow.RenderTransform;
             if (slide && Anim.On) at.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(y, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out }); else { at.BeginAnimation(TranslateTransform.YProperty, null); at.Y = y; }
         }
         // Les pages partagées avec les panneaux se servent de ceci ; ici, rien ne se ferme quand on ouvre autre chose.
         public override void Navigate(Func<PanelWindow, UIElement> build) { Forget(); Replace(build(this)); body.ScrollToTop(); }
-        public override void Replace(UIElement content) { var page = new Border { Child = content, MaxWidth = 860, Margin = new Thickness(36, 6, 30, 30), HorizontalAlignment = HorizontalAlignment.Stretch }; body.Content = page; if (!still) Anim.Enter(page, 0, 14); }
+        public override void Replace(UIElement content) { var page = new Border { Child = content, MaxWidth = 860, Margin = new Thickness(30, 6, 24, 24), HorizontalAlignment = HorizontalAlignment.Stretch }; body.Content = page; if (!still) Anim.Enter(page, 0, 14); }
 
         // ------------------------------------------------------------------ Briques
 
         static UIElement Group(string head, params UIElement[] rows)
         {
             var s = new StackPanel(); foreach (var r in rows.Where(r => r != null)) { if (s.Children.Count > 0) s.Children.Add(Ui.Line().With(l => { l.Margin = new Thickness(16, 0, 16, 0); l.Opacity = .55; })); s.Children.Add(r); }
-            var card = new Border { CornerRadius = new CornerRadius(14), Child = s, Padding = new Thickness(4) }; card.SetResourceReference(Border.BackgroundProperty, "Card");
-            var g = Ui.Stack(head == null ? null : Ui.Text(head, 14, true, "Fg2").With(t => t.Margin = new Thickness(16, 0, 16, 8)), card); g.Margin = new Thickness(0, 0, 0, 24); return g;
+            var card = new Border { CornerRadius = new CornerRadius(Metric.Card), Child = s, Padding = new Thickness(4) }; card.SetResourceReference(Border.BackgroundProperty, "Card");
+            var g = Ui.Stack(head == null ? null : Ui.Text(head, 13, true).With(t => t.Margin = new Thickness(16, 0, 16, 8)), card); g.Margin = new Thickness(0, 0, 0, 24); return g;
         }
         static UIElement Twin(UIElement a, UIElement b)
         {
@@ -98,19 +98,19 @@ namespace Docks
         static readonly Thickness Pad = new Thickness(8, 0, 8, 0);
         static CheckBox Toggle(string text, bool on, Action<bool> set, TextBlock under = null)
         {
-            var c = Ui.Switch(text, on, set); c.MinHeight = under == null ? 50 : 60; c.Margin = new Thickness(4, 0, 4, 0); var t = Ui.Text(text, 14); c.Content = under == null ? t : (UIElement)Ui.Stack(t, under.With(u => { u.FontSize = 12; u.Margin = new Thickness(0, 2, 0, 0); })); return c;
+            var c = Ui.Switch(text, on, set); c.MinHeight = under == null ? 42 : 54; c.Margin = new Thickness(4, 0, 4, 0); var t = Ui.Text(text, 13); c.Content = under == null ? t : (UIElement)Ui.Stack(t, under.With(u => { u.FontSize = 12; u.Margin = new Thickness(0, 2, 0, 0); })); return c;
         }
         static Grid Line3(string text, UIElement middle, UIElement end)
         {
-            var g = new Grid { MinHeight = 56, Margin = new Thickness(12, 0, 12, 0) }; foreach (var w in new[] { new GridLength(230), new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            g.Children.Add(Ui.Text(text, 14)); if (middle != null) { Grid.SetColumn(middle, 1); g.Children.Add(middle); } if (end != null) { Grid.SetColumn(end, 2); g.Children.Add(end); } return g;
+            var g = new Grid { MinHeight = 46, Margin = new Thickness(12, 0, 12, 0) }; foreach (var w in new[] { new GridLength(230), new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            g.Children.Add(Ui.Text(text, 13)); if (middle != null) { Grid.SetColumn(middle, 1); g.Children.Add(middle); } if (end != null) { Grid.SetColumn(end, 2); g.Children.Add(end); } return g;
         }
         /// <summary>Le nom, un long curseur, et sa valeur.</summary>
         static Grid Slide(string text, double min, double max, double v, Action<double> set, Func<string> say, bool can = true)
         {
-            var value = Ui.Text(say(), 14, true); value.Width = 64; value.TextAlignment = TextAlignment.Right; var s = Ui.Slider(text, min, max, v, x => { set(x); value.Text = say(); }); s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(0); s.IsEnabled = can; s.Opacity = can ? 1 : .4; return Line3(text, s, value);
+            var value = Ui.Text(say(), 13, true); value.Width = 64; value.TextAlignment = TextAlignment.Right; var s = Ui.Slider(text, min, max, v, x => { set(x); value.Text = say(); }); s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(0); s.IsEnabled = can; s.Opacity = can ? 1 : .4; return Line3(text, s, value);
         }
-        static Button Way(string glyph, string text, Action click, UIElement tail = null, string color = "Fg") { var b = Ui.Row(glyph, text, click, tail, color); b.MinHeight = 48; b.Padding = new Thickness(12, 4, 12, 4); ((TextBlock)((Grid)b.Content).Children[glyph == null ? 0 : 1]).FontSize = 14; return b; }
+        static Button Way(string glyph, string text, Action click, UIElement tail = null, string color = "Fg") { var b = Ui.Row(glyph, text, click, tail, color); b.MinHeight = 42; b.Padding = new Thickness(12, 4, 12, 4); return b; }
         static UIElement Arrow() => Ui.Glyph("\uE76C", 11, "Fg2");
         /// <summary>Une liste où un seul choix est coché.</summary>
         static UIElement Choose<T>(string head, IEnumerable<(T value, string glyph, string name)> all, Func<T> get, Action<T> set)
@@ -120,8 +120,7 @@ namespace Docks
         /// <summary>Un choix parmi quelques mots, sur une seule ligne.</summary>
         static UIElement Among<T>(string text, (T value, string name)[] all, Func<T> get, Action<T> set)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Fill(); return Line3(text, row, null);
-            void Fill() { row.Children.Clear(); foreach (var (v, name) in all) row.Children.Add(Ui.Pill(name, () => { set(v); Fill(); }, Equals(get(), v) ? "Accent" : null).With(b => { b.Margin = new Thickness(6, 0, 0, 0); b.MinWidth = 64; AutomationProperties.SetName(b, text + " : " + name); })); }
+            return Line3(text, new Segments(all.Select(x => x.name), Array.FindIndex(all, x => Equals(x.value, get())), i => set(all[i].value), n => (text + " : " + n, null)) { HorizontalAlignment = HorizontalAlignment.Right }, null);
         }
 
         // ------------------------------------------------------------------ Rubriques
@@ -168,7 +167,7 @@ namespace Docks
 
         UIElement Town()
         {
-            var c = (StackPanel)Day.Cities(this, _ => Town()); c.Width = double.NaN; c.Margin = new Thickness(12, 8, 12, 8); var now = Ui.Text("", 16, true); void Show() => now.Text = Weather.Now == null ? "" : Weather.Degrees(Weather.Now.Temp); Show(); Refresh += Show;
+            var c = (StackPanel)Day.Cities(this, _ => Town()); c.Width = double.NaN; c.Margin = new Thickness(12, 8, 12, 8); var now = Ui.Text("", 15, true); void Show() => now.Text = Weather.Now == null ? "" : Weather.Degrees(Weather.Now.Temp); Show(); Refresh += Show;
             return Ui.Stack(S.City == null ? null : Group("Ma ville", Line3(S.City.Name, null, now), Way("\uE711", "Ne plus afficher la météo", () => { S.City = null; Settings.Save(); _ = Weather.Refresh(); Go("weather"); })), Group(S.City == null ? null : "Changer", c));
         }
 
@@ -191,7 +190,7 @@ namespace Docks
                 row.Children.Clear(); int i = 0;
                 foreach (var m in S.Modes)
                 {
-                    int me = i++; bool on = me == mode; var g = Ui.Glyph(m.Glyph, 22); var t = Ui.Text(m.Name, 14, true); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); if (on) g.Foreground = t.Foreground = Brushes.White;
+                    int me = i++; bool on = me == mode; var g = Ui.Glyph(m.Glyph, 22); var t = Ui.Text(m.Name, 13, true); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); if (on) g.Foreground = t.Foreground = Brushes.White;
                     var b = Ui.Pill("", () => { mode = me; Fill(); }, on ? "Accent" : null); b.Content = Ui.Stack(g, t); b.MinHeight = 84; b.Margin = new Thickness(me == 0 ? 0 : 6, 0, i == S.Modes.Count ? 0 : 6, 0); AutomationProperties.SetName(b, m.Name); AutomationProperties.SetAutomationId(b, "set-mode-" + me); row.Children.Add(b);
                 }
                 var cur = S.Modes[mode]; page.Child = Edit(cur, () => ((TextBlock)((StackPanel)((Button)row.Children[mode]).Content).Children[1]).Text = cur.Name);
@@ -213,7 +212,7 @@ namespace Docks
 
         UIElement Keyboard_()
         {
-            UIElement Key_(string glyph, string name, Func<(int, int)> get, Action<int, int> set, Func<bool> taken) { var b = (Button)Panels.Shortcut(dock, glyph, name, get, set, taken); b.MinHeight = 48; b.Padding = new Thickness(12, 4, 12, 4); ((TextBlock)((Grid)b.Content).Children[1]).FontSize = 14; return b; }
+            UIElement Key_(string glyph, string name, Func<(int, int)> get, Action<int, int> set, Func<bool> taken) { var b = (Button)Panels.Shortcut(dock, glyph, name, get, set, taken); b.MinHeight = 42; b.Padding = new Thickness(12, 4, 12, 4); return b; }
             return Ui.Stack(
                 Group("Raccourcis clavier", Key_("\uE713", "Raccourci Paramètres", () => (S.HotkeyMods, S.HotkeyKey), (m, k) => { S.HotkeyMods = m; S.HotkeyKey = k; }, () => dock.HotkeyTaken), Key_("\uE721", "Recherche", () => (S.SearchMods, S.SearchKey), (m, k) => { S.SearchMods = m; S.SearchKey = k; }, () => dock.SearchTaken)),
                 Group("Fenêtres et fichiers", Toggle("Voir toutes les fenêtres (Win + Tab)", S.Mission, v => { S.Mission = v; Settings.Save(); dock.Listen(); }), Toggle("Fichiers du dock (Win + E)", S.FilesKey, v => { S.FilesKey = v; Settings.Save(); dock.Listen(); }), Toggle("Ouvrir les dossiers dans Fichiers", S.Files, v => { S.Files = v; Settings.Save(); }), Toggle("Voir un fichier en grand (Espace)", S.Glance, v => { S.Glance = v; Settings.Save(); dock.Listen(); })),
@@ -231,7 +230,7 @@ namespace Docks
                 Group("Barre de Windows",
                     Toggle("Widgets (météo, actualités)", Lighten.Widgets, v => { if (!Lighten.SetWidgets(v)) Shell.Open("ms-settings:taskbar"); }, Cost(() => Lighten.Of("Widgets.exe", "WidgetBoard.exe", "WidgetService.exe"))),
                     Toggle("Images et actus dans la recherche", Lighten.Highlights, v => { if (!Lighten.SetHighlights(v)) Shell.Open("ms-settings:search-permissions"); }, Cost(() => Lighten.Of("SearchHost.exe"))),
-                    Ui.Stack(Ui.Text("Barre, bureau et menu Démarrer", 14), bar.With(t => t.Margin = new Thickness(0, 2, 0, 0))).With(s => s.Margin = new Thickness(12, 11, 12, 11))),
+                    Ui.Stack(Ui.Text("Barre, bureau et menu Démarrer", 13), bar.With(t => t.Margin = new Thickness(0, 2, 0, 0))).With(s => s.Margin = new Thickness(12, 11, 12, 11))),
                 Group("Lancées avec le PC", apps.Select(a => (UIElement)Toggle(a.Name, a.On, v => Lighten.Set(a, v), Cost(() => Lighten.Of(a.Exe)))).Concat(new UIElement[] { Way("\uE713", "Toutes les applications au démarrage…", () => Shell.Open("ms-settings:startupapps"), Arrow()) }).ToArray()));
             async void Measure()
             {

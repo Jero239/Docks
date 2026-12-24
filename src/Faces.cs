@@ -182,10 +182,10 @@ namespace Docks
         {
             int room = Room(spot.Big); var now = Mine(spot).Take(room).ToList(); var root = new StackPanel { Width = 300 }; root.Children.Add(Ui.Title("Applis du widget"));
             void Keep(List<Favorite> l) { spot.Apps = l; Settings.Save(); Widgets.Tick(); w.Navigate(x => EditApps(x, spot)); }
-            void Choose(int at) => w.Navigate(x => ControlCenter.Page(x, "Choisir une appli", () => x.Navigate(y => EditApps(y, spot)), y => Panels.AllApps(y, a => { var f = a.ToFavorite(); var l = now.ToList(); if (at < l.Count) l[at] = f; else l.Add(f); Keep(l.GroupBy(z => z.Path).Select(z => z.First()).ToList()); })));
+            void Choose(int at) => w.Navigate(x => ControlCenter.Page(x, "Choisir une appli", () => x.Navigate(y => EditApps(y, spot)), y => Ui.Stack(Ui.Title("Choisir une appli"), Panels.AllApps(y, a => { var f = a.ToFavorite(); var l = now.ToList(); if (at < l.Count) l[at] = f; else l.Add(f); Keep(l.GroupBy(z => z.Path).Select(z => z.First()).ToList()); }))));
             for (int i = 0; i < now.Count; i++)
             {
-                int me = i; var f = now[i]; var line = new DockPanel(); line.Children.Add(Side(Ui.Icon("\uE711", "Retirer " + f.Name, () => Keep(now.Where((_, n) => n != me).ToList()), 10), Dock.Right));
+                int me = i; var f = now[i]; var line = new DockPanel(); line.Children.Add(Side(Ui.Cross("Retirer " + f.Name, () => Keep(now.Where((_, n) => n != me).ToList())), Dock.Right));
                 if (i > 0) line.Children.Add(Side(Ui.Icon("\uE70E", "Monter " + f.Name, () => { var l = now.ToList(); l.RemoveAt(me); l.Insert(me - 1, f); Keep(l); }, 10), Dock.Right));
                 var c = new DockPanel(); c.Children.Add(Side(Pic(26, () => Icons.Get(f.Path, 64)), Dock.Left)); c.Children.Add(Ui.Text(f.Name, 13).With(t => t.Margin = new Thickness(11, 0, 0, 0)));
                 var b = new Button { Content = c, Style = (Style)Application.Current.Resources["Row"], MinHeight = 38 }; b.Click += (s, e) => Choose(me); AutomationProperties.SetName(b, "Changer " + f.Name); AutomationProperties.SetAutomationId(b, "edit-app"); line.Children.Add(b); root.Children.Add(line);
@@ -273,7 +273,7 @@ namespace Docks
         static int Week(DateTime d) => System.Globalization.CultureInfo.InvariantCulture.Calendar.GetWeekOfYear(d.AddDays(3 - ((int)d.DayOfWeek + 6) % 7), System.Globalization.CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);
         static (UIElement, Action) Date() => Live(() => DateTime.Today, () =>
         {
-            var n = DateTime.Today; var s = Ui.Stack(Ui.Text(Day.Cap(n.ToString("dddd", Day.French)), 15, true, "Red"), Num(n.Day.ToString(), 62).With(t => t.Margin = new Thickness(0, -10, 0, -6)), Ui.Text(Day.Cap(n.ToString("MMMM", Day.French)), 14, true), Ui.Text("Semaine " + Week(n), 12, false, "Fg2")); foreach (FrameworkElement x in s.Children) x.HorizontalAlignment = HorizontalAlignment.Center; return Mid(s);
+            var n = DateTime.Today; var s = Ui.Stack(Ui.Text(Day.Cap(n.ToString("dddd", Day.French)), 15, true, "Red"), Num(n.Day.ToString(), 62).With(t => t.Margin = new Thickness(0, -10, 0, -6)), Ui.Text(Day.Cap(n.ToString("MMMM", Day.French)), 13, true), Ui.Text("Semaine " + Week(n), 12, false, "Fg2")); foreach (FrameworkElement x in s.Children) x.HorizontalAlignment = HorizontalAlignment.Center; return Mid(s);
         });
 
         static (UIElement, Action) Passed() => Live(() => DateTime.Now.ToString("d HH:mm"), () =>
@@ -288,14 +288,14 @@ namespace Docks
         static (UIElement, Action) Goal() => Live(() => (DateTime.Today, S.GoalDate, S.GoalName), () =>
         {
             int left = (When - DateTime.Today).Days; var s = new DockPanel(); s.Children.Add(Side(Cap(string.IsNullOrWhiteSpace(S.GoalName) ? "Nouvel An" : S.GoalName, "Orange"), Dock.Top)); s.Children.Add(Side(Ui.Text(When.ToString("d MMMM yyyy", Day.French), 12, false, "Fg2").With(t => t.Margin = new Thickness(2, 0, 0, 0)), Dock.Bottom));
-            s.Children.Add(Ui.Stack(Num(left == 0 ? "Jour J" : Math.Abs(left).ToString(), left == 0 ? 34 : 54).With(t => t.Margin = new Thickness(0, -4, 0, -6)), left == 0 ? null : Ui.Text(left < 0 ? "jours passés" : left == 1 ? "jour" : "jours", 14, true).With(t => t.Margin = new Thickness(2, 0, 0, 0))).With(x => x.VerticalAlignment = VerticalAlignment.Center)); return s;
+            s.Children.Add(Ui.Stack(Num(left == 0 ? "Jour J" : Math.Abs(left).ToString(), left == 0 ? 34 : 54).With(t => t.Margin = new Thickness(0, -4, 0, -6)), left == 0 ? null : Ui.Text(left < 0 ? "jours passés" : left == 1 ? "jour" : "jours", 13, true).With(t => t.Margin = new Thickness(2, 0, 0, 0))).With(x => x.VerticalAlignment = VerticalAlignment.Center)); return s;
         });
         static UIElement GoalPage(PanelWindow w)
         {
             var first = new DateTime(When.Year, When.Month, 1); var month = new Border(); var name = Field("Nom", S.GoalName ?? "Nouvel An", t => { S.GoalName = t; Settings.Save(); Widgets.Tick(); }); name.MaxLength = 24; Fill(); return Ui.Stack(Ui.Title("Compte à rebours"), name, month).With(s => s.Width = 300);
             void Fill()
             {
-                var head = new DockPanel { Margin = new Thickness(8, 6, 0, 4) }; foreach (var (glyph, what, by) in new[] { ("\uE76C", "Mois suivant", 1), ("\uE76B", "Mois précédent", -1) }) head.Children.Add(Side(Ui.Icon(glyph, what, () => { first = first.AddMonths(by); Fill(); }, 12), Dock.Right)); head.Children.Add(Ui.Text(Day.Cap(first.ToString("MMMM yyyy", Day.French)), 14, true));
+                var head = new DockPanel { Margin = new Thickness(8, 6, 0, 4) }; foreach (var (glyph, what, by) in new[] { ("\uE76C", "Mois suivant", 1), ("\uE76B", "Mois précédent", -1) }) head.Children.Add(Side(Ui.Icon(glyph, what, () => { first = first.AddMonths(by); Fill(); }, 12), Dock.Right)); head.Children.Add(Ui.Text(Day.Cap(first.ToString("MMMM yyyy", Day.French)), 13, true));
                 var g = new UniformGrid { Columns = 7 }; foreach (var d in "LMMJVSD") g.Children.Add(Mid(Ui.Text(d.ToString(), 11, true, "Fg2"))); var from = first.AddDays(-(((int)first.DayOfWeek + 6) % 7));
                 for (int i = 0; i < 42; i++)
                 {
@@ -331,7 +331,7 @@ namespace Docks
         {
             var (day, name) = Holidays(DateTime.Today.Year).Concat(Holidays(DateTime.Today.Year + 1)).First(x => x.day >= DateTime.Today); int left = (day - DateTime.Today).Days; var d = new DockPanel();
             d.Children.Add(Side(Cap("Prochain jour férié", "Red"), Dock.Top)); d.Children.Add(Side(Ui.Text(Day.Cap(day.ToString("dddd d MMMM", Day.French)), 12, false, "Fg2").With(t => t.Margin = new Thickness(2, 0, 0, 0)), Dock.Bottom));
-            d.Children.Add(Ui.Stack(Ui.Text(name, 18, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; }), Ui.Text(left == 0 ? "aujourd'hui" : left == 1 ? "demain" : "dans " + left + " jours", 14).With(t => t.Margin = new Thickness(0, 3, 0, 0))).With(s => { s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(2, 0, 0, 0); })); return d;
+            d.Children.Add(Ui.Stack(Ui.Text(name, 17, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; }), Ui.Text(left == 0 ? "aujourd'hui" : left == 1 ? "demain" : "dans " + left + " jours", 14).With(t => t.Margin = new Thickness(0, 3, 0, 0))).With(s => { s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(2, 0, 0, 0); })); return d;
         });
 
         // ------------------------------------------------------------------ Météo
@@ -343,17 +343,17 @@ namespace Docks
         }
         static (UIElement, Action) Hours() => Outside(() => DateTime.Now.Hour, () =>
         {
-            var h = Weather.ByHour; var top = new DockPanel { Margin = new Thickness(2, -2, 2, 8) }; top.Children.Add(Side(Num(Weather.Degrees(Weather.Now.Temp), 17), Dock.Right)); top.Children.Add(Ui.Text(S.City.Name, 14, true)); var row = new UniformGrid { Rows = 1 }; int from = h?.Dates == null ? -1 : Array.FindIndex(h.Dates, t => DateTime.TryParse(t, out var x) && x > Weather.Local);
+            var h = Weather.ByHour; var top = new DockPanel { Margin = new Thickness(2, -2, 2, 8) }; top.Children.Add(Side(Num(Weather.Degrees(Weather.Now.Temp), 17), Dock.Right)); top.Children.Add(Ui.Text(S.City.Name, 13, true)); var row = new UniformGrid { Rows = 1 }; int from = h?.Dates == null ? -1 : Array.FindIndex(h.Dates, t => DateTime.TryParse(t, out var x) && x > Weather.Local);
             if (from < 0) return Empty("\uE753", "Météo indisponible");
             for (int i = from; i < from + 6 && i < h.Dates.Length && i < (h.Temps?.Length ?? 0) && i < (h.Codes?.Length ?? 0); i++)
-            { var s = Ui.Stack(Ui.Text(DateTime.Parse(h.Dates[i]).Hour + " h", 12, false, "Fg2"), Weather.Icon(h.Codes[i] ?? 0, h.IsDay != null && i < h.IsDay.Length && h.IsDay[i] == 0, 30), Ui.Text(h.Temps[i] is double v ? Weather.Degrees(v) : "–", 14, true)); foreach (FrameworkElement x in s.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 3, 0, 3); } row.Children.Add(s); }
+            { var s = Ui.Stack(Ui.Text(DateTime.Parse(h.Dates[i]).Hour + " h", 12, false, "Fg2"), Weather.Icon(h.Codes[i] ?? 0, h.IsDay != null && i < h.IsDay.Length && h.IsDay[i] == 0, 30), Ui.Text(h.Temps[i] is double v ? Weather.Degrees(v) : "–", 13, true)); foreach (FrameworkElement x in s.Children) { x.HorizontalAlignment = HorizontalAlignment.Center; x.Margin = new Thickness(0, 3, 0, 3); } row.Children.Add(s); }
             return Ui.Stack(top, row);
         });
         static (UIElement, Action) Air() => Outside(() => 0, () =>
         {
             var n = Weather.Now; var s = new UniformGrid { Columns = 1, Rows = 3 };
             foreach (var (glyph, name, v) in new[] { ("\uE9CA", "Ressenti", n.Feels is double f ? Weather.Degrees(f) : "–"), ("\uEBE7", "Vent", n.Wind is double w ? Math.Round(w) + " km/h" : "–"), ("\uEB42", "Humidité", n.Humidity is double h ? Math.Round(h) + " %" : "–") })
-            { var d = new DockPanel(); d.Children.Add(Ui.Glyph(glyph, 17, "Accent").With(g => { g.Width = 24; g.Margin = new Thickness(0, 0, 8, 0); })); d.Children.Add(Ui.Stack(Ui.Text(v, 16, true), Ui.Text(name, 11, false, "Fg2")).With(x => x.VerticalAlignment = VerticalAlignment.Center)); s.Children.Add(d); }
+            { var d = new DockPanel(); d.Children.Add(Ui.Glyph(glyph, 17, "Accent").With(g => { g.Width = 24; g.Margin = new Thickness(0, 0, 8, 0); })); d.Children.Add(Ui.Stack(Ui.Text(v, 15, true), Ui.Text(name, 11, false, "Fg2")).With(x => x.VerticalAlignment = VerticalAlignment.Center)); s.Children.Add(d); }
             return s;
         });
         static (UIElement, Action) Sun() => Outside(() => DateTime.Now.ToString("HH:mm"), () =>
@@ -534,7 +534,7 @@ namespace Docks
         });
         static UIElement NotePage(PanelWindow w)
         {
-            var b = Field("Note", S.Note ?? "", t => { S.Note = t; Widgets.Tick(); }); b.AcceptsReturn = true; b.TextWrapping = TextWrapping.Wrap; b.Height = 220; b.FontSize = 14; b.VerticalContentAlignment = VerticalAlignment.Top; b.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; AutomationProperties.SetAutomationId(b, "note-text"); w.Closed += (s, e) => Settings.Save(); return Ui.Stack(Ui.Title("Note"), b).With(s => s.Width = 340);
+            var b = Field("Note", S.Note ?? "", t => { S.Note = t; Widgets.Tick(); }); b.AcceptsReturn = true; b.TextWrapping = TextWrapping.Wrap; b.Height = 220; b.FontSize = 13; b.VerticalContentAlignment = VerticalAlignment.Top; b.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; AutomationProperties.SetAutomationId(b, "note-text"); w.Closed += (s, e) => Settings.Save(); return Ui.Stack(Ui.Title("Note"), b).With(s => s.Width = 340);
         }
 
         static List<Job> Jobs => S.Jobs ?? (S.Jobs = new List<Job>());
@@ -554,7 +554,7 @@ namespace Docks
             void Fill(bool save = true)
             {
                 if (save) { Settings.Save(); Widgets.Tick(); } list.Children.Clear();
-                foreach (var j in Jobs.ToList()) { var l = new DockPanel { Margin = new Thickness(4, 1, 4, 1) }; l.Children.Add(Side(Tick_(j, () => Fill()), Dock.Left)); l.Children.Add(Side(Ui.Icon("\uE711", "Retirer " + j.Text, () => { Jobs.Remove(j); Fill(); }, 10), Dock.Right)); l.Children.Add(Ui.Text(j.Text, 14, false, j.Done ? "Fg2" : "Fg").With(x => { x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(8, 4, 0, 4); if (j.Done) x.TextDecorations = TextDecorations.Strikethrough; })); list.Children.Add(l); }
+                foreach (var j in Jobs.ToList()) { var l = new DockPanel { Margin = new Thickness(4, 1, 4, 1) }; l.Children.Add(Side(Tick_(j, () => Fill()), Dock.Left)); l.Children.Add(Side(Ui.Icon("\uE711", "Retirer " + j.Text, () => { Jobs.Remove(j); Fill(); }, 10), Dock.Right)); l.Children.Add(Ui.Text(j.Text, 13, false, j.Done ? "Fg2" : "Fg").With(x => { x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(8, 4, 0, 4); if (j.Done) x.TextDecorations = TextDecorations.Strikethrough; })); list.Children.Add(l); }
             }
         }
 
@@ -600,7 +600,7 @@ namespace Docks
             "Les petits ruisseaux font les grandes rivières.", "Il n'est jamais trop tard pour bien faire.", "À cœur vaillant, rien d'impossible.", "Vouloir, c'est pouvoir.", "Patience et longueur de temps font plus que force ni que rage.", "Tout vient à point à qui sait attendre.", "Un tiens vaut mieux que deux tu l'auras.", "Qui sème le vent récolte la tempête.", "Les bons comptes font les bons amis.", "L'appétit vient en mangeant.",
             "Il faut battre le fer pendant qu'il est chaud.", "Aux grands maux, les grands remèdes.", "Le monde appartient à ceux qui se lèvent tôt.", "On n'est jamais si bien servi que par soi-même.", "Pierre qui roule n'amasse pas mousse.", "Loin des yeux, loin du cœur.", "Plus on est de fous, plus on rit.", "À chaque jour suffit sa peine.", "La fortune sourit aux audacieux.", "Une hirondelle ne fait pas le printemps.", "Quand on veut, on peut.",
         };
-        static (UIElement, Action) Proverb() => Live(() => DateTime.Today, () => { var d = new DockPanel(); d.Children.Add(Side(Cap("Proverbe du jour", "Indigo"), Dock.Top)); d.Children.Add(Ui.Text(proverbs[DateTime.Today.DayOfYear % proverbs.Length], 20, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; t.Margin = new Thickness(2, 0, 4, 0); })); return d; });
+        static (UIElement, Action) Proverb() => Live(() => DateTime.Today, () => { var d = new DockPanel(); d.Children.Add(Side(Cap("Proverbe du jour", "Indigo"), Dock.Top)); d.Children.Add(Ui.Text(proverbs[DateTime.Today.DayOfYear % proverbs.Length], 17, true).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; t.Margin = new Thickness(2, 0, 4, 0); })); return d; });
 
         static readonly Random chance = new Random(); static int pips = 5;
         static (UIElement, Action) Dice()
@@ -613,7 +613,7 @@ namespace Docks
         static int Drunk { get => S.WaterDay == DateTime.Today.ToString("yyyy-MM-dd") ? S.Water : 0; set { S.Water = Math.Max(0, value); S.WaterDay = DateTime.Today.ToString("yyyy-MM-dd"); Settings.Save(); } }
         static (UIElement, Action) Water()
         {
-            var dial = new Dial { Thick = 7 }; var n = Mid(Num("", 23)); Action tick = null; var root = Mid(Ui.Stack(Around(dial, 86, Mid(Ui.Stack(n, Mid(Ui.Text("verres d'eau", 9.5, false, "Fg2"))))), Keys(Key("\uE738", "Un verre de moins", () => { Drunk--; tick(); }), Key("\uE710", "Un verre d'eau", () => { Drunk++; tick(); })).With(k => k.Margin = new Thickness(0, 8, 0, -2))));
+            var dial = new Dial { Thick = 7 }; var n = Mid(Num("", 23)); Action tick = null; var root = Mid(Ui.Stack(Around(dial, 86, Mid(Ui.Stack(n, Mid(Ui.Text("verres d'eau", 10, false, "Fg2"))))), Keys(Key("\uE738", "Un verre de moins", () => { Drunk--; tick(); }), Key("\uE710", "Un verre d'eau", () => { Drunk++; tick(); })).With(k => k.Margin = new Thickness(0, 8, 0, -2))));
             tick = () => { Anim.Say(n, Drunk + "/" + Goal_); dial.Set(Drunk / (double)Goal_, "Accent"); }; return (root, tick);
         }
     }

@@ -162,7 +162,7 @@ namespace Docks
         void Arrange(bool first)
         {
             canvas.Children.Clear(); int n = items.Count;
-            if (n == 0) { var t = Ui.Text("Aucune fenêtre ouverte", 20); t.Foreground = Brushes.White; canvas.Children.Add(t); t.Measure(new Size(9999, 9999)); Canvas.SetLeft(t, (Screen.Bounds.Width / k - t.DesiredSize.Width) / 2); Canvas.SetTop(t, Screen.Bounds.Height / k / 2 - 14); return; }
+            if (n == 0) { var t = Ui.Text("Aucune fenêtre ouverte", 22); t.Foreground = Brushes.White; canvas.Children.Add(t); t.Measure(new Size(9999, 9999)); Canvas.SetLeft(t, (Screen.Bounds.Width / k - t.DesiredSize.Width) / 2); Canvas.SetTop(t, Screen.Bounds.Height / k / 2 - 14); return; }
             var a = Screen.WorkingArea; double margin = 36 * k, gap = 34 * k, cap = 34 * k, W = a.Width - 2 * margin, H = a.Height - 2 * margin, x0 = a.Left - Screen.Bounds.Left + margin, y0 = a.Top - Screen.Bounds.Top + margin;
             // Les petites fenêtres sont un peu moins réduites que les grandes : elles restent lisibles.
             double mean = items.Average(i => (double)i.Size.cx * i.Size.cy); double F(Item i) => Math.Pow(mean / ((double)i.Size.cx * i.Size.cy), .2);

@@ -60,7 +60,7 @@ namespace Docks
         // ---- Ce qui est choisi : des chemins, pour que le choix survive à une relecture
         readonly HashSet<string> picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int at = -1, from = -1; static HashSet<string> cut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        readonly StackPanel places = new StackPanel { Margin = new Thickness(12, 0, 12, 12) }, crumbs = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock title = Ui.Text("", 17, true), count = Ui.Text("", 12, false, "Fg2"), note = Ui.Text("", 15, false, "Fg2");
+        readonly StackPanel places = new StackPanel { Margin = new Thickness(8, 0, 8, 8) }, crumbs = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock title = Ui.Text("", 15, true), count = Ui.Text("", 12, false, "Fg2"), note = Ui.Text("", 15, false, "Fg2");
         readonly TextBox search = new TextBox { Style = (Style)Application.Current.Resources["Field"], Width = 190 }; readonly Button back, forth, look;
         readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; readonly Canvas field = new Canvas { Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = null, AllowDrop = true, ClipToBounds = true };
         readonly Dictionary<int, Cell> cells = new Dictionary<int, Cell>(); readonly Grid heads = new Grid { Height = 28, Margin = new Thickness(Pad + 8, 0, Pad + 24, 0) };
@@ -70,13 +70,13 @@ namespace Docks
         {
             MinWidth = 720; MinHeight = 380;
             Button Tool(string glyph, string name, string id, Action click) { var b = Ui.Icon(glyph, name, click, 14); b.Focusable = false; b.ToolTip = name; AutomationProperties.SetAutomationId(b, "files-" + id); WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
-            var side = new DockPanel(); var top = Ui.Text("Fichiers", 17, true); top.Margin = new Thickness(22, 15, 12, 14); DockPanel.SetDock(top, Dock.Top); side.Children.Add(top); side.Children.Add(new ScrollViewer { Content = places, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+            var side = new Border { Padding = new Thickness(0, 38, 0, 0), Child = new ScrollViewer { Content = places, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
 
             back = Tool("\uE76B", "Précédent", "back", () => Step(past, next)); forth = Tool("\uE76C", "Suivant", "next", () => Step(next, past)); look = Tool("\uE8FD", "Liste", "view", () => { S.FilesList = !S.FilesList; Settings.Save(); foreach (var f in open) f.Looks(); });
-            var hint = Ui.Text("Rechercher", 13, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(12, 0, 0, 0); var ask = new Grid { Margin = new Thickness(8, 0, 0, 0) }; ask.Children.Add(search); ask.Children.Add(hint); AutomationProperties.SetName(search, "Rechercher dans ce dossier"); AutomationProperties.SetAutomationId(search, "files-find"); WindowChrome.SetIsHitTestVisibleInChrome(ask, true);
-            var bar = new DockPanel { Height = 48, Margin = new Thickness(12, 4, 136, 0) }; foreach (var b in new UIElement[] { back, forth }) bar.Children.Add(b);
-            foreach (var b in new UIElement[] { ask, Tool("\uE712", "Plus", "more", () => Menu(null)), Tool("\uE8F4", "Nouveau dossier", "new", NewFolder), look }) { DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
-            title.Margin = new Thickness(10, 0, 10, 0); AutomationProperties.SetAutomationId(title, "files-title"); bar.Children.Add(title);
+            var hint = Ui.Text("Rechercher", 13, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(12, 0, 0, 0); var ask = new Grid { Margin = new Thickness(10, 0, 0, 0) }; ask.Children.Add(search); ask.Children.Add(hint); AutomationProperties.SetName(search, "Rechercher dans ce dossier"); AutomationProperties.SetAutomationId(search, "files-find"); WindowChrome.SetIsHitTestVisibleInChrome(ask, true);
+            var bar = new DockPanel { Height = 48, Margin = new Thickness(14, 4, 14, 0) }; bar.Children.Add(Ui.Bunch(back, forth));
+            foreach (var b in new UIElement[] { ask, Ui.Bunch(look, Tool("\uE8F4", "Nouveau dossier", "new", NewFolder), Tool("\uE712", "Plus", "more", () => Menu(null))) }) { DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
+            title.Margin = new Thickness(14, 0, 14, 0); AutomationProperties.SetAutomationId(title, "files-title"); bar.Children.Add(title);
 
             var foot = new DockPanel { Height = 32, Margin = new Thickness(14, 0, 18, 0) }; DockPanel.SetDock(count, Dock.Right); foot.Children.Add(count); foot.Children.Add(crumbs); crumbs.ClipToBounds = true; AutomationProperties.SetAutomationId(count, "files-count");
             Heads(); view.Content = field; note.HorizontalAlignment = HorizontalAlignment.Center; note.IsHitTestVisible = false; var middle = new Grid(); middle.Children.Add(view); middle.Children.Add(note);
@@ -199,7 +199,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Les cases : seules celles qu'on voit existent
 
-        const double Pad = 14, BoxW = 116, BoxH = 124, LineH = 32;
+        const double Pad = 14, BoxW = 116, BoxH = 124, LineH = 28;
         double wide; int across = 1; bool List_ => S.FilesList;
         Rect Spot_(int i) => List_ ? new Rect(Pad, i * LineH + 2, Math.Max(100, wide - 2 * Pad), LineH) : new Rect(Pad + i % across * (wide - 2 * Pad) / across, 4 + i / across * BoxH, (wide - 2 * Pad) / across, BoxH);
 
@@ -236,10 +236,10 @@ namespace Docks
         /// <summary>Une case : la vignette et le nom, ou une ligne avec la date, la taille et le type.</summary>
         class Cell : Button
         {
-            public readonly Entry E; public readonly int At; public readonly TextBlock Name_; public ImageSource Picture; readonly Finder f;
+            public readonly Entry E; public readonly int At; public readonly TextBlock Name_; public readonly Border Back, Tag_; public ImageSource Picture; readonly Finder f;
             public Cell(Finder f, Entry e, int at, bool line)
             {
-                this.f = f; E = e; At = at; Style = (Style)Application.Current.Resources["Row"]; Focusable = false; MinHeight = 0; AutomationProperties.SetName(this, e.Name); AutomationProperties.SetAutomationId(this, "file");
+                this.f = f; E = e; At = at; Style = (Style)Application.Current.Resources[line ? "Row" : "Bare"]; Focusable = false; MinHeight = 0; AutomationProperties.SetName(this, e.Name); AutomationProperties.SetAutomationId(this, "file");
                 if (line)
                 {
                     Padding = new Thickness(8, 0, 16, 0); var g = new Grid(); foreach (var w in new[] { new GridLength(1, GridUnitType.Star), new GridLength(150), new GridLength(80), new GridLength(90) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
@@ -249,10 +249,12 @@ namespace Docks
                 }
                 else
                 {
-                    const double Room = 100; Padding = new Thickness(0, 9, 0, 0); VerticalContentAlignment = VerticalAlignment.Top; HorizontalContentAlignment = HorizontalAlignment.Center; ToolTip = e.Name.Length > 24 ? e.Name : null; Own(out var own);
+                    const double Room = 100; Padding = new Thickness(0, 5, 0, 0); VerticalContentAlignment = VerticalAlignment.Top; HorizontalContentAlignment = HorizontalAlignment.Center; ToolTip = e.Name.Length > 24 ? e.Name : null; Own(out var own);
                     FrameworkElement pic; if (own != null) { Picture = own; var i = new Image { Source = own, Width = 68, Height = 66 }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); pic = i; } else pic = Thumbs.Show(e.Path, i => Picture = i, () => Parent != null);
-                    pic.Margin = new Thickness(0, 0, 0, 6);
-                    Name_ = Ui.Text(Thumbs.Short(e.Name, Room, 12), 12).With(t => { t.Width = Room; t.Height = 32; t.LineHeight = 16; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; }); Content = Ui.Stack(pic, Name_);
+                    // Comme sur Mac : un fond gris derrière l'image, et le nom dans une pastille bleue.
+                    Back = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(5, 4, 5, 4), Margin = new Thickness(0, 0, 0, 2), Child = pic, HorizontalAlignment = HorizontalAlignment.Center };
+                    Name_ = Ui.Text(Thumbs.Short(e.Name, Room, 12), 12).With(t => { t.MaxWidth = Room; t.LineHeight = 16; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; });
+                    Tag_ = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Child = Name_, HorizontalAlignment = HorizontalAlignment.Center }; Content = Ui.Stack(Back, Tag_);
                 }
                 PreviewMouseLeftButtonDown += (s, a) => { a.Handled = true; f.Down(this, a); }; PreviewMouseLeftButtonUp += (s, a) => f.Up_(this); PreviewMouseMove += (s, a) => f.Pull(this, a);
                 PreviewMouseRightButtonDown += (s, a) => { f.field.Focus(); if (!f.picked.Contains(E.Path)) f.Pick(At, false, false); }; MouseRightButtonUp += (s, a) => { a.Handled = true; f.Menu(E); };
@@ -284,7 +286,8 @@ namespace Docks
         }
         void Mark(Cell c)
         {
-            bool on = picked.Contains(c.E.Path); if (on) c.SetResourceReference(BackgroundProperty, "Accent"); else c.ClearValue(BackgroundProperty); c.Opacity = cut.Contains(c.E.Path) ? .45 : 1; AutomationProperties.SetItemStatus(c, on ? "choisi" : "");
+            bool on = picked.Contains(c.E.Path); void Paint(FrameworkElement e, DependencyProperty p, string key) { if (on) e.SetResourceReference(p, key); else e.ClearValue(p); }
+            if (c.Back == null) Paint(c, BackgroundProperty, "Accent"); else { Paint(c.Back, Border.BackgroundProperty, "FillHover"); Paint(c.Tag_, Border.BackgroundProperty, "Accent"); } c.Opacity = cut.Contains(c.E.Path) ? .45 : 1; AutomationProperties.SetItemStatus(c, on ? "choisi" : "");
             if (on) { c.Name_.Foreground = Brushes.White; } else c.Name_.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
         }
         List<Entry> Chosen => seen.Where(e => picked.Contains(e.Path)).ToList();
@@ -449,7 +452,7 @@ namespace Docks
 
             void Add(string name, string glyph, string path, bool own)
             {
-                var b = Ui.Row(glyph, name, () => { Go(path); field.Focus(); }, null, "Accent"); b.Tag = path; b.Focusable = false; b.MinHeight = 34; b.Margin = new Thickness(0, 0, 0, 1); AutomationProperties.SetAutomationId(b, "place"); Accept(b, () => Clean(path)); places.Children.Add(b);
+                var b = Ui.Row(glyph, name, () => { Go(path); field.Focus(); }, null, "Accent"); b.Tag = path; b.Focusable = false; b.MinHeight = 30; b.Margin = new Thickness(0, 0, 0, 1); AutomationProperties.SetAutomationId(b, "place"); Accept(b, () => Clean(path)); places.Children.Add(b);
                 b.MouseRightButtonUp += (s, e) => { e.Handled = true; var l = new List<(string, Action)> { ("Ouvrir", () => Go(path)), ("Ouvrir dans une nouvelle fenêtre", () => Another(path)) }; if (own) { l.Add((null, null)); l.Add(("Retirer des favoris", () => { S.FilesPlaces.RemoveAll(p => Same(p, path)); Settings.Save(); foreach (var f in open) f.Places(); })); } PanelWindow.AtMouse(w => Ui.Menu(w, l.ToArray())); };
             }
         }

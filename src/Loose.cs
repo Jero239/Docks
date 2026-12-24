@@ -46,11 +46,10 @@ namespace Docks
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "loose-tray"); AutomationProperties.SetName(this, "Étagère"); new WindowInteropHelper(this).Owner = backdrop.Hwnd;
 
             Button Small(string glyph, string name, string id, Action run) { var b = Ui.Icon(glyph, name, run, 12); b.Width = 28; b.MinHeight = 28; AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, System.Windows.Controls.Dock.Right); return b; }
-            var head = new DockPanel { Margin = new Thickness(0, -4, -4, 6), Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; head.Children.Add(Small("\uE711", "Fermer", "loose-close", Shut)); head.Children.Add(Small("\uE90D", "Remettre dans le dock", "loose-dock", Dock));
-            head.Children.Add(Ui.Text("Étagère", 14, true).With(t => { t.Margin = new Thickness(8, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(t, "loose-head"); }));
+            var head = new DockPanel { Margin = new Thickness(0, -4, -4, 6), Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; var shut = Ui.Cross("Fermer", Shut); shut.Cursor = Cursors.Arrow; shut.Margin = new Thickness(8, 0, 2, 0); AutomationProperties.SetAutomationId(shut, "loose-close"); head.Children.Add(shut); head.Children.Add(Small("\uE90D", "Remettre dans le dock", "loose-dock", Dock));
+            head.Children.Add(Ui.Text("Étagère", 13, true).With(t => { t.Margin = new Thickness(8, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(t, "loose-head"); }));
             var (body, update) = Panels.Shelved(null, dock, 2); fill = update;
-            var card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12), Child = Ui.Stack(head, body) }; card.SetResourceReference(Border.BackgroundProperty, "PanelTint"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            var outer = new Border { CornerRadius = new CornerRadius(19), BorderThickness = new Thickness(1), Child = card }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            var (outer, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(Metric.Gap)); card.Child = Ui.Stack(head, body); Content = outer;
 
             void Lit(bool on) => card.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "Stroke");
             DragOver += (s, e) => { e.Handled = true; e.Effects = DockWindow.Offer(e); Lit(e.Effects != DragDropEffects.None); }; DragLeave += (s, e) => Lit(false);
@@ -80,7 +79,7 @@ namespace Docks
             if (gone || hwnd == IntPtr.Zero || ActualWidth < 1) return; k = Native.GetDpiForWindow(hwnd) / 96.0; int w = (int)Math.Ceiling(ActualWidth * k), h = (int)Math.Ceiling(ActualHeight * k);
             var a = WinForms.Screen.FromPoint(new System.Drawing.Point(x + w / 2, y + (int)(20 * k))).WorkingArea; x = Math.Max(a.Left, Math.Min(a.Right - w, x)); y = Math.Max(a.Top, Math.Min(a.Bottom - h, y));
             at = new System.Drawing.Rectangle(x, y, w, h); Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            backdrop.Place(new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h }); backdrop.SetShape(k, k, w - 2 * k, h - 2 * k, 18 * k); if (IsVisible) Widgets.Cover(this, at);
+            backdrop.Place(new RECT { Left = x, Top = y, Right = x + w, Bottom = y + h }); backdrop.SetShape(k, k, w - 2 * k, h - 2 * k, Metric.Panel * k); if (IsVisible) Widgets.Cover(this, at);
         }
 
         POINT? grip; POINT from;

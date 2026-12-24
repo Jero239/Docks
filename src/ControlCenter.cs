@@ -39,25 +39,25 @@ namespace Docks
             if (Has("mixer")) root.Children.Add(Mixer(w));
             if (Has("perf")) root.Children.Add(Performance(w));
 
-            var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, -4) };
-            var set = Link("\uE713", "Réglages", "cc-settings", () => { w.Dismiss(); Prefs.Open(dock); }); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
-            if (Has("power")) foot.Children.Add(Link("\uE7E8", "Veille et arrêt", "cc-power", () => Go(x => Panels.PowerMenu(x, dock.Handle))));
+            var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, 0) };
+            var set = Foot("\uE713", "Réglages", "cc-settings", () => { w.Dismiss(); Prefs.Open(dock); }); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
+            if (Has("power")) foot.Children.Add(Foot("\uE7E8", "Veille et arrêt", "cc-power", () => Go(x => Panels.PowerMenu(x, dock.Handle))));
             root.Children.Add(foot);
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
         public static UIElement Page(PanelWindow w, string from, Action goBack, Func<PanelWindow, UIElement> build)
         {
-            var d = new DockPanel(); var back = Ui.Row("\uE76B", from, goBack, null, "Accent"); back.Margin = new Thickness(0, 0, 0, 4);
-            AutomationProperties.SetAutomationId(back, "cc-back");
-            DockPanel.SetDock(back, Dock.Top); d.Children.Add(back); d.Children.Add(build(w)); d.Tag = PanelWindow.Deep; return d;
+            // Le rond du retour, et le titre de la page à sa droite (Ui.Title se décale tout seul).
+            var back = Ui.Icon("\uE76B", from, goBack, 12); back.Width = 28; back.HorizontalAlignment = HorizontalAlignment.Left; back.VerticalAlignment = VerticalAlignment.Top; back.SetResourceReference(Control.BackgroundProperty, "Fill"); AutomationProperties.SetAutomationId(back, "cc-back");
+            return new Grid { Tag = PanelWindow.Deep, Children = { build(w), back } };
         }
 
         // ------------------------------------------------------------------ Briques
 
         static Border Card(UIElement c, double pad = 10)
         {
-            var b = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(pad), Margin = new Thickness(0, 0, 0, 8), Child = c };
+            var b = new Border { CornerRadius = new CornerRadius(Metric.Card), Padding = new Thickness(pad), Margin = new Thickness(0, 0, 0, 8), Child = c };
             b.SetResourceReference(Border.BackgroundProperty, "Card"); return b;
         }
 
@@ -79,12 +79,11 @@ namespace Docks
             }
         }
 
-        static Button Link(string glyph, string text, string id, Action click)
+        static Button Link(string glyph, string text, string id, Action click) => Plain(Ui.Text(text, 12, false, "Fg2"), text, id, click);
+        /// <summary>Les boutons du bas, en gélule.</summary>
+        static Button Foot(string glyph, string text, string id, Action click)
         {
-            var s = new StackPanel { Orientation = Orientation.Horizontal };
-            if (glyph != null) s.Children.Add(Ui.Glyph(glyph, 13, "Link").With(x => x.Margin = new Thickness(0, 0, 6, 0)));
-            s.Children.Add(Ui.Text(text, 12, false, "Link"));
-            return Plain(s, text, id, click);
+            var b = Ui.Pill("", click); b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(glyph, 13).With(x => x.Margin = new Thickness(0, 0, 7, 0)), Ui.Text(text, 12) } }; AutomationProperties.SetName(b, text); AutomationProperties.SetAutomationId(b, id); return b;
         }
         static Button Plain(UIElement content, string name, string id, Action click)
         {

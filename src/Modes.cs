@@ -114,7 +114,7 @@ namespace Docks
 
         static UIElement Edit(PanelWindow w, Mode m)
         {
-            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) };
+            var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) }; root.Children.Add(Ui.Title("Mode " + m.Name));
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Margin = new Thickness(0, 0, 0, 4) }; AutomationProperties.SetName(name, "Nom du mode");
             name.TextChanged += (s, e) => { if (name.Text.Trim() != "") { m.Name = name.Text.Trim(); Settings.Save(); } }; root.Children.Add(name);
             Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v);
@@ -124,13 +124,8 @@ namespace Docks
 
             void Choice(string text, Func<bool?> get, Action<bool?> set)
             {
-                var row = new StackPanel(); root.Children.Add(Ui.Head(text)); root.Children.Add(row); Fill();
-                void Fill()
-                {
-                    var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(8, 0, 8, 4) }; row.Children.Clear(); row.Children.Add(g);
-                    foreach (var (v, label) in new (bool?, string)[] { (null, "Ne pas changer"), (true, "Oui"), (false, "Non") })
-                        g.Children.Add(Ui.Pill(label, () => { set(v); Settings.Save(); Fill(); }, get() == v ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 4, 0); b.Padding = new Thickness(4); b.FontSize = 12; AutomationProperties.SetName(b, text + " : " + label); }));
-                }
+                var all = new bool?[] { null, true, false }; root.Children.Add(Ui.Head(text));
+                root.Children.Add(new Segments(new[] { "Ne pas changer", "Oui", "Non" }, Array.IndexOf(all, get()), i => { set(all[i]); Settings.Save(); }, n => (text + " : " + n, null), 4, true) { Margin = new Thickness(8, 0, 8, 4) });
             }
             void Amount(string text, Func<int?> get, Action<int?> set)
             {

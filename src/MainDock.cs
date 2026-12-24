@@ -243,7 +243,7 @@ namespace Docks
         readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
         readonly Border glass = new Border { BorderThickness = new Thickness(1) }, outer = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
-        readonly Border bubble = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
+        readonly Border bubble = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
         readonly Stopwatch clock = Stopwatch.StartNew();
         IntPtr hwnd; double px = 1, size = 42, zoom, zoomGoal, slide, slideGoal, mouseX, lastFrame; bool rendering, placed, hidden, dragging, tearing; Tile hover, pressed, notice; double noticeEnd; Point pressAt, dragAt;
@@ -579,7 +579,7 @@ namespace Docks
         static bool Slim => Settings.Current.MainSize < 36;
         public static double Wide => Slim ? Weather.Now == null ? 4.2 : 5.8 : Weather.Now == null ? 1.85 : 2.75;
         readonly StackPanel sky = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Visibility = Visibility.Collapsed }; string seen;
-        readonly TextBlock hour = Ui.Text("", 25, true), date = Ui.Text("", 17);
+        readonly TextBlock hour = Ui.Text("", 26, true), date = Ui.Text("", 17);
         public TimeFace() { Orientation = Orientation.Horizontal; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; hour.HorizontalAlignment = date.HorizontalAlignment = HorizontalAlignment.Center; hour.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); Children.Add(sky); Children.Add(both); both.Children.Add(hour); both.Children.Add(date); Update(); }
         readonly StackPanel both = new StackPanel(); bool? thin;
         public void Update()

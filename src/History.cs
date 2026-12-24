@@ -116,7 +116,7 @@ namespace Docks
                 var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 7, 8, 8) }; AutomationProperties.SetName(b, p.Title + ". " + p.Text); AutomationProperties.SetAutomationId(b, "past");
                 b.Click += (s, e) => { if (!p.Opens) return; w.Dismiss(); p.Run(); }; b.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Delete) { Remove(p); Fill(); } };
                 var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.Children.Add(b);
-                var x = Ui.Icon("\uE711", "Effacer", () => { Remove(p); Fill(); }, 10); x.Width = 28; x.Focusable = false; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(0, 4, 0, 0); Grid.SetColumn(x, 1); g.Children.Add(x); return g;
+                var x = Ui.Cross("Effacer", () => { Remove(p); Fill(); }); x.Focusable = false; x.VerticalAlignment = VerticalAlignment.Top; x.Margin = new Thickness(4, 6, 2, 0); Grid.SetColumn(x, 1); g.Children.Add(x); return g;
             }
         }
     }

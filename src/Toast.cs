@@ -35,9 +35,9 @@ namespace Docks
         readonly Action seen; protected override void Pushed() => seen?.Invoke();
         protected override void Gone() { timer.Stop(); open.Remove(this); Widgets.Cover(this, null); Arrange(); }
 
-        Toast(UIElement icon, string title, string text, Action click, string from, Action seen) : base("notif", title + ". " + text, new Thickness(12, 10, 8, 10))
+        Toast(UIElement icon, string title, string text, Action click, string from, Action seen) : base("notif", title + ". " + text, new Thickness(12, 10, 10, 10))
         {
-            this.seen = seen; var close = Ui.Icon("\uE711", "Fermer la notification", () => { Pushed(); Dismiss(true); }, 10); close.Width = 26; close.MinHeight = 26; close.VerticalAlignment = VerticalAlignment.Top;
+            this.seen = seen; var close = Ui.Cross("Fermer la notification", () => { Pushed(); Dismiss(true); }); close.VerticalAlignment = VerticalAlignment.Top;
             var t = Ui.Text(title, 13, true); var d = Ui.Wrap(text, "Fg2"); d.Margin = new Thickness(0, 2, 0, 0); d.MaxHeight = 50; d.TextTrimming = TextTrimming.CharacterEllipsis;
             if (text == "") d.Visibility = Visibility.Collapsed;
             var texts = Ui.Stack(string.IsNullOrEmpty(from) ? null : Ui.Text(from, 11, false, "Fg2"), t, d); texts.VerticalAlignment = VerticalAlignment.Center; texts.Margin = new Thickness(12, 0, 6, 0);

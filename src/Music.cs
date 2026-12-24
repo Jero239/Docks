@@ -93,7 +93,7 @@ namespace Docks
                 var t = await Read(); if (!first && t == shown) return; first = false; shown = t; root.Children.Clear();
                 if (t == null) { root.Children.Add(Ui.Wrap("Rien en lecture.")); return; }
                 root.Children.Add(Picture(t, Side, 14));
-                foreach (var x in new[] { Ui.Text(t.Title, 14, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
+                foreach (var x in new[] { Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
                 root.Children.Add(Buttons(t, 40).With(b => b.Margin = new Thickness(0, 8, 0, 0)));
             }
             Update(); w.Refresh += Update; return root;

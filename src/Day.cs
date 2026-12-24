@@ -131,7 +131,7 @@ namespace Docks
         public void Update()
         {
             time.Update(); var w = Weather.Now; var k = w == null ? "" : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == key) return; key = k; under.Children.Clear(); if (w == null) return;
-            under.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 15)); under.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 12.5, true).With(t => t.Margin = new Thickness(3, 0, 0, 0)));
+            under.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 15)); under.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 12, true).With(t => t.Margin = new Thickness(3, 0, 0, 0)));
         }
     }
 
@@ -141,11 +141,11 @@ namespace Docks
         public static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
         public static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], French) + s.Substring(1);
         public static string Label() => Cap(DateTime.Now.ToString("dddd d MMMM", French)) + (Weather.Now == null ? "" : $"  ·  {Settings.Current.City?.Name}, {Weather.Degrees(Weather.Now.Temp)}");
-        static Border Card(UIElement c) { var b = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0), Child = c }; b.SetResourceReference(Border.BackgroundProperty, "Card"); return b; }
+        static Border Card(UIElement c) { var b = new Border { CornerRadius = new CornerRadius(Metric.Card), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 8, 0, 0), Child = c }; b.SetResourceReference(Border.BackgroundProperty, "Card"); return b; }
 
         public static UIElement Panel(PanelWindow w)
         {
-            var root = new StackPanel { Width = 310 }; var time = Ui.Text("", 36, true); time.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); time.Margin = new Thickness(8, -4, 8, 0); var date = Ui.Text("", 14, false, "Fg2"); date.Margin = new Thickness(9, 0, 8, 2); AutomationProperties.SetAutomationId(time, "day-time");
+            var root = new StackPanel { Width = 310 }; var time = Ui.Text("", 36, true); time.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); time.Margin = new Thickness(8, -4, 8, 0); var date = Ui.Text("", 13, false, "Fg2"); date.Margin = new Thickness(9, 0, 8, 2); AutomationProperties.SetAutomationId(time, "day-time");
             var sky = Card(null); AutomationProperties.SetAutomationId(sky, "weather"); object drawn = null; DateTime today = default; int off = 0; var month = Card(null);
             void Tick()
             {
@@ -161,7 +161,7 @@ namespace Docks
         {
             var city = Settings.Current.City; void Choose() => w.Navigate(x => ControlCenter.Page(x, "Heure et météo", () => x.Navigate(Panel), Cities));
             if (city == null) return Ui.Row("\uE707", "Choisir ma ville pour la météo…", Choose).With(b => b.Margin = new Thickness(-8, -5, -8, -5));
-            var name = new Button { Content = Ui.Text(city.Name, 14, true), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 2, 6, 2), MinHeight = 24, Margin = new Thickness(-6, -4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }; name.Click += (s, e) => Choose(); AutomationProperties.SetName(name, "Changer de ville : " + city.Name); AutomationProperties.SetAutomationId(name, "city");
+            var name = new Button { Content = Ui.Text(city.Name, 13, true), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 2, 6, 2), MinHeight = 24, Margin = new Thickness(-6, -4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }; name.Click += (s, e) => Choose(); AutomationProperties.SetName(name, "Changer de ville : " + city.Name); AutomationProperties.SetAutomationId(name, "city");
             var now = Weather.Now; var days = Weather.Days;
             if (now == null) return Ui.Stack(name, Weather.Failed ? Ui.Row("\uE72C", "Météo indisponible. Réessayer", Weather.Retry).With(b => b.Margin = new Thickness(-8, 2, -8, -4)) : (UIElement)Ui.Text("Chargement…", 13, false, "Fg2"));
             var top = new DockPanel { LastChildFill = false }; var temp = Ui.Text(Weather.Degrees(now.Temp), 34, true); temp.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); AutomationProperties.SetAutomationId(temp, "weather-temp"); temp.Margin = new Thickness(0, -3, 0, 0);
@@ -191,7 +191,7 @@ namespace Docks
             var first = new DateTime(today.Year, today.Month, 1).AddMonths(off); var head = new DockPanel { Margin = new Thickness(2, -4, -6, 4) };
             Button Turn(string glyph, string name, string id, int by) { var b = Ui.Icon(glyph, name, () => go(by), 12); b.Width = 30; b.MinHeight = 28; AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, Dock.Right); head.Children.Add(b); return b; }
             Turn("\uE76C", "Mois suivant", "cal-next", 1); if (off != 0) Turn("\uE81C", "Revenir à aujourd'hui", "cal-today", 0); Turn("\uE76B", "Mois précédent", "cal-prev", -1);
-            var title = Ui.Text(Cap(first.ToString("MMMM yyyy", French)), 14, true); AutomationProperties.SetAutomationId(title, "cal-title"); head.Children.Add(title);
+            var title = Ui.Text(Cap(first.ToString("MMMM yyyy", French)), 13, true); AutomationProperties.SetAutomationId(title, "cal-title"); head.Children.Add(title);
             return Ui.Stack(head, Month(today, first, 30, 28, 13).With(g => g.Margin = new Thickness(-4, 0, -4, -4)));
         }
 

@@ -13,31 +13,28 @@ namespace Docks
     /// <summary>Une vraie grande fenêtre en verre : une colonne à gauche, la page à droite. Elle reste ouverte quand on clique ailleurs.</summary>
     abstract class Pane : PanelWindow
     {
-        const double Head = 44, Round = 14;
+        const double Head = 48, Round = Metric.Window;
         protected readonly DockWindow dock; readonly string ids; Backdrop drop; IntPtr hwnd; bool moving;
-        readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) }, side = new Border { BorderThickness = new Thickness(0, 0, 1, 0), CornerRadius = new CornerRadius(Round, 0, 0, Round) };
+        readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) }, side = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Metric.Side), Margin = new Thickness(Metric.Edge, Metric.Edge, 0, Metric.Edge) };
         /// <summary>Agrandie ou non, retenu d'une fois sur l'autre.</summary>
         protected abstract bool Full { get; set; }
         public IntPtr Handle => hwnd;
 
         protected Pane(DockWindow dock, string title, string id, string ids, double wide) : base(true)
         {
-            this.dock = dock; this.ids = ids; side.Width = wide; Title = title; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; UseLayoutRounding = true; FontSize = 14; AutomationProperties.SetAutomationId(this, id);
-            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Sep");
+            this.dock = dock; this.ids = ids; side.Width = wide - Metric.Edge; Title = title; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, id);
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Stroke");
         }
         protected void Frame(UIElement column, UIElement page)
         {
             side.Child = column;
-            var win = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 8, 0) };
-            foreach (var (glyph, what, id, act) in new (string, string, string, Action)[] { ("\uE921", "Réduire", ids + "min", () => WindowState = WindowState.Minimized), ("\uE922", "Agrandir", ids + "max", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), ("\uE8BB", "Fermer", ids + "close", Close) })
-            { var b = Ui.Icon(glyph, what, act, 10); b.Focusable = false; b.MinHeight = 28; b.Width = 38; AutomationProperties.SetAutomationId(b, id); WindowChrome.SetIsHitTestVisibleInChrome(b, true); win.Children.Add(b); }
-
-            var root = new DockPanel(); root.Children.Add(side); var right = new Grid(); right.Children.Add(page); right.Children.Add(win); root.Children.Add(right);
+            // Les trois ronds sont posés sur la colonne, qui commence en dessous.
+            var root = new Grid(); var both = new DockPanel(); both.Children.Add(side); both.Children.Add(page); root.Children.Add(both); root.Children.Add(new Lights(this, ids) { Margin = new Thickness(Metric.Edge + 10, Metric.Edge + 8, 0, 0) });
             inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
             StateChanged += (s, e) =>
             {
-                bool full = WindowState == WindowState.Maximized; outer.CornerRadius = new CornerRadius(full ? 0 : Round + 1); inner.CornerRadius = new CornerRadius(full ? 0 : Round); side.CornerRadius = new CornerRadius(full ? 0 : Round, 0, 0, full ? 0 : Round);
+                bool full = WindowState == WindowState.Maximized; outer.CornerRadius = new CornerRadius(full ? 0 : Round + 1); inner.CornerRadius = new CornerRadius(full ? 0 : Round);
                 if (WindowState != WindowState.Minimized && Full != full) { Full = full; Settings.Save(); } Beat(WindowState != WindowState.Minimized); Under();
             };
             Closed += (s, e) => { Beat(false); Widgets.Cover(this, null); drop?.Show(false); drop?.Dispose(); drop = null; };

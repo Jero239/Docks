@@ -26,10 +26,7 @@ namespace Docks
             ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight;
             SetResourceReference(FontFamilyProperty, "Font");
             AutomationProperties.SetAutomationId(this, id); AutomationProperties.SetName(this, name);
-            inner = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = padding };
-            inner.SetResourceReference(Border.BackgroundProperty, "PanelTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            var outer = new Border { CornerRadius = new CornerRadius(19), BorderThickness = new Thickness(1), Child = inner };
-            outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); base.Content = outer;
+            Border outer; (outer, inner) = Metric.Glass("PanelTint", Metric.Panel, padding); base.Content = outer;
             new WindowInteropHelper(this).Owner = backdrop.Hwnd;
             PreviewMouseLeftButtonDown += (s, e) => { if (!Swipes || closing) return; Native.GetCursorPos(out var p); grip = last = p; pulling = false; };
             PreviewMouseMove += (s, e) => Pull(e);
@@ -101,7 +98,7 @@ namespace Docks
             if (hwnd == IntPtr.Zero || w == 0) return;
             int x = edge - w + (int)Math.Round((double)GetValue(Shift)), y = (int)Math.Round((double)GetValue(Y));
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            backdrop.Place(new RECT { Left = x, Top = y, Right = x + w, Bottom = y + High }); backdrop.SetShape(k, k, w - 2 * k, High - 2 * k, 18 * k);
+            backdrop.Place(new RECT { Left = x, Top = y, Right = x + w, Bottom = y + High }); backdrop.SetShape(k, k, w - 2 * k, High - 2 * k, Metric.Panel * k);
         }
 
         /// <summary>Jusqu'au bord de l'écran ; un simple élan s'il y a un autre écran à droite, pour ne pas y passer.</summary>

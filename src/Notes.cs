@@ -33,8 +33,8 @@ namespace Docks
         public static void Finish() => open?.Store();
 
         protected override bool Full { get => S.NotesFull; set => S.NotesFull = value; }
-        readonly List<Memo> all; readonly StackPanel list = new StackPanel { Margin = new Thickness(12, 0, 12, 12) }; readonly TextBox search = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(12, 0, 12, 10) };
-        readonly TextBox title = Plain("note-title", "Titre", 24), text = Plain("note-text", "Note", 15); readonly TextBlock when = Ui.Text("", 12, false, "Fg2"), hint = Ui.Text("Titre", 24, true, "Fg2"); readonly Button undo, trash;
+        readonly List<Memo> all; readonly StackPanel list = new StackPanel { Margin = new Thickness(8, 0, 8, 8) }; readonly TextBox search = new TextBox { Style = (Style)Application.Current.Resources["Field"], Margin = new Thickness(8, 0, 8, 10) };
+        readonly TextBox title = Plain("note-title", "Titre", 22), text = Plain("note-text", "Note", 15); readonly TextBlock when = Ui.Text("", 12, false, "Fg2"), hint = Ui.Text("Titre", 22, true, "Fg2"); readonly Button undo, trash;
         readonly DispatcherTimer save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; Memo now, gone; bool filling, dirty;
 
         static TextBox Plain(string id, string name, double size)
@@ -46,9 +46,9 @@ namespace Docks
         Notes(DockWindow dock) : base(dock, "Notes", "notes", "notes-", 260)
         {
             MinWidth = 640; MinHeight = 380; all = Read();
-            var plus = Ui.Icon("\uE70F", "Nouvelle note", New, 16); AutomationProperties.SetAutomationId(plus, "note-new"); WindowChrome.SetIsHitTestVisibleInChrome(plus, true); plus.Margin = new Thickness(0, 10, 12, 8);
-            var top = new DockPanel(); DockPanel.SetDock(plus, Dock.Right); top.Children.Add(plus); top.Children.Add(Ui.Text("Notes", 17, true).With(t => t.Margin = new Thickness(22, 2, 0, 0)));
-            var look = new Grid(); var ask = Ui.Text("Rechercher", 13, false, "Fg2"); ask.IsHitTestVisible = false; ask.Margin = new Thickness(24, 0, 0, 10); look.Children.Add(search); look.Children.Add(ask); AutomationProperties.SetName(search, "Rechercher une note");
+            var plus = Ui.Icon("\uE70F", "Nouvelle note", New, 16); AutomationProperties.SetAutomationId(plus, "note-new"); WindowChrome.SetIsHitTestVisibleInChrome(plus, true); plus.Margin = new Thickness(0, 7, 8, 9); plus.HorizontalAlignment = HorizontalAlignment.Right;
+            var top = plus;
+            var look = new Grid(); var ask = Ui.Text("Rechercher", 13, false, "Fg2"); ask.IsHitTestVisible = false; ask.Margin = new Thickness(20, 0, 0, 10); look.Children.Add(search); look.Children.Add(ask); AutomationProperties.SetName(search, "Rechercher une note");
             search.TextChanged += (s, e) => { ask.Visibility = search.Text == "" ? Visibility.Visible : Visibility.Collapsed; Fill(); };
             undo = Ui.Row("\uE7A7", "Annuler la suppression", () => { all.Add(gone); var back = gone; gone = null; undo.Visibility = Visibility.Collapsed; Changed(); Show(back); }, null, "Accent"); undo.Margin = new Thickness(12, 0, 12, 12); undo.Visibility = Visibility.Collapsed;
             var column = new DockPanel(); foreach (var (e, d) in new (UIElement, Dock)[] { (top, Dock.Top), (look, Dock.Top), (undo, Dock.Bottom) }) { DockPanel.SetDock(e, d); column.Children.Add(e); } column.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
@@ -57,7 +57,7 @@ namespace Docks
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0); hint.Opacity = .6; trash = Ui.Icon("\uE74D", "Supprimer la note", Delete, 15); AutomationProperties.SetAutomationId(trash, "note-delete");
             var line = new DockPanel { Margin = new Thickness(33, 0, 24, 6) }; DockPanel.SetDock(trash, Dock.Right); line.Children.Add(trash); line.Children.Add(when);
             var head = new Grid { Margin = new Thickness(30, 0, 24, 8) }; head.Children.Add(hint); head.Children.Add(title); text.Margin = new Thickness(30, 0, 8, 20);
-            var page = new DockPanel { Margin = new Thickness(0, 46, 0, 0) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(head, Dock.Top); page.Children.Add(line); page.Children.Add(head); page.Children.Add(text); Frame(column, page);
+            var page = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(line, Dock.Top); DockPanel.SetDock(head, Dock.Top); page.Children.Add(line); page.Children.Add(head); page.Children.Add(text); Frame(column, page);
 
             title.TextChanged += (s, e) => Typed(); text.TextChanged += (s, e) => Typed(); save.Tick += (s, e) => Store();
             title.PreviewKeyDown += (s, e) => { if (e.Key == Key.Enter || e.Key == Key.Down) { e.Handled = true; text.Focus(); text.CaretIndex = 0; } };
@@ -102,7 +102,7 @@ namespace Docks
         }
         Button Line(Memo m)
         {
-            var b = new Button { Tag = m, Content = Ui.Stack(Ui.Text("", 14, true), Ui.Text("", 12, false, "Fg2").With(t => t.Margin = new Thickness(0, 3, 0, 0))), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(12, 8, 12, 9), Margin = new Thickness(0, 0, 0, 2), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var b = new Button { Tag = m, Content = Ui.Stack(Ui.Text("", 13, true), Ui.Text("", 12, false, "Fg2").With(t => t.Margin = new Thickness(0, 3, 0, 0))), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(12, 8, 12, 9), Margin = new Thickness(0, 0, 0, 2), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetAutomationId(b, "note"); b.Click += (s, e) => { Show(m); text.Focus(); text.CaretIndex = text.Text.Length; }; return b;
         }
         static string Ago(DateTime d) => d.Date == DateTime.Today ? d.ToString("HH:mm") : d.Date == DateTime.Today.AddDays(-1) ? "Hier" : d.ToString(d.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy", Day.French);

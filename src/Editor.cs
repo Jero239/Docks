@@ -166,7 +166,7 @@ namespace Docks
             line.Children.Add(mid);
 
             // Demandé en fermant s'il reste des modifications.
-            ask = new Border { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 24), Padding = new Thickness(18, 12, 12, 12), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed };
+            ask = new Border { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 24), Padding = new Thickness(18, 12, 12, 12), CornerRadius = new CornerRadius(Metric.Panel), BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed };
             ask.SetResourceReference(Border.BackgroundProperty, "Page"); ask.SetResourceReference(Border.BorderBrushProperty, "Sep");
             var q = new StackPanel { Orientation = Orientation.Horizontal }; ask.Child = q; q.Children.Add(Ui.Text("Enregistrer les modifications ?", 13, true).With(t => t.Margin = new Thickness(0, 0, 18, 0)));
             foreach (var b in new[] { Ui.Pill("Ne pas enregistrer", () => { force = true; Close(); }), Ui.Pill("Annuler", () => ask.Visibility = Visibility.Collapsed), Ui.Pill("Enregistrer et fermer", async () => { if (await Save()) { force = true; Close(); } }, "Accent") }) { b.Margin = new Thickness(0, 0, 6, 0); q.Children.Add(b); }
@@ -176,10 +176,8 @@ namespace Docks
             roll.ValueChanged += (s, e) => { Commit(); Place(); }; stage.MouseWheel += (s, e) => { if (roll.IsVisible && !stage.IsMouseCaptured) roll.Value -= e.Delta; }; stage.SizeChanged += (s, e) => { Commit(); Fit(); }; stage.ClipToBounds = true;
             var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(stage); 
             // Barre de titre et bord : le même verre que le dock.
-            var top = new Grid { Height = Head }; name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(150, 0, 150, 0); top.Children.Add(name);
-            var win = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }; top.Children.Add(win);
-            foreach (var (glyph, what, act) in new (string, string, Action)[] { ("\uE921", "Réduire", () => WindowState = WindowState.Minimized), ("\uE922", "Agrandir", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized), ("\uE8BB", "Fermer", Close) })
-            { var b = Ui.Icon(glyph, what, act, 10); b.Focusable = false; b.MinHeight = 26; b.Width = 38; WindowChrome.SetIsHitTestVisibleInChrome(b, true); win.Children.Add(b); }
+            var top = new Grid { Height = Head }; name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(100, 0, 100, 0); top.Children.Add(name);
+            top.Children.Add(new Lights(this, null) { Margin = new Thickness(13, 9, 0, 0) });
             DockPanel.SetDock(top, Dock.Top); root.Children.Insert(0, top);
             inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PanelTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
@@ -195,7 +193,7 @@ namespace Docks
             Marked();
         }
 
-        const double Head = 34, Round = 14;
+        const double Head = 40, Round = Metric.Window;
         readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { CornerRadius = new CornerRadius(Round + 1), BorderThickness = new Thickness(1) }, inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1) };
         Backdrop drop; IntPtr hwnd; bool moving;
 

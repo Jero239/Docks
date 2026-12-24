@@ -60,7 +60,7 @@ namespace Docks
                 {
                     var d = new DockPanel(); FrameworkElement pic; if (h.Glyph != null) pic = Ui.Glyph(h.Glyph, 18, "Accent"); else { var i = new Image(); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Show(i, h.Icon); pic = i; }
                     pic.Width = 30; pic.Height = h.Glyph != null ? double.NaN : 30; pic.Margin = new Thickness(0, 0, 12, 0); if (pic is TextBlock g) g.TextAlignment = TextAlignment.Center; d.Children.Add(pic);
-                    d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Id == "find-sum" ? 18 : 14, h.Id == "find-sum"), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
+                    d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Id == "find-sum" ? 17 : 13, h.Id == "find-sum"), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
                     var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 10, 5), MinHeight = 42, Focusable = false }; AutomationProperties.SetName(b, h.Title); AutomationProperties.SetAutomationId(b, h.Id); b.Click += (s, e) => Go(h); rows.Children.Add(b);
                 }
                 Mark(); if (first) Anim.Cascade(rows, 0, -8);

@@ -33,7 +33,7 @@ namespace Docks
                 if (thumb == IntPtr.Zero) { var i = new Image { Width = 40, Height = 40 }; place.Child = i; Face(i, w); }
                 shown.Add((w.Hwnd, place, thumb));
 
-                var close = Ui.Icon("\uE711", "Fermer la fenêtre", () => Native.PostMessage(w.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero), 9); close.Width = 24; close.MinHeight = 24; DockPanel.SetDock(close, Dock.Right);
+                var close = Ui.Cross("Fermer la fenêtre", () => Native.PostMessage(w.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero)); DockPanel.SetDock(close, Dock.Right);
                 var top = new DockPanel { Width = Wide, Margin = new Thickness(0, 0, 0, 4) }; top.Children.Add(close); top.Children.Add(Ui.Text(w.Title, 12));
                 var b = new Button { Content = Ui.Stack(top, place), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 8), Focusable = false, VerticalAlignment = VerticalAlignment.Top };
                 AutomationProperties.SetName(b, w.Title); AutomationProperties.SetAutomationId(b, "peek-window"); b.Click += (s, e) => open(w.Hwnd); grid.Children.Add(b);

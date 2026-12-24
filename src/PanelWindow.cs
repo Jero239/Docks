@@ -15,7 +15,7 @@ namespace Docks
     {
         readonly Backdrop backdrop;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        readonly Border card = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Padding = new Thickness(12) };
+        readonly Border card, rim; double round = Metric.Panel;
         Delegate built; bool closing;
         int right, centerY; bool alone; System.Drawing.Rectangle area; double scale = 1;
         IntPtr hwnd;
@@ -57,10 +57,7 @@ namespace Docks
             Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
             ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
-            card.SetResourceReference(Border.BackgroundProperty, "PanelTint"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            var outer = new Border { CornerRadius = new CornerRadius(19), BorderThickness = new Thickness(1), Child = card };
-            outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
-            Content = outer;
+            (rim, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(Metric.Gap)); Content = rim;
             KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetDirectionalNavigation(card, KeyboardNavigationMode.Cycle);
             new WindowInteropHelper(this).Owner = backdrop.Hwnd;
@@ -90,7 +87,7 @@ namespace Docks
             Native.SetWindowPos(h, IntPtr.Zero, right - 340, centerY, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
             if (over is (_, int low)) MaxHeight = (low - area.Top) / scale - 8;
             if (alone) { this.scale = scale = Native.GetDpiForWindow(h) / 96.0; MaxHeight = area.Height * .75 / scale; }
-            card.Child = build(this);
+            card.Child = build(this); Shape();
             Opacity = Anim.On ? 0 : 1; if (Anim.On) SetValue(Shift, 16.0);
             Show(); Place(); backdrop.Show(true);
             if (Anim.On)
@@ -102,11 +99,17 @@ namespace Docks
             timer.Start();
         }
 
-        public virtual void Replace(UIElement content) { card.Child = content; Anim.Grow(content as FrameworkElement, .95, 260); }
+        /// <summary>Un menu a des marges et des coins plus petits qu'un panneau.</summary>
+        void Shape()
+        {
+            bool menu = (card.Child as FrameworkElement)?.Tag as string == Metric.IsMenu; round = menu ? Metric.Menu : Metric.Panel;
+            card.CornerRadius = new CornerRadius(round); rim.CornerRadius = new CornerRadius(round + 1); card.Padding = new Thickness(menu ? Metric.MenuGap : Metric.Gap);
+        }
+        public virtual void Replace(UIElement content) { card.Child = content; Shape(); Anim.Grow(content as FrameworkElement, .95, 260); }
         /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
         public virtual void Navigate(Func<PanelWindow, UIElement> build) 
         {
-            bool from = IsPage(card.Child); Refresh = null; card.Child = build(this); bool to = IsPage(card.Child); Anim.Enter(card.Child as FrameworkElement, to ? 26 : from ? -26 : 0, to || from ? 0 : 8);
+            bool from = IsPage(card.Child); Refresh = null; card.Child = build(this); Shape(); bool to = IsPage(card.Child); Anim.Enter(card.Child as FrameworkElement, to ? 26 : from ? -26 : 0, to || from ? 0 : 8);
         }
         /// <summary>Marque une page où l'on entre : elle arrive de la droite, et celle d'avant revient de la gauche.</summary>
         public const string Deep = "page"; static bool IsPage(UIElement e) => (e as FrameworkElement)?.Tag as string == Deep;
@@ -132,7 +135,7 @@ namespace Docks
             r.Right = r.Left + w; r.Bottom = r.Top + h;
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
             backdrop.Place(r); if (!closing) Widgets.Cover(this, new System.Drawing.Rectangle(r.Left, r.Top, w, h));
-            backdrop.SetShape(scale, scale, w - 2 * scale, h - 2 * scale, 18 * scale);
+            backdrop.SetShape(scale, scale, w - 2 * scale, h - 2 * scale, round * scale);
         }
 
         public virtual void Dismiss()
@@ -165,7 +168,12 @@ namespace Docks
         }
         public static TextBlock Wrap(string t, string color = "Fg2") => Text(t, 12, false, color).With(b => { b.TextWrapping = TextWrapping.Wrap; b.TextTrimming = TextTrimming.None; b.Margin = new Thickness(8, 2, 8, 6); });
         public static TextBlock Head(string t) => Text(t, 12, true, "Fg2").With(b => b.Margin = new Thickness(8, 10, 8, 4));
-        public static TextBlock Title(string t) => Text(t, 15, true).With(b => b.Margin = new Thickness(8, 2, 8, 8));
+        /// <summary>Le titre d'un panneau. Dans une page où l'on est entré, il se met à droite du bouton de retour.</summary>
+        public static TextBlock Title(string t, double less = 0) => Text(t, 15, true).With(b =>
+        {
+            b.Margin = new Thickness(8 - less, 2, 8, 8 - less);
+            b.Loaded += (s, e) => { for (DependencyObject o = b; o != null; o = VisualTreeHelper.GetParent(o)) if (o is FrameworkElement f && f.Tag as string == PanelWindow.Deep) { b.Margin = new Thickness(38 - less, 0, 8, 8 - less); b.Padding = new Thickness(0, 4, 0, 4); return; } };
+        });
 
         public static TextBlock Glyph(string g, double size = 15, string color = "Fg")
         {
@@ -194,13 +202,25 @@ namespace Docks
         }
         public static Button Icon(string glyph, string name, Action click, double size = 15)
         {
-            var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Row"], Width = 36, MinHeight = 32, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
+            var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Icon"] };
             AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
+        }
+        /// <summary>La petite croix grise qui ferme ou retire un élément.</summary>
+        public static Button Cross(string name, Action click)
+        {
+            var b = new Button { Content = Glyph("\uE711", 8, "Fg2"), Style = (Style)Application.Current.Resources["Icon"], Width = 20, Height = 20, MinHeight = 20, VerticalAlignment = VerticalAlignment.Center }; b.SetResourceReference(Control.BackgroundProperty, "Fill");
+            AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
+        }
+        /// <summary>Les boutons d'une barre d'outils qui vont ensemble, dans une seule gélule.</summary>
+        public static FrameworkElement Bunch(params Button[] all)
+        {
+            var s = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var b in all) { b.Margin = new Thickness(0); s.Children.Add(b); }
+            var c = new Capsule { Child = s, Padding = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }; c.SetResourceReference(Border.BackgroundProperty, "Fill"); return c;
         }
 
         public static CheckBox Switch(string text, bool on, Action<bool> set, bool strong = false)
         {
-            var c = new CheckBox { Content = Text(text, strong ? 15 : 13, strong), IsChecked = on };
+            var c = new CheckBox { Content = strong ? Title(text, 8) : Text(text), IsChecked = on };
             AutomationProperties.SetName(c, text);
             c.Click += (s, e) => set(c.IsChecked == true); return c;
         }
@@ -220,9 +240,21 @@ namespace Docks
 
         public static UIElement Menu(PanelWindow w, params (string text, Action run)[] items)
         {
-            var s = new StackPanel { MinWidth = 210, MaxWidth = 320 };
+            var s = new StackPanel { MinWidth = 200, MaxWidth = 320 };
             foreach (var (text, run) in items)
                 s.Children.Add(text == null ? (UIElement)Line() : Row(null, text, () => { w.Dismiss(); run(); }));
+            return AsMenu(s);
+        }
+        /// <summary>Donne à des lignes l'allure d'un menu : la ligne survolée est bleue, son texte et son symbole blancs.</summary>
+        public static StackPanel AsMenu(StackPanel s)
+        {
+            s.Tag = Metric.IsMenu;
+            foreach (var c in s.Children)
+            {
+                if (c is Border line) { line.Margin = new Thickness(10, 5, 10, 5); continue; } if (!(c is Button b)) continue;
+                b.Style = (Style)Application.Current.Resources["Item"]; void Lit() { foreach (var k in new[] { "Fg", "Fg2" }) if (b.IsMouseOver || b.IsKeyboardFocused) b.Resources[k] = Brushes.White; else b.Resources.Remove(k); }
+                b.MouseEnter += (o, e) => { b.Focus(); Lit(); }; b.MouseLeave += (o, e) => { Keyboard.Focus(Window.GetWindow(b)); Lit(); }; b.IsKeyboardFocusedChanged += (o, e) => Lit();
+            }
             return s;
         }
 

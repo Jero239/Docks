@@ -31,18 +31,74 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- Sans aucun fond : son contenu se dessine tout seul -->
+    <Style x:Key="Bare" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Bouton à symbole : rond ou en gélule au survol -->
+    <Style x:Key="Icon" TargetType="Button">
+      <Setter Property="d:Anim.Press" Value="0.9"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="32"/><Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <d:Capsule Background="{TemplateBinding Background}"/>
+          <d:Capsule Background="{DynamicResource FillHover}" Opacity="0" d:Anim.Hover="1"/>
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Ligne d'un menu : bleue sous la souris, tout de suite -->
+    <Style x:Key="Item" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="10,2"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="B" CornerRadius="8" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Accent}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Accent}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- Le nom d'un bouton, quand la souris y reste -->
+    <Style TargetType="ToolTip">
+      <Setter Property="OverridesDefaultStyle" Value="True"/><Setter Property="HasDropShadow" Value="False"/>
+      <Setter Property="FontFamily" Value="{StaticResource Font}"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
+        <Border CornerRadius="8" Background="{DynamicResource Bubble}" BorderBrush="{DynamicResource StrokeOuter}" BorderThickness="1" Padding="9,4,9,5"><ContentPresenter/></Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- Bouton plein (gris ou accentué via Background) -->
     <Style x:Key="Pill" TargetType="Button">
       <Setter Property="d:Anim.Press" Value="0.95"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
       <Setter Property="Background" Value="{DynamicResource Fill}"/>
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="Padding" Value="12,4"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Padding" Value="14,3,14,4"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Grid>
-          <Border CornerRadius="10" Background="{TemplateBinding Background}"/>
-          <Border CornerRadius="10" Background="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
+          <d:Capsule Background="{TemplateBinding Background}"/>
+          <d:Capsule Background="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
           <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         </Grid>
         <ControlTemplate.Triggers>
@@ -60,10 +116,10 @@
         <Grid Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentPresenter VerticalAlignment="Center" Margin="8,0"/>
-          <Border Grid.Column="1" Width="38" Height="22" CornerRadius="11" Background="{DynamicResource Track}" Margin="0,0,8,0" VerticalAlignment="Center">
+          <Border Grid.Column="1" Width="42" Height="22" CornerRadius="11" Background="{DynamicResource Track}" Margin="0,0,8,0" VerticalAlignment="Center">
             <Grid>
               <Border CornerRadius="11" Background="{DynamicResource Accent}" Opacity="0"/>
-              <Border Width="18" Height="18" CornerRadius="9" Background="White" HorizontalAlignment="Left" Margin="2,0" d:Anim.Knob="34"/>
+              <Border Width="24" Height="18" CornerRadius="9" Background="White" HorizontalAlignment="Left" Margin="2,0" d:Anim.Knob="38"/>
             </Grid>
           </Border>
         </Grid>
@@ -143,11 +199,11 @@
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
       <Setter Property="Background" Value="{DynamicResource Fill}"/>
       <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Height" Value="32"/>
+      <Setter Property="Height" Value="30"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
         <Grid>
-          <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent"><ScrollViewer x:Name="PART_ContentHost" Margin="6,0" VerticalAlignment="Center"/></Border>
-          <Border CornerRadius="9" BorderThickness="2" BorderBrush="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" d:Anim.Ring="1.04"/>
+          <d:Capsule Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent"><ScrollViewer x:Name="PART_ContentHost" Margin="8,0" VerticalAlignment="Center"/></d:Capsule>
+          <d:Capsule BorderThickness="2" BorderBrush="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" d:Anim.Ring="1.04"/>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>

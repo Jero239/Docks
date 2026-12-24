@@ -1,0 +1,62 @@
+# Le style du dock
+
+Tout ce que montre le dock suit ces règles, y compris ce qui sera ajouté plus tard.
+Elles viennent des « Human Interface Guidelines » d'Apple (images et textes de macOS 26) et des demandes faites pour ce dock.
+Les mesures sont dans `src/Kit.cs`, les couleurs dans `src/Theme.cs`, les contrôles dans `src/App.xaml` et la classe `Ui` : on s'en sert, on n'en refait pas.
+
+## Verre
+- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre.
+- Fond noir en sombre, blanc en clair, comme la barre.
+- Dedans, on groupe avec un fond léger (`Card`), jamais avec un cadre.
+
+## Coins : concentriques
+Le rayon du dedans est celui du dehors moins la marge.
+
+| Quoi | Rayon | Marge |
+|---|---|---|
+| Fenêtre (Réglages, Fichiers, Notes, éditeur, Coup d'œil) | 20 | 6 autour de la colonne de gauche |
+| Colonne de gauche | 14 | 6 |
+| Panneau, notification, étagère, widget | 22 | 10 |
+| Groupe dans un panneau ou une page | 12 | 4 |
+| Menu | 13 | 5 |
+| Ligne, case survolée | 8 | |
+| Bouton, champ, choix | gélule | |
+
+## Texte
+- Police : Segoe UI Variable, le remplaçant de San Francisco sur Windows.
+- Tailles de macOS, et aucune autre pour l'interface : **26** grand titre, **22** titre de page, **17**, **15** titre de panneau, **13** texte, **12** note, **11** détail, **10** minimum. Les grands chiffres (heure, minuteur…) sont à part.
+- Deux graisses : normale et demi-grasse.
+- Deux gris : `Fg`, et `Fg2` pour ce qui est secondaire. Majuscule au premier mot seulement.
+- Pas de phrase d'aide ni de commentaire.
+
+## Couleurs
+- Le bleu (`Accent`) montre ce qui est actif, choisi, ou le bouton principal ; une ou deux fois par vue. Tout le reste est neutre.
+- Rouge : supprimer ou forcer. Vert, orange : un état.
+- Symboles d'une seule couleur, sans fond derrière, sauf dans le rond d'un bouton du centre de contrôle et les pastilles des rubriques.
+
+## Contrôles
+- **Bouton** (`Ui.Pill`) : gélule grise ; bleue pour l'action principale, rouge pour ce qui ne se rattrape pas. Annuler à gauche, l'action à droite.
+- **Bouton à symbole** (`Ui.Icon`) : rond au survol. Dans une barre d'outils, ceux qui vont ensemble partagent une gélule (`Ui.Bunch`).
+- **Fermer un élément** (`Ui.Cross`) : petit rond gris avec une croix.
+- **Retour** (`ControlCenter.Page`) : un rond avec le chevron, puis le titre de la page.
+- **Un choix parmi 2 à 6 mots** (`Segments`) : une seule gélule, avec une plaque claire qui glisse. Au-delà, une liste avec une coche.
+- **Interrupteur** : à droite de la ligne, bleu quand il est actif, bouton en gélule.
+- **Curseur** : la grosse barre bleue à rond blanc, partout le même.
+- **Barre de défilement** : un rail fin avec un rond à attraper.
+- Taille à viser : 28 ; jamais moins de 20.
+
+## Fenêtres
+- Trois ronds en haut à gauche (`Lights`) : fermer, réduire, agrandir ; gris quand la fenêtre n'est pas devant.
+- Colonne de gauche posée dans la fenêtre avec une marge. Le titre est celui de la page.
+
+## Menus
+- `Ui.Menu` ou `Ui.AsMenu` : lignes de 26, la ligne survolée devient bleue avec le texte blanc, traits entre les groupes, « … » si une fenêtre suit.
+- Dans un groupe, toutes les lignes ont un symbole ou aucune.
+
+## Mouvement
+- Court (140 à 320 ms), avec ralenti à la fin. Ce qui est au bord droit arrive et repart par la droite. Rien ne bouge si Windows coupe les animations.
+
+## Avant d'ajouter un écran
+1. Prendre les briques ci-dessus. S'il en manque une, l'ajouter au socle, pas à l'écran.
+2. Regarder l'image en clair et en sombre.
+3. Une information à un seul endroit.

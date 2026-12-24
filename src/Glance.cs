@@ -114,8 +114,8 @@ namespace Docks
     /// <summary>La fenêtre de verre du Coup d'œil, au milieu de l'écran, à la taille de ce qu'elle montre.</summary>
     class Viewer : Window
     {
-        const double Round = 16, Head = 46, Side = 10;
-        readonly WinForms.Screen screen; readonly Backdrop drop = new Backdrop(); readonly Border page = new Border { Margin = new Thickness(Side, 0, Side, Side) }, inner; readonly TextBlock name = Ui.Text("", 14, true);
+        const double Round = Metric.Window, Head = 46, Side = 10;
+        readonly WinForms.Screen screen; readonly Backdrop drop = new Backdrop(); readonly Border page = new Border { Margin = new Thickness(Side, 0, Side, Side) }, inner; readonly TextBlock name = Ui.Text("", 13, true);
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         IntPtr hwnd; double k = 1; string path; bool leaving; Action stop;
 
@@ -123,10 +123,10 @@ namespace Docks
         {
             screen = s; Title = "Coup d'œil"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; UseLayoutRounding = true;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "glance");
-            name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(16, 0, 12, 0); AutomationProperties.SetAutomationId(name, "glance-name");
-            var go = Ui.Pill("Ouvrir", () => { var p = path; Glance.Close(); Shell.Open(p); }); go.VerticalAlignment = VerticalAlignment.Center; go.Focusable = false; AutomationProperties.SetAutomationId(go, "glance-open");
-            var x = Ui.Icon("\uE8BB", "Fermer", Glance.Close, 10); x.Focusable = false; x.Width = 34; x.Margin = new Thickness(6, 0, 8, 0); x.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(x, "glance-close");
-            var head = new DockPanel { Height = Head, Background = Brushes.Transparent }; System.Windows.Controls.DockPanel.SetDock(x, System.Windows.Controls.Dock.Right); System.Windows.Controls.DockPanel.SetDock(go, System.Windows.Controls.Dock.Right); head.Children.Add(x); head.Children.Add(go); head.Children.Add(name);
+            name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(10, 0, 12, 0); AutomationProperties.SetAutomationId(name, "glance-name");
+            var go = Ui.Pill("Ouvrir", () => { var p = path; Glance.Close(); Shell.Open(p); }); go.VerticalAlignment = VerticalAlignment.Center; go.Margin = new Thickness(0, 0, 9, 0); go.Focusable = false; AutomationProperties.SetAutomationId(go, "glance-open");
+            var x = Ui.Cross("Fermer", Glance.Close); x.Focusable = false; x.Width = x.Height = 22; x.Margin = new Thickness(12, 0, 0, 0); AutomationProperties.SetAutomationId(x, "glance-close");
+            var head = new DockPanel { Height = Head, Background = Brushes.Transparent }; System.Windows.Controls.DockPanel.SetDock(x, System.Windows.Controls.Dock.Left); System.Windows.Controls.DockPanel.SetDock(go, System.Windows.Controls.Dock.Right); head.Children.Add(x); head.Children.Add(go); head.Children.Add(name);
             head.MouseLeftButtonDown += (a, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
             var all = new DockPanel(); System.Windows.Controls.DockPanel.SetDock(head, System.Windows.Controls.Dock.Top); all.Children.Add(head); all.Children.Add(page);
             inner = new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1), Child = all }; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
@@ -331,7 +331,7 @@ namespace Docks
             });
             var img = look.img; var pic = new Image { Source = img, Width = 128, Height = 128, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
             var title = Ui.Text(Path.GetFileName(p.TrimEnd('\\')) is string s && s != "" ? s : p, 18, true); title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 74;
-            var weight = Ui.Text(about, 14, false, "Fg2"); weight.Margin = new Thickness(0, 6, 0, 0); AutomationProperties.SetAutomationId(weight, "glance-size"); var day = Ui.Text(when, 14, false, "Fg2"); day.Margin = new Thickness(0, 2, 0, 0);
+            var weight = Ui.Text(about, 13, false, "Fg2"); weight.Margin = new Thickness(0, 6, 0, 0); AutomationProperties.SetAutomationId(weight, "glance-size"); var day = Ui.Text(when, 13, false, "Fg2"); day.Margin = new Thickness(0, 2, 0, 0);
             var words = Ui.Stack(title, weight, day); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(22, 0, 16, 0); words.Width = 290;
             return new Sight { view = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { pic, words } }, size = new Size(480, 190), named = true };
         }

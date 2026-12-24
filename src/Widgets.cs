@@ -142,8 +142,8 @@ namespace Docks
 
             void Fill()
             {
-                tabs.Children.Clear(); page.Children.Clear(); beats.Clear(); none.IsEnabled = open.Count > 0;
-                foreach (var c in kinds.Select(k => k.cat).Distinct()) tabs.Children.Add(Ui.Pill(c, () => { cat = c; Fill(); Anim.Cascade(page, 0, 12); }, c == cat ? "Accent" : null).With(b => { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(16, 5, 16, 5); AutomationProperties.SetAutomationId(b, "widgets-" + c); }));
+                page.Children.Clear(); beats.Clear(); none.IsEnabled = open.Count > 0;
+                if (tabs.Children.Count == 0) { var cats = kinds.Select(k => k.cat).Distinct().ToList(); tabs.Children.Add(new Segments(cats, cats.IndexOf(cat), i => { cat = cats[i]; Fill(); Anim.Cascade(page, 0, 12); }, c => (c, "widgets-" + c), 16)); }
                 foreach (var k in kinds.Where(k => k.cat == cat))
                 {
                     var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; if (k.small) pair.Children.Add(Sample(k.id, false, k.name + (k.big ? ", petit" : ""))); if (k.big) pair.Children.Add(Sample(k.id, true, k.name + (k.small ? ", grand" : "")));
@@ -181,8 +181,7 @@ namespace Docks
         {
             Spot = spot; this.dock = dock; Title = "Widget"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
-            card = new Border { CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1), Padding = new Thickness(12), Height = Widgets.Small - 2 }; card.SetResourceReference(Border.BackgroundProperty, "PanelTint"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke");
-            var outer = new Border { CornerRadius = new CornerRadius(23), BorderThickness = new Thickness(1), Child = card }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
+            Border outer; (outer, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(12)); card.Height = Widgets.Small - 2; Content = outer;
             MouseLeftButtonDown += (s, e) => { Native.GetCursorPos(out var p); grip = p; from = new POINT { X = Area.X, Y = Area.Y }; moved = false; CaptureMouse(); };
             MouseMove += (s, e) => Drag(); MouseLeftButtonUp += (s, e) => { bool click = grip != null && !moved; Let(); if (click) Click(); }; LostMouseCapture += (s, e) => Let();
             MouseRightButtonUp += (s, e) => { e.Handled = true; Beside(Menu); };
@@ -322,7 +321,7 @@ namespace Docks
                     return Ui.Stack(new Border { Child = Weather.Icon(2, false, 54), HorizontalAlignment = HorizontalAlignment.Center }, say).With(s => s.VerticalAlignment = VerticalAlignment.Center);
                 }
                 string range = days.Max.Length > 0 && days.Min.Length > 0 ? $"Max {Weather.Degrees(days.Max[0])}  Min {Weather.Degrees(days.Min[0])}" : ""; var temp = Num(Weather.Degrees(now.Temp), big ? 38 : 42); temp.Margin = new Thickness(0, -5, 0, 0); AutomationProperties.SetAutomationId(temp, "desk-temp");
-                var place = Ui.Text(city.Name, 14, true); var icon = new Border { Child = Weather.Icon(now.Code, now.IsDay == 0, big ? 30 : 26), HorizontalAlignment = big ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+                var place = Ui.Text(city.Name, 13, true); var icon = new Border { Child = Weather.Icon(now.Code, now.IsDay == 0, big ? 30 : 26), HorizontalAlignment = big ? HorizontalAlignment.Right : HorizontalAlignment.Left };
                 if (!big) return Ui.Stack(place, temp, icon, Ui.Text(Weather.Words(now.Code), 12, true).With(t => t.Margin = new Thickness(0, 3, 0, 0)), Ui.Text(range, 12, false, "Fg2")).With(s => s.Margin = new Thickness(3, 0, 0, 0));
                 var right = Ui.Stack(icon, Ui.Text(Weather.Words(now.Code), 12, true), Ui.Text(range, 12, false, "Fg2")); foreach (FrameworkElement x in right.Children) x.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(right, Dock.Right);
                 var top = new DockPanel { Margin = new Thickness(3, -2, 3, 0) }; top.Children.Add(right); top.Children.Add(Ui.Stack(place, temp)); var row = Day.Next(days, 24, 11.5, false); row.Margin = new Thickness(0, 5, 0, 0); return Ui.Stack(top, row);
@@ -375,7 +374,7 @@ namespace Docks
                 var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; if (t == null) { host.Child = Empty("\uE8D6", "Rien en lecture"); return; }
                 var g = new Grid { Margin = new Thickness(-12) }; var pic = new Border { CornerRadius = new CornerRadius(21) }; if (t.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else pic.SetResourceReference(Border.BackgroundProperty, "Indigo"); g.Children.Add(pic);
                 g.Children.Add(new Border { CornerRadius = new CornerRadius(21), Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(200, 0, 0, 0), 90) });
-                var names = Ui.Stack(Ui.Text(t.Title, 13, true).With(x => x.Foreground = Brushes.White), Ui.Text(t.Artist, 11.5).With(x => { x.Foreground = Brushes.White; x.Opacity = .85; })); var play = new Button { Style = (Style)Application.Current.Resources["Round"], Width = 32, Height = 32, Background = Brushes.White, Focusable = false, Content = Ui.Glyph(t.Playing ? "\uE769" : "\uE768", 14).With(x => x.Foreground = Brushes.Black) }; AutomationProperties.SetName(play, t.Playing ? "Pause" : "Lecture"); play.Click += (s, e) => t.Toggle();
+                var names = Ui.Stack(Ui.Text(t.Title, 13, true).With(x => x.Foreground = Brushes.White), Ui.Text(t.Artist, 11).With(x => { x.Foreground = Brushes.White; x.Opacity = .85; })); var play = new Button { Style = (Style)Application.Current.Resources["Round"], Width = 32, Height = 32, Background = Brushes.White, Focusable = false, Content = Ui.Glyph(t.Playing ? "\uE769" : "\uE768", 14).With(x => x.Foreground = Brushes.Black) }; AutomationProperties.SetName(play, t.Playing ? "Pause" : "Lecture"); play.Click += (s, e) => t.Toggle();
                 var foot = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) }; DockPanel.SetDock(play, Dock.Right); foot.Children.Add(play); foot.Children.Add(names); g.Children.Add(foot); host.Child = g;
             });
         }
@@ -386,7 +385,7 @@ namespace Docks
             {
                 var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; var d = new DockPanel(); d.Children.Add(Music.Picture(t, 128, 14)); var side = new DockPanel { Margin = new Thickness(14, 2, 0, 2), LastChildFill = false }; d.Children.Add(side); host.Child = d;
                 void Add(FrameworkElement x, Dock where) { DockPanel.SetDock(x, where); side.Children.Add(x); }
-                if (t == null) { d.Children.Remove(side); d.Children.Add(Ui.Text("Rien en lecture", 14, false, "Fg2").With(x => x.Margin = new Thickness(16, 0, 0, 0))); return; }
+                if (t == null) { d.Children.Remove(side); d.Children.Add(Ui.Text("Rien en lecture", 13, false, "Fg2").With(x => x.Margin = new Thickness(16, 0, 0, 0))); return; }
                 Add(Ui.Text(t.Title, 15, true).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 42; x.Margin = new Thickness(0, 4, 0, 0); }), Dock.Top); Add(Ui.Text(t.Artist, 13, false, "Fg2").With(x => x.Margin = new Thickness(0, 3, 0, 0)), Dock.Top); Add(Music.Buttons(t, 40), Dock.Bottom);
             });
         }
