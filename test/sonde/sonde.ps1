@@ -17,12 +17,10 @@ $espaces = 'B4BFCC3A-DB2C-424C-B029-7FE99A87C641', 'd3162b92-9365-467a-956b-9270
 $E = 'Software\Microsoft\Windows\CurrentVersion\Explorer'
 function Ou { powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\ou.ps1" "$d\Vide" }
 "  Windows : $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild).$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR)"
-'  -- avant'; Ou
-switch ($Cas) {
-  'textes' { foreach ($f in 'shell32.dll', 'windows.storage.dll', 'shcore.dll', 'shlwapi.dll', 'explorerframe.dll', 'windows.ui.fileexplorer.dll') { $o = "$env:WINDIR\System32\$f"; if (Test-Path $o) { $t = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($o)); $t2 = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($o)[1..([IO.FileInfo]$o).Length]); foreach ($m in 'Shell Icons', 'DefaultIcon', 'Max Cached Icons', 'IconResource') { "  $f « $m » : $([regex]::Matches($t, $m).Count + [regex]::Matches($t2, $m).Count)" } } } }
-  'tous-hklm' { 0..60 | % { Cle "HKLM:\$E\Shell Icons" "$_" "$ico,0" } }
-  'expand' { New-Item "HKLM:\$E\Shell Icons" -Force | Out-Null; 3, 4 | % { New-ItemProperty "HKLM:\$E\Shell Icons" -Name "$_" -Value "$ico,0" -PropertyType ExpandString -Force | Out-Null } }
-  'systeme' { Copy-Item $ico "$env:WINDIR\essai.ico"; New-Item "HKLM:\$E\Shell Icons" -Force | Out-Null; 3, 4 | % { New-ItemProperty "HKLM:\$E\Shell Icons" -Name "$_" -Value "%SystemRoot%\essai.ico,0" -PropertyType ExpandString -Force | Out-Null } }
-}
-(Get-ItemProperty "HKLM:\$E\Shell Icons" -ErrorAction SilentlyContinue | Out-String).Trim() -split "`n" | select -First 4
-"  -- après"; Ou; Voir 'nouveau programme'
+Add-Type 'using System; using System.Runtime.InteropServices; public static class M { [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r); }'
+$r = if ($Cas -like 'hkcu*') { 'HKCU:' } else { 'HKLM:' }; New-Item "$r\$E\Shell Icons" -Force | Out-Null; 3, 4 | % { New-ItemProperty "$r\$E\Shell Icons" -Name "$_" -Value "$ico,0" -PropertyType ExpandString -Force | Out-Null }
+'  -- posé'; Ou; Voir 'nouveau programme'
+[N]::SHChangeNotify(0x8000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2; Photo '1-prevenu'
+if ($Cas -like '*taille') { $k = 'HKCU:\Control Panel\Desktop\WindowMetrics'; $x = [IntPtr]::Zero; foreach ($t in '33', '32') { Set-ItemProperty $k 'Shell Icon Size' $t; [void][M]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]0x2A, 'WindowMetrics', 2, 3000, [ref]$x); Start-Sleep 1 }; Remove-ItemProperty $k 'Shell Icon Size'; Start-Sleep 2; Photo '2-taille' }
+else { & "$env:WINDIR\System32\ie4uinit.exe" -show; Start-Sleep 3; Photo '2-ie4uinit' }
+Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }; Start-Sleep 5; Photo '3-relance'
