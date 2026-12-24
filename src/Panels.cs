@@ -382,32 +382,42 @@ namespace Docks
             return Ui.Menu(w, items.ToArray());
         }
 
+        const int FileSide = 104, FileHigh = 116;
+        static WrapPanel FileGrid() => new WrapPanel { ItemWidth = FileSide, ItemHeight = FileHigh };
+
         /// <summary>Les douze téléchargements les plus récents, en grandes vignettes ; un clic ouvre, et on peut les glisser ailleurs.</summary>
         public static UIElement Downloads(PanelWindow w, string dir)
         {
-            const int Side = 104; var root = new StackPanel { Width = 4 * Side };
-            root.Children.Add(Ui.Title("Téléchargements"));
-            try
+            var grid = FileGrid(); var note = Ui.Wrap(""); List<string> shown = null; int seen = Downloading.Changes; bool busy = false;
+            // Ce qui est déjà connu s'affiche tout de suite ; le dossier est relu derrière, puis dès qu'il change.
+            Fill(Thumbs.Latest ?? Thumbs.Read(dir)); Again();
+            w.Refresh += () => { if (seen != Downloading.Changes && !w.Hold) Again(); };
+            return Ui.Stack(Ui.Title("Téléchargements"), grid, note, Ui.Line(), Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); })).With(s => s.Width = 4 * FileSide);
+
+            async void Again()
             {
-                var files = new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(12).ToList();
-                var grid = new WrapPanel { ItemWidth = Side }; root.Children.Add(grid); foreach (var f in files) { Button b = null; b = FileCard(w, f.FullName, _ => { if (!File.Exists(f.FullName) && !Directory.Exists(f.FullName)) b.Visibility = Visibility.Collapsed; }); grid.Children.Add(b); }
-                if (files.Count == 0) root.Children.Add(Ui.Wrap("Aucun fichier pour l'instant."));
+                if (busy) return; busy = true; seen = Downloading.Changes;
+                var l = await Task.Run(() => Thumbs.Read(dir)); busy = false; if (!w.Hold) Fill(l); else seen = -1;
             }
-            catch (Exception e) { Log.Write("Téléchargements", e); root.Children.Add(Ui.Wrap("Dossier inaccessible.")); }
-            root.Children.Add(Ui.Line()); root.Children.Add(Ui.Row("\uE8B7", "Ouvrir le dossier", () => { w.Dismiss(); Shell.Open(dir); }));
-            return root;
+            void Fill(List<string> files)
+            {
+                if (files != null && shown != null && files.SequenceEqual(shown)) return;
+                shown = files; grid.Children.Clear();
+                foreach (var f in files ?? new List<string>()) { Button b = null; b = FileCard(w, f, _ => { if (!File.Exists(f) && !Directory.Exists(f)) grid.Children.Remove(b); }); grid.Children.Add(b); }
+                note.Text = files == null ? "Dossier inaccessible." : "Aucun fichier pour l'instant."; note.Visibility = grid.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         /// <summary>Un fichier en grande vignette : un clic l'ouvre, et on le glisse où on veut.</summary>
         static Button FileCard(PanelWindow w, string path, Action<DragDropEffects> dropped)
         {
-            var img = new Image { Width = 80, Height = 72, Margin = new Thickness(0, 4, 0, 6), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            const double Size = 12, Room = 92; ImageSource image = null;
             var title = Path.GetFileName(path.TrimEnd('\\')); if (title == "") title = path;
-            var name = Ui.Text(title, 12).With(t => { t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxHeight = 34; });
-            var b = new Button { Content = Ui.Stack(img, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(6, 4, 6, 6), VerticalAlignment = VerticalAlignment.Top, ToolTip = title }; AutomationProperties.SetName(b, title);
+            var look = Thumbs.Show(path, i => image = i); look.Margin = new Thickness(0, 0, 0, 6);
+            var name = Ui.Text(Thumbs.Short(title, Room, Size), Size).With(t => { t.Width = Room; t.Height = 32; t.LineHeight = 16; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; });
+            var b = new Button { Content = Ui.Stack(look, name), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 7, 0, 3), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(1), ToolTip = title }; AutomationProperties.SetName(b, title);
             b.Click += (s, e) => { w?.Dismiss(); Shell.Open(path); };
-            Draggable(w, b, () => new[] { path }, () => img.Source, dropped); Show(); return b;
-            async void Show() => img.Source = await Task.Run(() => Icons.Preview(path, 160));
+            Draggable(w, b, () => new[] { path }, () => image, dropped); return b;
         }
         public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped)
         {
@@ -541,7 +551,7 @@ namespace Docks
         /// <summary>Ce qui est sur l'étagère, dans son panneau ou dans sa fenêtre détachée (« w » est alors nul), et de quoi le remettre à jour.</summary>
         public static (UIElement body, Action fill) Shelved(PanelWindow w, DockWindow dock, int columns)
         {
-            const int Side = 104; var root = new StackPanel { Width = columns * Side }; Fill(); return (root, Fill);
+            var root = new StackPanel { Width = columns * FileSide }; Fill(); return (root, Fill);
             bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
             void Fill()
             {
@@ -551,7 +561,7 @@ namespace Docks
                     var zone = new System.Windows.Shapes.Rectangle { RadiusX = 12, RadiusY = 12, StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 } }; zone.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Fg2");
                     var g = new Grid { Height = 132, Margin = new Thickness(4, 0, 4, 2), Opacity = .6 }; g.Children.Add(zone); g.Children.Add(Ui.Glyph("\uE7B8", 30, "Fg2").With(x => { x.HorizontalAlignment = HorizontalAlignment.Center; x.VerticalAlignment = VerticalAlignment.Center; })); root.Children.Add(g); return;
                 }
-                var grid = new WrapPanel { ItemWidth = Side };
+                var grid = FileGrid();
                 foreach (var p in l)
                 {
                     var g = new Grid(); g.Children.Add(FileCard(w, p, done => { if (done != DragDropEffects.None || !Exists(p)) Out(new[] { p }); }));

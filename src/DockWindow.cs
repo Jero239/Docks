@@ -700,7 +700,7 @@ namespace Docks
             try
             {
                 bool disk = ticks - diskTick > 60; if (disk) diskTick = ticks;
-                var d = await System.Threading.Tasks.Task.Run(() => (files: Downloading.Finished(), disks: disk ? Disks.Read() : null));
+                var d = await System.Threading.Tasks.Task.Run(() => { Thumbs.Warm(Downloads); return (files: Downloading.Finished(), disks: disk ? Disks.Read() : null); });
                 if (d.files.Any(Updater.Concerns)) { await System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); d.files.RemoveAll(Updater.Concerns); }
                 if (d.files.Count > 0 && Wants("downloads"))
                 {

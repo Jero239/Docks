@@ -115,23 +115,28 @@ namespace Docks
 
         static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff" };
         /// <summary>Aperçu d'un fichier comme dans l'Explorateur : l'image ou la vidéo elle-même, sinon son icône.</summary>
-        public static ImageSource Preview(string path, int size)
+        public static ImageSource Preview(string path, int size) => Real(path, size) ?? Ask(path, size, 0) ?? Get(path, size);
+        /// <summary>La même chose pour une grille de fichiers, en disant si c'est le fichier lui-même qu'on voit ou seulement son icône.</summary>
+        public static (BitmapSource img, bool real) Look(string path)
         {
-            // Miniature de Windows (photos remises droites, vidéos). Si elles sont coupées dans Windows, l'image est lue directement ; sinon, l'icône.
-            var r = From(8); if (r != null) return r;
+            var r = Directory.Exists(path) ? null : Real(path, 256); return r != null ? (r, true) : (Load(path, 256) ?? Ask(path, 256, 0), false);
+        }
+        /// <summary>Miniature de Windows (photos remises droites, vidéos). Si elles sont coupées dans Windows, l'image est lue directement.</summary>
+        static BitmapSource Real(string path, int size)
+        {
+            var r = Ask(path, size, 8 /*THUMBNAILONLY*/); if (r != null) return r;
             if (Pictures.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant())) try { return Shots.Load(path, size); } catch { }
-            return From(0) ?? Get(path, size);
-
-            ImageSource From(int how)
+            return null;
+        }
+        static BitmapSource Ask(string path, int size, int how)
+        {
+            try
             {
-                try
-                {
-                    if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 && ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, how, out var hbm) == 0)
-                        try { return FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
-                }
-                catch (Exception e) { Log.Write("Aperçu de " + path, e); }
-                return null;
+                if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var o) == 0 && ((IShellItemImageFactory)o).GetImage(new SIZE { cx = size, cy = size }, how, out var hbm) == 0)
+                    try { return FromHBitmap(hbm); } finally { Native.DeleteObject(hbm); }
             }
+            catch (Exception e) { Log.Write("Aperçu de " + path, e); }
+            return null;
         }
 
         /// <summary>Vrai si l'image n'est qu'un cadre au ras des bords, vide juste à l'intérieur, avec une petite icône au milieu.</summary>

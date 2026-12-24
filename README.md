@@ -21,7 +21,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | Batterie de la souris | Détail, tension, diagnostic | |
 | Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
 | Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : pipette, presse-papiers, notes, étagère, mémoire, widgets du bureau, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
-| Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
+| Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; la liste se met à jour toute seule ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
 La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde les fichiers et les images que tu y poses (sur la case du dock ou dans sa fenêtre, y compris une image prise dans un navigateur), à ressortir un par un ou tous ensemble ; ils restent dans leur dossier en attendant. Elle se **détache** du dock (bouton en haut de sa fenêtre, ou en la tirant par son titre) : elle reste alors ouverte au-dessus des autres fenêtres, là où tu la poses ; *Remettre dans le dock* la range. Toutes deux peuvent aussi avoir leur propre case : *Réglages › Éléments affichés*.
 

@@ -13,16 +13,21 @@ namespace Docks
         static readonly Dictionary<string, Item> pending = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
         static FileSystemWatcher watcher;
 
-        static bool IsPartial(string p) => Partial.Contains(Path.GetExtension(p).ToLowerInvariant());
+        /// <summary>Change à chaque fichier ajouté, renommé ou effacé dans le dossier.</summary>
+        public static int Changes => changes;
+        static volatile int changes;
+
+        public static bool IsPartial(string p) => Partial.Contains(Path.GetExtension(p).ToLowerInvariant());
 
         public static void Start(string dir)
         {
             try
             {
-                watcher = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName };
-                watcher.Created += (s, e) => Add(e.FullPath, false);
+                watcher = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName };
+                watcher.Created += (s, e) => { changes++; Add(e.FullPath, false); };
+                watcher.Deleted += (s, e) => changes++;
                 // Un navigateur renomme son fichier provisoire une fois le téléchargement fini.
-                watcher.Renamed += (s, e) => { if (IsPartial(e.OldFullPath)) Add(e.FullPath, true); };
+                watcher.Renamed += (s, e) => { changes++; if (IsPartial(e.OldFullPath)) Add(e.FullPath, true); };
                 watcher.EnableRaisingEvents = true;
             }
             catch (Exception e) { Log.Write("Surveillance des téléchargements", e); }
