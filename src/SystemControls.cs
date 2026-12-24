@@ -52,8 +52,12 @@ namespace Docks
         {
             try
             {
-                Ask(s => s.SetUserSelectedProfile(on ? On : Off));
-                if (Get() == on && !failing) return true;
+                // Il arrive que Windows réponde « fait » sans rien changer, ou qu'il mette un moment : on relit, puis on redemande.
+                for (int i = 0; i < 3; i++)
+                {
+                    Ask(s => s.SetUserSelectedProfile(on ? On : Off));
+                    for (int n = 0; n < 4; n++) { if (Get() == on && !failing) return true; Thread.Sleep(120); }
+                }
                 Log.Write("Ne pas déranger : Windows a ignoré le changement");
             }
             catch (Exception e) { Log.Write("Ne pas déranger (écriture)", e); }
