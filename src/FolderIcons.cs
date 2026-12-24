@@ -31,7 +31,7 @@ namespace Docks
             ("musique", "4BD8D571-6D19-48D3-BE97-422220080E43", "3dfdf296-dbec-4fb4-81d1-6a3438bcf4de", "M116,180 V118 L158,108 V170 M116,180 A12,11 0 1 1 92,180 A12,11 0 1 1 116,180 M158,170 A12,11 0 1 1 134,170 A12,11 0 1 1 158,170"),
             ("videos", "18989B1D-99B5-455B-841C-AB7C74E4DDFC", "f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a", "M94,112 H162 A8,8 0 0 1 170,120 V180 A8,8 0 0 1 162,188 H94 A8,8 0 0 1 86,180 V120 A8,8 0 0 1 94,112 Z M119,134 L143,150 L119,166 Z"),
             // Contacts, Favoris, Liens, Jeux enregistrés, Recherches : un dossier tout simple
-            ("dossier", "56784854-C6CB-462B-8169-88E350ACB882", null, null), ("dossier", "1777F761-68AD-4D8A-87BD-30B759FA33DD", null, null), ("dossier", "BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968", null, null), ("dossier", "4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4", null, null), ("dossier", "7D1D3A04-DEBF-4115-95CF-2F29DA2920DA", null, null),
+            ("dossier", "56784854-C6CB-462B-8169-88E350ACB882", null, null), ("dossier", "1777F761-68AD-4D8A-87BD-30B759FA33DD", "323CA680-C24D-4099-B94D-446DD2D7249E", null), ("dossier", "BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968", null, null), ("dossier", "4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4", null, null), ("dossier", "7D1D3A04-DEBB-4115-95CF-2F29DA2920DA", null, null),
         };
 
         // ------------------------------------------------------------------ Poser, retirer
