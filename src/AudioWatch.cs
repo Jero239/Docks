@@ -17,7 +17,7 @@ namespace Docks
         public delegate void Changed(float level, bool cut, bool head, Action<float> set);
 
         static Guid mine = Guid.NewGuid(); // signe nos propres réglages, pour ne pas les montrer
-        static List<Ear> ears = new List<Ear>(); static Dispatcher ui; static Changed heard; static Plugs plugs; static DispatcherTimer again, look; static (string bus, float v, bool cut)? vm; static int since;
+        static List<Ear> ears = new List<Ear>(); static Dispatcher ui; static Changed heard; static Plugs plugs; static DispatcherTimer again, look; static (string bus, float v, bool cut)? vm; static int since; static bool there;
         static Settings S => Settings.Current;
 
         public static void Listen(Changed say)
@@ -63,8 +63,8 @@ namespace Docks
         }
         static void Look()
         {
-            if (!Voicemeeter.On || !S.Loud) { vm = null; return; }
-            if (vm == null) since = Environment.TickCount;
+            if (!Voicemeeter.On) { vm = null; there = false; return; }
+            if (!there) { there = true; since = Environment.TickCount; } if (!S.Loud) { vm = null; return; }
             var was = vm; var now = (bus: Voicemeeter.Bus, v: Voicemeeter.Volume, cut: Voicemeeter.Muted); if (!Voicemeeter.On) { vm = null; return; } vm = now;
             // Pas quand il vient de s'ouvrir et reprend ses réglages, ni quand c'est le dock qui le règle.
             if (was == null || was.Value.bus != now.bus || Math.Abs(was.Value.v - now.v) < .004f && was.Value.cut == now.cut || unchecked(Environment.TickCount - since) < 4000 || unchecked(Environment.TickCount - Voicemeeter.Touched) < 900) return;

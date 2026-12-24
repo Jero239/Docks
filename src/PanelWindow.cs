@@ -23,7 +23,7 @@ namespace Docks
 
         bool hold;
         /// <summary>Garde le panneau ouvert pendant qu'on en fait glisser un fichier vers une autre fenêtre.</summary>
-        public bool Hold { get => hold; set { hold = value; if (!value && !IsActive) Dismiss(); } }
+        public bool Hold { get => hold; set { hold = value; if (value) return; if (closing) End(); else if (!IsActive) Dismiss(); } }
 
         /// <summary>On vient de déposer quelque chose dans le panneau : il reste ouvert.</summary>
         public bool Caught;
@@ -155,7 +155,12 @@ namespace Docks
         }
         /// <summary>Le panneau vient d'être fermé ; il finit peut-être de s'effacer.</summary>
         public event Action Leaves; bool ended; static readonly System.Collections.Generic.List<PanelWindow> leaving = new System.Collections.Generic.List<PanelWindow>();
-        void End() { if (ended) return; ended = true; leaving.Remove(this); backdrop.Show(false); Close(); backdrop.Dispose(); }
+        void End()
+        {
+            if (ended) return;
+            // On glisse encore quelque chose qui en vient : fermée pour de bon, elle ne dirait plus quand le déposer. Elle reste, invisible.
+            if (hold) { BeginAnimation(OpacityProperty, null); Opacity = 0; backdrop.Show(false); Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TRANSPARENT); return; }
+            ended = true; leaving.Remove(this); backdrop.Show(false); Close(); backdrop.Dispose(); }
         /// <summary>Avant une capture : rien ne doit être encore en train de s'effacer.</summary>
         public static void Vanish() { foreach (var p in leaving.ToArray()) p.End(); }
     }
