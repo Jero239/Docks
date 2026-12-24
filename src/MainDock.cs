@@ -409,12 +409,12 @@ namespace Docks
         {
             var items = new List<(string, Action)>(); foreach (var win in t.Windows.Take(10)) { var h = win.Hwnd; items.Add((win.Title, () => Running.Activate(h))); }
             if (items.Count > 0) items.Add((null, null)); items.Add((t.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", () => Launch(t)));
-            if (t.Fav is Favorite f) items.Add(("Retirer du dock", () => MainDocks.Unpin(f)));
+            if (t.Fav is Favorite f) { items.Add(("Retirer du dock", () => MainDocks.Unpin(f))); items.Add((Settings.LockText, Settings.Lock)); }
             else if (t.Windows.FirstOrDefault() is AppWindow o) { var shell = o.Aumid != null ? Apps.AppsFolder + o.Aumid : null; if (shell != null && Icons.DisplayName(shell) == null) shell = null; if ((shell != null || o.Exe != null) && Pin(o) == null) items.Add((Chief ? "Garder dans le dock" : "Garder dans le dock principal", () => MainDocks.Pin(new Favorite { Name = t.Label, Path = shell ?? o.Exe, Exe = o.Exe, Aumid = o.Aumid }))); }
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
             return Ui.Menu(w, items.ToArray());
         }
-        UIElement DockMenu(PanelWindow w) => Ui.Menu(w, ("Réglages du dock…", () => Prefs.Open(dock, "main")), ("Gestionnaire des tâches", () => Shell.Open("taskmgr.exe")), ("Afficher le bureau", () => Combo(0x44)), (null, null), ("Remettre la barre de Windows", () => MainDocks.Set(false)));
+        UIElement DockMenu(PanelWindow w) => Ui.Menu(w, ("Réglages du dock…", () => Prefs.Open(dock, "main")), ("Gestionnaire des tâches", () => Shell.Open("taskmgr.exe")), ("Afficher le bureau", () => Combo(0x44)), (Settings.LockText, Settings.Lock), (null, null), ("Remettre la barre de Windows", () => MainDocks.Set(false)));
         void Open(Tile t, Func<PanelWindow, UIElement> page)
         {
             Hush(); var (x, y) = Over(t); dock.OpenAbove(t, page, x, y, Screen.Bounds, px);
@@ -428,7 +428,7 @@ namespace Docks
         void Move(Point p)
         {
             mouseX = p.X; if (!WindowsBar.Lent) slideGoal = 0;
-            if (pressed != null && !dragging && (p - pressAt).Length > 8 && pressed.Fav != null) { dragging = true; Hush(); Panel.SetZIndex(pressed, 5); }
+            if (pressed != null && !dragging && !S.Locked && (p - pressAt).Length > 8 && pressed.Fav != null) { dragging = true; Hush(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
             zoomGoal = 1; var t = Under(p); if (t != hover) { hover = t; if (t == null || dock.PanelOn || WindowsBar.IconsOn) Hush(); else if (peek == null || t.Windows.Count == 0) Bubble(t); peeking.Start(); }
             Wake();

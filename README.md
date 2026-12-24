@@ -19,7 +19,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 | Heure (quand elle n'est pas déjà dans un dock du bas) | L'heure en grand, les minutes dessous, puis la date et la météo si une ville est choisie ; un clic montre la météo des prochains jours et le calendrier | Molette sur le calendrier : changer de mois |
 | Notifications | Celles des sept derniers jours ; un clic ouvre l'application. La cloche est rouge s'il y en a que tu n'as pas vues | |
 | Batterie de la souris | Détail, tension, diagnostic | |
-| Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet |
+| Paramètres | Ouvre le panneau de réglages | Molette : volume. Clic molette : muet. S'enlève dans *Réglages › Éléments affichés* ; il reste au clic droit sur le dock et avec `Ctrl + Alt + D` |
 | Outils | Tout ce qui sert de temps en temps, dans une seule fenêtre : pipette, presse-papiers, notes, étagère, mémoire, widgets du bureau, recherche, et les 12 dernières couleurs prises (un clic recopie le code) | Glisser des fichiers dessus : les poser sur l'étagère |
 | Téléchargements, Corbeille | Les 12 fichiers les plus récents en grandes vignettes, à glisser où tu veux ; la liste se met à jour toute seule ; ouvrir | Clic droit : vider. Glisser un fichier dessus : le jeter |
 
@@ -43,7 +43,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
 | Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, mise à jour |
 
-**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Dock › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages › Dock*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
+**Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Dock › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. **Tout bloquer** : clic droit sur le dock › *Bloquer les emplacements* ; plus rien ne bouge ni ne part en glissant, dans les deux docks. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages › Dock*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
 **Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Le raccourci se change dans *Réglages › Raccourcis*, et il est rendu aux jeux pendant une partie.
 

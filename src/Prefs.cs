@@ -141,7 +141,7 @@ namespace Docks
         UIElement TheDock()
         {
             var root = new StackPanel(); void Apply() => dock.SettingsChanged();
-            root.Children.Add(Group("Comportement", Toggle("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v), Toggle("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; Apply(); }), Toggle("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; Apply(); })));
+            root.Children.Add(Group("Comportement", Toggle("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v), Toggle("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; Apply(); }), Toggle("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; Apply(); }), Toggle("Bloquer les emplacements", S.Locked, v => { S.Locked = v; Settings.Save(); })));
             root.Children.Add(Group("Applications", Toggle("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; Apply(); }), Toggle("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }), Toggle("Pas de doublon dans la barre Windows", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.Listen(); dock.ClearTaskbar(); })));
             var screens = WinForms.Screen.AllScreens;
             if (screens.Length > 1) root.Children.Add(Choose("Afficher sur", screens.Select((s, i) => (s.DeviceName, "\uE7F4", $"Écran {i + 1} ({s.Bounds.Width} × {s.Bounds.Height})" + (s.Primary ? ", principal" : ""))).ToList(), () => dock.Screen.DeviceName, v => { S.Monitor = v; Apply(); }));

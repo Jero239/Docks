@@ -203,7 +203,7 @@ namespace Docks
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("mouse", "Batterie de la souris"),
+            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
             ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
@@ -233,7 +233,7 @@ namespace Docks
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
-            Control("settings", "\uE9E9", SettingsLabel, w => ControlCenter.Build(w, this)).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
+            if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
             if (Has("tools")) Control("tools", "\uE90F", () => "Outils" + (S.Tray.Count > 0 ? $" ({S.Tray.Count})" : ""), w => Panels.Tools(w, this));
             if (Has("pick")) Reuse("pick", () => new Tile("pick", TileKind.Control, new ControlFace("\uEF3C")) { LabelText = () => "Pipette" }.With(t => { t.Click = () => PickColor(); t.Menu = w => Panels.Colors(w, this); }));
@@ -486,7 +486,13 @@ namespace Docks
         }
         UIElement Finder(PanelWindow w) => Search.Panel(w, this);
         public void CopyNumber(string n) { bool ok = Shots.Copy(n.Replace(" ", "")); Notify(() => Toast.Badge("\uE8EF", ok ? "Accent" : "Red"), n, ok ? "Résultat copié." : "Non copié : un autre programme utilise le presse-papiers.", keep: false); }
-        void OpenSettings() { if (hiddenForGame) return; slideGoal = 0; Wake(); tiles.First(t => t.Id == "settings").Click(); }
+        UIElement Center_(PanelWindow w) => ControlCenter.Build(w, this);
+        /// <summary>Avec le raccourci. Sans sa case dans le dock, le panneau s'ouvre au milieu.</summary>
+        void OpenSettings()
+        {
+            if (hiddenForGame) return; slideGoal = 0; Wake();
+            if (tiles.FirstOrDefault(t => t.Id == "settings" && !t.Leaving) is Tile s) s.Click(); else ShowPanel(null, Center_, true);
+        }
 
         int slows; bool renewing;
         /// <summary>Toutes les 30 secondes : les applications mises à jour, qui ont changé d'icône ou de dossier.</summary>
@@ -868,7 +874,7 @@ namespace Docks
         {
             var p = e.GetPosition(canvas);
             main.MouseY = p.Y; slideGoal = 0;
-            if (pressed != null && !dragging && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
+            if (pressed != null && !dragging && !S.Locked && (p - pressAt).Length > 8) { dragging = true; HideBubble(); Panel.SetZIndex(pressed, 5); }
             if (dragging) { Drag(p); return; }
             main.ZoomGoal = 1;
             var t = Under(p);

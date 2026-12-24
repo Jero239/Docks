@@ -375,7 +375,7 @@ namespace Docks
             if (items.Count > 0) items.Add((null, null));
             items.Add((t.Windows.Count > 0 ? "Nouvelle fenêtre" : "Ouvrir", () => dock.Launch(t)));
             if (t.Fav == null) items.Add(("Garder dans le dock", () => dock.Pin(t)));
-            items.Add(("Retirer du dock", () => dock.Remove(t)));
+            items.Add(("Retirer du dock", () => dock.Remove(t))); items.Add((Settings.LockText, Settings.Lock));
             var file = t.Fav?.Exe ?? (t.Fav == null ? t.Windows.FirstOrDefault()?.Exe : File.Exists(t.Fav.Path) || Directory.Exists(t.Fav.Path) ? t.Fav.Path : null);
             if (file != null) items.Add(("Afficher dans l'Explorateur", () => Shell.Open("explorer.exe", "/select,\"" + file + "\"")));
             if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
@@ -656,11 +656,13 @@ namespace Docks
         // ------------------------------------------------------------------ Le dock lui-même
 
         public static UIElement DockMenu(PanelWindow w, DockWindow dock) => Ui.Stack(
+            Settings.Current.Hidden.Contains("settings") ? Ui.Row("\uE9E9", "Paramètres…", () => w.Navigate(x => ControlCenter.Build(x, dock))) : null,
             Ui.Row(Settings_, "Réglages du dock…", () => { w.Dismiss(); Prefs.Open(dock); }),
             Ui.Row("\uE721", "Rechercher…", () => { w.Dismiss(); dock.Find(); }),
             Ui.Row("\uE722", "Capture d'écran…", () => { w.Dismiss(); dock.TakeShot(); }),
             Settings.Current.Clips ? Ui.Row("\uE77F", "Presse-papiers…", () => w.Navigate(x => Clipboard(x, dock))) : null,
             Ui.Row("\uE9F9", "Gestionnaire des tâches", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }),
+            Ui.Row(Settings.Current.Locked ? "\uE785" : "\uE72E", Settings.LockText, () => { w.Dismiss(); Settings.Lock(); }),
             Ui.Line(),
             Ui.Row("\uE711", "Quitter Docks", () => { w.Dismiss(); dock.Quit(); })).With(s => s.Width = 230);
 

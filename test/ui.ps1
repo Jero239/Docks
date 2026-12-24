@@ -203,6 +203,11 @@ foreach ($id in $all) {
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id masqué" (-not (Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de retour" ([bool](Tile $id))
 }
+# Sans la case Paramètres, le panneau reste à portée : clic droit sur le dock, ou le raccourci
+Click-Named 'Paramètres'; Fermer; Check 'la case Paramètres s''enlève' (-not (Tile 'settings')); Shot '1C-sans-parametres'
+$c = Center (Tile 'bell'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1D-menu-dock'; Click-Row 'Paramètres…'; Start-Sleep 2; Check 'le clic droit ouvre Paramètres' ([bool](Tile 'cc-net')); Outside
+Keys 0x11 0x12 0x44; Start-Sleep 1; Shot '1E-raccourci-sans-case'; Check 'le raccourci aussi' ([bool](Tile 'cc-net')); Keys 0x11 0x12 0x44; Check 'et il le referme' (-not (Tile 'cc-net'))
+Keys 0x11 0x12 0x44; Start-Sleep 1; Ouvrir 'items'; Click-Named 'Paramètres'; Start-Sleep -Milliseconds 700; Check 'la case Paramètres revient' ([bool](Tile 'settings'))
 # Rangées dans Outils au départ ; on peut leur redonner leur propre case
 foreach ($id in 'pick', 'tray') {
   Check "$id rangé dans Outils" (-not (Tile $id)); Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id dans le dock" ([bool](Tile $id))
@@ -243,6 +248,12 @@ Vers 'bell' 'fav:C:\Windows\explorer.exe' -10; $l = Ids; Check 'les notification
 $r = @(Ids) -like 'run:*' | Select-Object -First 1; Vers $r 'downloads' 15; Check 'une appli ouverte passe tout en bas' ((Ids)[-1] -eq $r); Shot '1B-range'
 $l = Ids; Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre reste après un redémarrage' (((Ids) -join ' ') -eq ($l -join ' '))
 Ouvrir 'dock'; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Fermer; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre de départ revient' (((Ids) -join ' ') -eq ($avant -join ' '))
+# Emplacements bloqués : plus rien ne bouge ni ne part en glissant, mais un clic marche toujours
+$c = Center (Tile 'bell'); Click-At $c[0] $c[1] $true; Click-Row 'Bloquer les emplacements'; Check 'le verrou est gardé' ([bool]((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Locked))
+$l = Ids; Vers 'trash' 'apps' -10; Check 'bloqué : la corbeille ne bouge pas' (((Ids) -join ' ') -eq ($l -join ' '))
+$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'bloqué : une appli ne se retire pas en glissant' ([bool](Tile 'fav:C:\Windows\explorer.exe'))
+Click-Tile 'mouse'; Check 'un clic marche toujours' ((Panels-Open) -gt 0); Outside
+$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1F-debloquer'; Click-Row 'Débloquer les emplacements'
 $f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
 $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
 

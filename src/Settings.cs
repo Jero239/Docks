@@ -61,6 +61,10 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
+        [DataMember] public bool Locked;
+        public static string LockText => Current.Locked ? "Débloquer les emplacements" : "Bloquer les emplacements";
+        public static void Lock() { Current.Locked = !Current.Locked; Save(); }
         /// <summary>Ordre des cases du dock, choisi en les glissant ; null : celui de départ.</summary>
         [DataMember(EmitDefaultValue = false)] public List<string> Order;
         /// <summary>Modes en un clic (Jeu, Travail, Nuit au départ).</summary>
