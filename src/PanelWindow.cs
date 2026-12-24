@@ -31,9 +31,15 @@ namespace Docks
         /// <summary>Un clic ailleurs ferme le panneau, mais au relâchement : on peut être en train de lui apporter un fichier.</summary>
         async void Leaving()
         {
-            Caught = false; while (!closing && (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)) await System.Threading.Tasks.Task.Delay(30);
-            await System.Threading.Tasks.Task.Delay(60); if (closing || Hold || IsActive) return; // le temps que le dépôt arrive
-            if (Caught) { Native.SetForegroundWindow(hwnd); Activate(); } else Dismiss();
+            bool Down() => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0; bool Front() => Native.GetForegroundWindow() == hwnd;
+            do
+            {
+                Caught = false; while (!closing && Down()) await System.Threading.Tasks.Task.Delay(30);
+                await System.Threading.Tasks.Task.Delay(60); if (closing || Hold || Front()) return; // le temps que le dépôt arrive
+                if (!Caught) { Dismiss(); return; }
+                // Windows refuse parfois de rendre le premier plan au panneau : il ne saurait alors rien du clic suivant, qu'on guette donc ici.
+                Native.SetForegroundWindow(hwnd); Activate(); while (!closing && !Front() && !Down()) await System.Threading.Tasks.Task.Delay(30);
+            } while (!closing && !Front());
         }
 
         /// <summary>Un menu là où se trouve la souris.</summary>

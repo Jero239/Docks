@@ -925,7 +925,7 @@ namespace Docks
         void OnUp(object s, MouseButtonEventArgs e)
         {
             var t = pressed; bool wasDrag = dragging, tear = tearing;
-            var over = Under(e.GetPosition(canvas));
+            var at = e.GetPosition(canvas); var over = at.X > ActualWidth - ColumnWidth - Edge - baseSize * (S.Zoom - 1) - 8 ? Under(at) : null; // relâché hors du dock : ce n'est plus un clic
             bool change = moved; CancelDrag(); ReleaseMouseCapture();
             if (t == null) return;
             if (wasDrag) { if (change) KeepOrder(t); if (tear) Remove(t); }

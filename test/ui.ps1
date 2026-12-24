@@ -264,7 +264,7 @@ Ouvrir 'dock'; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Fermer; 
 # Emplacements bloqués : plus rien ne bouge ni ne part en glissant, mais un clic marche toujours
 $c = Center (Tile 'bell'); Click-At $c[0] $c[1] $true; Click-Row 'Bloquer les emplacements'; Check 'le verrou est gardé' ([bool]((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Locked))
 $l = Ids; Vers 'trash' 'apps' -10; Check 'bloqué : la corbeille ne bouge pas' (((Ids) -join ' ') -eq ($l -join ' '))
-$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'bloqué : une appli ne se retire pas en glissant' ([bool](Tile 'fav:C:\Windows\explorer.exe'))
+$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Start-Sleep 2; Check 'bloqué : une appli ne se retire pas en glissant' ([bool](Tile 'fav:C:\Windows\explorer.exe')); Check 'et ne s''ouvre pas non plus' (@(Dossiers).Count -eq 0)
 Click-Tile 'mouse'; Check 'un clic marche toujours' ((Panels-Open) -gt 0); Outside
 $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1F-debloquer'; Click-Row 'Débloquer les emplacements'
 $f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
