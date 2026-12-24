@@ -30,6 +30,8 @@ namespace Docks
             ("images", "33E28130-4E1E-4676-835A-98395C3BC3BB", "24ad3ad4-a569-4530-98e1-ab02f9417aa8", "M94,110 H162 A8,8 0 0 1 170,118 V182 A8,8 0 0 1 162,190 H94 A8,8 0 0 1 86,182 V118 A8,8 0 0 1 94,110 Z M92,180 L114,150 L130,170 L142,157 L163,180 M146,133 H146.1"),
             ("musique", "4BD8D571-6D19-48D3-BE97-422220080E43", "3dfdf296-dbec-4fb4-81d1-6a3438bcf4de", "M116,180 V118 L158,108 V170 M116,180 A12,11 0 1 1 92,180 A12,11 0 1 1 116,180 M158,170 A12,11 0 1 1 134,170 A12,11 0 1 1 158,170"),
             ("videos", "18989B1D-99B5-455B-841C-AB7C74E4DDFC", "f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a", "M94,112 H162 A8,8 0 0 1 170,120 V180 A8,8 0 0 1 162,188 H94 A8,8 0 0 1 86,180 V120 A8,8 0 0 1 94,112 Z M119,134 L143,150 L119,166 Z"),
+            // Contacts, Favoris, Liens, Jeux enregistrés, Recherches : un dossier tout simple
+            ("dossier", "56784854-C6CB-462B-8169-88E350ACB882", null, null), ("dossier", "1777F761-68AD-4D8A-87BD-30B759FA33DD", null, null), ("dossier", "BFB9D5E0-C6A9-404C-B2B2-AE6DB6AF4968", null, null), ("dossier", "4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4", null, null), ("dossier", "7D1D3A04-DEBF-4115-95CF-2F29DA2920DA", null, null),
         };
 
         // ------------------------------------------------------------------ Poser, retirer
@@ -47,12 +49,12 @@ namespace Docks
         static string Key(string clsid) => @"Software\Classes\CLSID\{" + clsid + @"}\DefaultIcon";
         static bool Put()
         {
-            if (known.Any(k => !File.Exists(Ico(Dir, k.name)))) Paint(Dir, known.Select(k => (k.name, k.sign)));
+            if (known.Any(k => !File.Exists(Ico(Dir, k.name)))) Paint(Dir, known.Select(k => (k.name, k.sign)).Distinct());
             bool changed = false; var was = S.FoldersWas ?? new Dictionary<string, string>();
             foreach (var (name, id, clsid, _) in known)
             {
                 string mine = Ico(Dir, name) + ",0";
-                using (var k = Registry.CurrentUser.CreateSubKey(Key(clsid))) { var now = k.GetValue("") as string; if (now != mine) { Keep(was, clsid + "|", now); k.SetValue("", mine); changed = true; } }
+                if (clsid != null) using (var k = Registry.CurrentUser.CreateSubKey(Key(clsid))) { var now = k.GetValue("") as string; if (now != mine) { Keep(was, clsid + "|", now); k.SetValue("", mine); changed = true; } }
                 var dir = Place(id); if (dir == null || !Directory.Exists(dir)) continue; var icon = Read(dir);
                 if (icon == mine || icon != null && !Ours(icon) && icon.IndexOf("imageres.dll", StringComparison.OrdinalIgnoreCase) < 0 && icon.IndexOf("shell32.dll", StringComparison.OrdinalIgnoreCase) < 0) continue; // une icône choisie à la main reste
                 Keep(was, id, icon); if (Write(dir, mine)) changed = true;
@@ -65,7 +67,7 @@ namespace Docks
             var was = S.FoldersWas; if (was == null) return false;
             foreach (var (_, id, clsid, _) in known)
             {
-                if (was.TryGetValue(clsid + "|", out var old))
+                string old = null; if (clsid != null && was.TryGetValue(clsid + "|", out old))
                 {
                     bool empty = false; using (var k = Registry.CurrentUser.OpenSubKey(Key(clsid), true)) if (k != null && Ours(k.GetValue("") as string)) { if (old == null) k.DeleteValue("", false); else k.SetValue("", old); empty = k.ValueCount == 0 && k.SubKeyCount == 0; }
                     if (empty) Registry.CurrentUser.DeleteSubKey(Key(clsid), false);
@@ -124,7 +126,17 @@ namespace Docks
             return true;
         }
         /// <summary>L'Explorateur et le bureau relisent les icônes.</summary>
-        static void Tell() => SHChangeNotify(0x8000000 /*ASSOCCHANGED*/, 0x1000 /*FLUSH*/, IntPtr.Zero, IntPtr.Zero);
+        static void Tell()
+        {
+            SHChangeNotify(0x8000000 /*ASSOCCHANGED*/, 0x1000 /*FLUSH*/, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(700);
+            // Le bureau et les fenêtres déjà ouvertes gardent l'ancienne image tant qu'on ne les actualise pas, comme avec F5.
+            foreach (var c in new[] { "Progman", "WorkerW", "CabinetWClass" })
+                for (IntPtr w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero;) Refresh(w, 0);
+            void Refresh(IntPtr w, int deep)
+            {
+                for (IntPtr v = IntPtr.Zero; (v = Native.FindWindowEx(w, v, null, null)) != IntPtr.Zero;) if (Native.Class(v) == "SHELLDLL_DefView") Native.PostMessage(v, 0x111 /*WM_COMMAND*/, new IntPtr(0x7103), IntPtr.Zero); else if (deep < 5) Refresh(v, deep + 1);
+            }
+        }
 
         [DllImport("shell32")] static extern void SHChangeNotify(int what, uint flags, IntPtr a, IntPtr b);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool WritePrivateProfileString(string section, string key, string value, string file);
