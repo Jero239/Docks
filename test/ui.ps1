@@ -95,6 +95,13 @@ if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai inst
   $env:DOCKS_VOICEMEETER = "$env:TEMP\vm"; New-Item -ItemType Directory -Force $env:DOCKS_VOICEMEETER | Out-Null; Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0
   gcc -shared -O1 -o "$env:DOCKS_VOICEMEETER\VoicemeeterRemote64.dll" "$PSScriptRoot\voicemeeter\faux.c"; if ($LASTEXITCODE -ne 0) { throw 'Faux Voicemeeter non compilé' }
 }
+# Ce que prennent la barre de Windows et le dock, comme dans le Gestionnaire des tâches (mémoire privée), et leur processeur
+function Pese($quand, $s) {
+  $l = 'Docks', 'explorer', 'StartMenuExperienceHost', 'SearchHost', 'ShellExperienceHost', 'ShellHost', 'TextInputHost', 'dwm'; $a = @{}; Get-Process $l -ErrorAction SilentlyContinue | % { $a[$_.Id] = $_.TotalProcessorTime }; Start-Sleep $s
+  "Poids, $quand :"; $pm = @{}; Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | % { $pm[[int]$_.IDProcess] = $_.WorkingSetPrivate }
+  Get-Process $l -ErrorAction SilentlyContinue | ? { $a.ContainsKey($_.Id) } | % { "  {0,-24} {1,5:0} Mo ; {2:0.00} % d'un coeur ; {3} fils ; {4} objets" -f $_.Name, ($pm[$_.Id] / 1MB), (($_.TotalProcessorTime - $a[$_.Id]).TotalSeconds / $s * 100), $_.Threads.Count, $_.HandleCount }
+}
+if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20 }
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -1283,6 +1290,7 @@ $cartes = @(Get-PnpDevice -Class Display -PresentOnly); $cartes | % { "Carte : $
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
+if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 45; Pese 'dock au repos' 20; Start-Sleep 30; Pese 'plus tard' 20 }
 Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"

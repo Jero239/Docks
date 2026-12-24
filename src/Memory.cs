@@ -69,4 +69,27 @@ namespace Docks
         [DllImport("kernel32")] static extern bool ProcessIdToSessionId(uint pid, out uint session);
         [DllImport("kernel32")] static extern bool K32EmptyWorkingSet(IntPtr h);
     }
+
+    /// <summary>
+    /// Le dock rend la mémoire dont il ne se sert plus : celle du démarrage, puis celle des fenêtres et images refermées.
+    /// Seulement quand il est au repos, et seulement s'il a grossi depuis la dernière fois : le refaire sans cesse coûterait plus que ça ne rapporte.
+    /// </summary>
+    static class Lean
+    {
+        const long Step = 4 << 20, Worth = 40 << 20; static long last, floor; static int calm; static bool after;
+        /// <summary>À appeler toutes les 4 secondes.</summary>
+        public static async void Beat(bool idle)
+        {
+            long now = Environment.WorkingSet; bool still = idle && Math.Abs(now - last) < Step; last = now; if (!still) { calm = 0; return; }
+            if (++calm < 6) return; calm = 0;
+            if (after) { after = false; floor = now; return; } // ce qu'il lui faut vraiment, une fois revenu à sa vie normale
+            if (now < floor + Worth) return; after = true;
+            await System.Threading.Tasks.Task.Run(() =>
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce; GC.Collect(2, GCCollectionMode.Forced, true, true); GC.WaitForPendingFinalizers(); GC.Collect();
+                using (var me = Process.GetCurrentProcess()) SetProcessWorkingSetSize(me.Handle, new IntPtr(-1), new IntPtr(-1));
+            });
+        }
+        [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
+    }
 }

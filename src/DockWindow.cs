@@ -463,6 +463,7 @@ namespace Docks
         /// <summary>Vrai pour ce qui est sur l'écran du jeu, donc caché derrière lui.</summary>
         public bool Covers(System.Drawing.Rectangle r) => hiddenForGame && WinForms.Screen.FromRectangle(r).DeviceName == Screen.DeviceName;
         bool half; int ticks, btRead; bool? btOn; static bool dndOn => Dnd.Now;
+        int beats;
         void Tick()
         {
             if (placed)
@@ -472,6 +473,7 @@ namespace Docks
             Awake.Tick(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
+            if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On);
             if (hiddenForGame) { MainDocks.Scan(null); return; }
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
             CheckBatteries(); NextNotice();
