@@ -426,7 +426,7 @@ namespace Docks
         void ActivateApp(Tile t)
         {
             var ws = t.Windows;
-            if (ws.Count == 0) { Launch(t); return; }
+            if (ws.Count == 0 || Running.Another(t)) { Launch(t); return; }
             var fg = Native.GetForegroundWindow();
             if (!ws.Any(w => w.Hwnd == fg)) Running.Activate(ws[0].Hwnd);
             else if (ws.Count == 1) Moves.Minimize(fg);
@@ -435,7 +435,7 @@ namespace Docks
 
         public void Launch(Tile t)
         {
-            var path = t.Fav?.Path ?? t.Windows.FirstOrDefault()?.Exe; if (path == null) return;
+            var path = Running.Again(t); if (path == null) return;
             t.BounceStart = clock.Elapsed.TotalSeconds; Wake();
             OpenFile(path);
         }
@@ -846,7 +846,7 @@ namespace Docks
             // À gauche de l'icône agrandie.
             int right = r.Right - (int)((Edge + Pad + baseSize * S.Zoom + 14) * pxScale);
             var open = t.Windows.Where(w => Native.IsWindowVisible(w.Hwnd)).ToList(); if (open.Count == 0) return;
-            try { peek = new Peek(t, open, right, r.Top + (int)((t.Top + t.High / 2) * pxScale), Screen.WorkingArea, h => { EndPeek(); Running.Activate(h); }); }
+            try { peek = new Peek(t, open, right, r.Top + (int)((t.Top + t.High / 2) * pxScale), Screen.WorkingArea, h => { EndPeek(); if (Running.Another(t)) Launch(t); else Running.Activate(h); }); }
             catch (Exception e) { restSince = double.MaxValue; Log.Write("Aperçu des fenêtres", e); }
         }
         string ExpectedKey()

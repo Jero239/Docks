@@ -433,12 +433,12 @@ namespace Docks
         /// <summary>Va à la fenêtre de cet écran, sinon à celle d'un autre, sinon ouvre l'application.</summary>
         void Go(Tile t)
         {
-            var ws = t.Windows.Count > 0 || t.Fav == null ? t.Windows : all.Where(w => Pin(w) == t.Fav).ToList(); if (ws.Count == 0) { Launch(t); return; }
+            var ws = t.Windows.Count > 0 || t.Fav == null ? t.Windows : all.Where(w => Pin(w) == t.Fav).ToList(); if (ws.Count == 0 || Running.Another(t)) { Launch(t); return; }
             var fg = Native.GetForegroundWindow(); if (!ws.Any(w => w.Hwnd == fg)) Running.Activate(ws[0].Hwnd); else if (ws.Count == 1) Moves.Minimize(fg); else Running.Activate(ws[ws.Count - 1].Hwnd);
         }
         void Launch(Tile t)
         {
-            var path = t.Fav?.Path ?? t.Windows.FirstOrDefault()?.Exe; if (path == null) return; t.BounceStart = clock.Elapsed.TotalSeconds; Wake(); System.Threading.Tasks.Task.Run(() => Shell.Open(path));
+            var path = Running.Again(t); if (path == null) return; t.BounceStart = clock.Elapsed.TotalSeconds; Wake(); System.Threading.Tasks.Task.Run(() => Shell.Open(path));
         }
         bool startWas;
         UIElement Start(PanelWindow w) => Launcher.Panel(w, dock);
@@ -539,7 +539,7 @@ namespace Docks
         void Peep(Tile t)
         {
             peek?.Dismiss(false); peek = null; Hush(); awaySince = clock.Elapsed.TotalSeconds; Native.GetWindowRect(hwnd, out var r); var ws = t.Windows.Where(w => Native.IsWindowVisible(w.Hwnd)).ToList(); if (ws.Count == 0) return;
-            try { peek = new Peek(t, ws, r.Left + (int)((t.Top + t.Size / 2) * px), r.Bottom - (int)((Edge + Pad + size * S.Zoom + 14) * px), Screen.Bounds, h => { EndPeek(); Running.Activate(h); }, true); }
+            try { peek = new Peek(t, ws, r.Left + (int)((t.Top + t.Size / 2) * px), r.Bottom - (int)((Edge + Pad + size * S.Zoom + 14) * px), Screen.Bounds, h => { EndPeek(); if (Running.Another(t)) Launch(t); else Running.Activate(h); }, true); }
             catch (Exception e) { restSince = double.MaxValue; Log.Write("Aperçu des fenêtres", e); }
         }
 

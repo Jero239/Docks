@@ -378,6 +378,16 @@ namespace Docks
 
         static bool Eq(string a, string b) => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         public static bool SameId(Favorite f, AppWindow w) => Eq(f.Aumid, w.Aumid);
+        /// <summary>De quoi rouvrir l'application d'une case. Une application du Store s'ouvre par son nom : son fichier seul ne démarre pas toujours.</summary>
+        public static string Again(Tile t)
+        {
+            if (t.Fav != null) return t.Fav.Path; var w = t.Windows.FirstOrDefault(); if (w == null) return null;
+            bool store = w.Exe == null || w.Exe.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) >= 0 || w.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+            return store && w.Aumid != null && Icons.DisplayName(Apps.AppsFolder + w.Aumid) != null ? Apps.AppsFolder + w.Aumid : w.Exe;
+        }
+        /// <summary>Clic avec Maj sur une application déjà ouverte : une fenêtre de plus. Pas pour les fenêtres du dock lui-même.</summary>
+        public static bool Another(Tile t) => Native.GetAsyncKeyState(0x10) < 0 && !Eq(Again(t), System.Reflection.Assembly.GetEntryAssembly().Location);
+
         public static bool SameExe(Favorite f, AppWindow w) => Eq(f.Exe, w.Exe) && !w.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
 
         public static void Activate(IntPtr h)

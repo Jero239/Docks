@@ -1156,6 +1156,13 @@ Clic 'main-start'; Start-Sleep 1; Check 'la case de même' ((Devant) -eq 'Window
 Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'le Bloc-notes y vient si les doublons sont permis' { Case-De 'win:*notepad*' }
 Repos; $c = Center (Case-De 'win:*notepad*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'D3-apercu'; $ap = Tile 'peek-window'; Check 'ses fenêtres se montrent au survol' ([bool]$ap); Check 'au-dessus du dock' ($ap.Current.BoundingRectangle.Bottom -lt 1000)
 $h = $note.Refresh(); $h = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle; Clic 'win:*notepad*'; if (-not [Bw]::IsIconic($h)) { Clic 'win:*notepad*' }; Check 'un clic réduit la fenêtre de devant' ([Bw]::IsIconic($h)); Clic 'win:*notepad*'; Check 'un autre la ramène' (-not [Bw]::IsIconic($h) -and [Bw]::GetForegroundWindow() -eq $h)
+# Maj + clic : une fenêtre de plus, sur la case comme sur un aperçu, en bas comme à droite
+function Bn { @(Get-Process notepad -ErrorAction SilentlyContinue).Count }
+function Avec-Maj($quoi) { [U]::keybd_event(0x10, 0, 0, [IntPtr]::Zero); & $quoi; [U]::keybd_event(0x10, 0, 2, [IntPtr]::Zero); Start-Sleep 3 }
+$bn = Bn; Avec-Maj { Clic 'win:*notepad*' }; "Bloc-notes : $bn puis $(Bn)"; Check 'Maj + clic en bas : une nouvelle fenêtre' ((Bn) -eq $bn + 1); Clic 'win:*notepad*'; Check 'un clic simple n''en ouvre pas' ((Bn) -eq $bn + 1)
+Repos; $c = Center (Case-De 'win:*notepad*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Avec-Maj { $c = Center (Tile 'peek-window'); Click-At $c[0] $c[1] }; Check 'Maj + clic sur un aperçu aussi' ((Bn) -eq $bn + 2)
+Repos; $c = Center (@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { $e } } })[0]); Avec-Maj { Click-At $c[0] $c[1] }; Check 'et à droite' ((Bn) -eq $bn + 3)
+Get-Process notepad | Sort-Object StartTime -Descending | Select-Object -First 3 | Stop-Process; Start-Sleep 2; Mettre-Devant $h; Check 'il reste ceux du début' ((Bn) -eq $bn)
 Clic 'win:*notepad*' $true; Start-Sleep 1; Shot 'D3-menu'; Click-Row 'Garder dans le dock'; Attendre 'gardé dans le dock' { Case-De 'pin:*notepad*' }
 # Ranger, puis retirer en glissant
 $ordre = { @((Cases) | ? { $_ -like 'pin:*' }) }; $av = & $ordre; $c = Center (Case-De 'pin:*notepad*'); $d = Center (Case-De $av[0].Replace('[', '`[')); Drag ([int]$c[0]) ([int]$c[1]) ([int]$d[0] - 30) ([int]$c[1]); "Avant : $($av -join ', ') ; après : $((& $ordre) -join ', ')"; Check 'glisser une case la range ailleurs' ((& $ordre)[0] -like 'pin:*notepad*')
