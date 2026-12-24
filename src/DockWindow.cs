@@ -104,7 +104,7 @@ namespace Docks
         {
             MainDocks.Start(this); Shade.Start(); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); LookForUpdate(false); });
-            System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(Folders)));
+            System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => _ = Folders(false))));
         }
 
         // ------------------------------------------------------------------ Fenêtre et écran
@@ -193,10 +193,13 @@ namespace Docks
         public void ShowMission() { if (hiddenForGame || Snip.Open || Scroller.On) return; panel?.Dismiss(); PanelWindow.Vanish(); Mission.Toggle(this); }
 
         /// <summary>Les icônes des dossiers de Windows suivent le réglage.</summary>
-        public async void Folders()
+        /// <param name="chosen">On vient de le changer : l'accord de Windows est demandé tout de suite. Sinon une notification le propose, une seule fois.</param>
+        public async System.Threading.Tasks.Task Folders(bool chosen)
         {
-            if (!await System.Threading.Tasks.Task.Run(FolderIcons.Sync)) return;
-            await System.Threading.Tasks.Task.Delay(1200); Icons.Forget(); IconsChanged(); // le temps que Windows les relise
+            bool on = S.MacFolders, ask = chosen && (on ? !FolderIcons.Everywhere : FolderIcons.Everywhere);
+            if (await System.Threading.Tasks.Task.Run(() => FolderIcons.Sync() | (ask && FolderIcons.Ask(on)))) { await System.Threading.Tasks.Task.Delay(1200); Icons.Forget(); IconsChanged(); } // le temps que Windows les relise
+            if (chosen || !on || S.FoldersAsked || FolderIcons.Everywhere || Environment.GetEnvironmentVariable("DOCKS_DOSSIERS") != null) return;
+            S.FoldersAsked = true; Settings.Save(); Notify(FolderIcons.Picture, "Dossiers façon Mac", "Clique pour changer tous tes dossiers. Windows demandera ton accord.", () => _ = Folders(true));
         }
 
         public void SettingsChanged() { BuildTiles(); Place(); MainDocks.Sync(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }

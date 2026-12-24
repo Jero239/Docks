@@ -6,14 +6,14 @@ using System.Windows.Threading;
 
 namespace Docks
 {
-    /// <summary>Notification de verre, en haut à droite. Part seule après 8 secondes ; reste affichée tant que la souris est dessus.</summary>
+    /// <summary>Notification de verre, en haut à droite. Part seule après le temps choisi dans les réglages ; reste affichée tant que la souris est dessus.</summary>
     class Toast : Card
     {
         // Les plus récentes sous les plus anciennes ; quand l'une part, les suivantes remontent.
         static readonly List<Toast> open = new List<Toast>();
         static int edge, first;
         public static bool Full => open.Count >= 4;
-        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Settings.Current.ToastTime) };
 
         /// <param name="right">Bord droit, en pixels de l'écran.</param>
         /// <param name="from">Application d'où vient la notification.</param>

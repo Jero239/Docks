@@ -61,10 +61,12 @@ namespace Docks
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
         [DataMember] public List<Favorite> Favorites;
+        /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
+        [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
         [DataMember] public bool Locked;
         /// <summary>Dossiers de Windows en bleu, façon Mac ; et ce qui était réglé avant, pour y revenir (null : rien n'est changé).</summary>
-        [DataMember] public bool MacFolders = true; [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> FoldersWas;
+        [DataMember] public bool MacFolders = true; [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> FoldersWas; [DataMember] public bool FoldersAsked;
         public static string LockText => Current.Locked ? "Débloquer les emplacements" : "Bloquer les emplacements";
         public static void Lock() { Current.Locked = !Current.Locked; Save(); }
         /// <summary>Ordre des cases du dock, choisi en les glissant ; null : celui de départ.</summary>
@@ -91,7 +93,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;
@@ -118,6 +120,7 @@ namespace Docks
             Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
             Current.MainSize = Math.Min(80, Math.Max(24, Current.MainSize));
             Current.MainGap = Math.Min(16, Math.Max(0, Current.MainGap));
+            Current.ToastTime = Math.Min(30, Math.Max(2, Current.ToastTime));
             Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
             Current.Opacity = Current.Opacity < 0 ? -1 : Math.Min(1, Current.Opacity);
             Current.Blur = Current.Blur < 0 ? 1 : Math.Min(1, Current.Blur); // la 1.2.0 écrivait -1 pour « suit l'opacité »

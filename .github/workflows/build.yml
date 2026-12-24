@@ -1,7 +1,6 @@
 name: Docks
 on:
   push:
-    paths-ignore: ['test/sonde/**', '.github/workflows/sonde.yml']
   workflow_dispatch:
 permissions:
   contents: read

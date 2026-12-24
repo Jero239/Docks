@@ -84,6 +84,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Barre de Windows sans doublon** (quand elle n'est pas remplacée) : une appli montrée par le dock n'a plus de bouton dans la barre de Windows ; il y revient si l'appli quitte le dock ou si le dock se ferme. `Alt + Tab` et `Win + Tab` montrent toujours toutes les fenêtres : les boutons reviennent dans la barre le temps du choix, et aussi pendant un jeu ou devant une application lancée en administrateur. Une appli *épinglée* à la barre y garde son icône : clic droit › *Désépingler de la barre des tâches*. Les deux se coupent dans *Réglages*.
 
+**Dossiers façon Mac** : Bureau, Documents, Téléchargements, Images, Musique et Vidéos deviennent bleus, avec leur symbole. Pour tous les autres dossiers, une notification le propose une fois : le réglage vaut pour tout l'ordinateur, Windows demande donc l'accord d'un administrateur. *Réglages › Apparence › Dossiers de Windows façon Mac* remet les icônes d'origine.
+
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.
@@ -99,7 +101,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 - téléchargement terminé (un clic montre le fichier) ;
 - disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque.
 
-Elles partent seules après 8 secondes, ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications*.
+Elles partent seules après 8 secondes (*Réglages › Notifications › Durée d'affichage*, de 2 à 30), ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications*.
 
 **Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et celles arrivées pendant un jeu ou en *Ne pas déranger* se retrouvent derrière la cloche. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
 

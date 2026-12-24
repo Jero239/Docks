@@ -88,6 +88,7 @@ if (($got -join ' ') -ne 'steam.exe x.exe Discord.exe outil') { throw "Programme
 Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
+if ($Partie -ne 16) { $env:DOCKS_DOSSIERS = "1" } # sans la notification qui propose les dossiers façon Mac
 if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
 if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
 if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai installe un pilote
@@ -934,6 +935,9 @@ Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; Start-Sleep 1; $w = @(Win
 Glide $x0 $y0 ($x0 + 50) $y0; Start-Sleep 1; Check 'notification à peine poussée : elle revient' ((Toast-On) -and [Slide]::Far -gt $q.X + 30 -and [math]::Abs(@(Win 'notif')[0].Current.BoundingRectangle.X - $q.X) -le 1)
 Glide $x0 $y0 ($x0 + 180) $y0 '2A-pousser-notification'; Start-Sleep 1; "Notification poussée : de $($q.X) à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and -not (Toast-On) -and [Slide]::Far -gt $q.X + 200)
 Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
+# Durée choisie : courte, puis longue
+Ouvrir 'notifs'; Regler 'Durée d''affichage' 2; Shot 'S1G-duree-notifications'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3; Check 'réglée sur 2 s, elle part vite' (-not (Toast-On))
+Ouvrir 'notifs'; Regler 'Durée d''affichage' 20; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 9; Check 'réglée sur 20 s, elle reste' (Toast-On); Ouvrir 'notifs'; Regler 'Durée d''affichage' 8; Fermer; Start-Sleep 12
 
 # Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer
 $jeu = Jeu; Start-Sleep 2; Jouer $jeu; Start-Sleep 2; Check 'le dock est caché par le jeu' (-not (Tile 'settings'))
@@ -1163,22 +1167,28 @@ Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'se
 }
 if ($Partie -in 0, 16) {
 # Dossiers de Windows façon Mac : ce que Windows montre à un autre programme, à chaque taille, puis à l'écran
+$voir = "$env:TEMP\voir.ps1"; Set-Content $voir -Encoding UTF8 @'
+Add-Type -AssemblyName System.Drawing
 Add-Type 'using System; using System.Runtime.InteropServices; public static class Di {
 [StructLayout(LayoutKind.Sequential)] public struct SZ { public int X, Y; } [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface F { [PreserveSig] int GetImage(SZ s, int f, out IntPtr h); }
 [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string p, IntPtr c, ref Guid g, [MarshalAs(UnmanagedType.Interface)] out F o); [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr h);
 public static IntPtr Image(string p, int n, int flags) { var g = typeof(F).GUID; F o; if (SHCreateItemFromParsingName(p, IntPtr.Zero, ref g, out o) != 0) return IntPtr.Zero; IntPtr h; return o.GetImage(new SZ { X = n, Y = n }, flags, out h) == 0 ? h : IntPtr.Zero; } }'
 function Teinte($f, $n, $mode) { $h = [Di]::Image($f, $n, $mode); if ($h -eq [IntPtr]::Zero) { return 'erreur' }; $b = [Drawing.Image]::FromHbitmap($h); $c = $b.GetPixel([int]($b.Width / 4), [int]($b.Height * .7)); $b.Dispose(); [void][Di]::DeleteObject($h); "$(if ($c.B -gt $c.R + 40) { 'bleu' } elseif ($c.R -gt $c.B + 40) { 'jaune' } else { 'autre' }) $($c.R),$($c.G),$($c.B)" }
+foreach ($l in Get-Content "$env:TEMP\lieux.txt" -Encoding UTF8) { $n, $d = $l -split '\|'; "$n : icône 32 $(Teinte $d 32 4) ; icône 256 $(Teinte $d 256 4) ; aperçu 96 $(Teinte $d 96 0)" }
+'@
 $bur = [Environment]::GetFolderPath('Desktop'); $d = "$env:TEMP\Dossiers"; New-Item -ItemType Directory -Force "$d\Vide", "$d\Plein", "$bur\Projet" | Out-Null; Add-Type -AssemblyName System.Drawing
 $b = New-Object Drawing.Bitmap 400, 300; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Tomato); $b.Save("$d\Plein\photo.png"); Set-Content "$d\note.txt" 'Bonjour'
-$lieux = [ordered]@{ vide = "$d\Vide"; plein = "$d\Plein"; bureau = $bur; documents = [Environment]::GetFolderPath('MyDocuments'); images = [Environment]::GetFolderPath('MyPictures'); musique = [Environment]::GetFolderPath('MyMusic'); videos = [Environment]::GetFolderPath('MyVideos'); telechargements = "$env:USERPROFILE\Downloads" }
-function Teintes { foreach ($k in $lieux.Keys) { "  $k : icône 32 $(Teinte $lieux[$k] 32 4) ; icône 256 $(Teinte $lieux[$k] 256 4) ; aperçu 96 $(Teinte $lieux[$k] 96 0)" } }
-function Montre($nom) { Start-Process explorer "`"$d`""; Start-Sleep 5; $w = @((New-Object -ComObject Shell.Application).Windows())[0]; $w.Document.CurrentViewMode = 1; $w.Document.IconSize = 96; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Shot "SF-$nom-dossiers"; $w.Navigate($env:USERPROFILE); Start-Sleep 4; Shot "SF-$nom-profil"; $w.Quit(); Start-Sleep 1 }
-Start-Sleep 4; 'Avec les dossiers façon Mac :'; $t = Teintes; $t; Get-ChildItem "$env:APPDATA\Docks\dossiers" | % { "  $($_.Name) $($_.Length)" }
-Get-Content "$($lieux.documents)\desktop.ini" -Force; Montre 'mac'
-Check 'chaque dossier est bleu' (-not ($t -match 'jaune|autre|erreur')); Click-Tile 'downloads'; Start-Sleep 2; Shot 'SF-mac-dock'; Outside
-Ouvrir 'look'; Shot 'SF-reglage'; Click-Named 'Dossiers de Windows façon Mac'; Start-Sleep 4; Fermer; 'Comme avant :'; $t = Teintes; $t; Montre 'avant'
-Check 'les icônes d''origine reviennent' (-not ($t -match 'bleu .*bleu .*bleu|erreur') -and $t[0] -match 'jaune'); Check 'plus rien dans le registre' (-not (Test-Path 'HKCU:\Software\Classes\Directory\DefaultIcon'))
-Ouvrir 'look'; Click-Named 'Dossiers de Windows façon Mac'; Start-Sleep 4; Fermer; $t = Teintes; $t; Check 'et on peut les remettre' (-not ($t -match 'jaune|autre|erreur'))
+"vide|$d\Vide", "plein|$d\Plein", "bureau|$bur", "documents|$([Environment]::GetFolderPath('MyDocuments'))", "images|$([Environment]::GetFolderPath('MyPictures'))", "musique|$([Environment]::GetFolderPath('MyMusic'))", "videos|$([Environment]::GetFolderPath('MyVideos'))", "telechargements|$env:USERPROFILE\Downloads" | Set-Content "$env:TEMP\lieux.txt" -Encoding UTF8
+function Teintes($quand) { $script:t = @(powershell -NoProfile -ExecutionPolicy Bypass -File $voir); $quand; $t | % { "  $_" } } # un programme neuf à chaque fois : le nôtre garderait les anciennes icônes
+function Montre($nom) { Start-Process explorer "`"$d`""; Start-Sleep 4; $w = @((New-Object -ComObject Shell.Application).Windows())[0]; $w.Document.CurrentViewMode = 1; $w.Document.IconSize = 96; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Shot "SF-$nom-dossiers"; $w.Navigate($env:USERPROFILE); Start-Sleep 3; Shot "SF-$nom-profil"; $w.Quit(); Start-Sleep 1 }
+$tous = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'; $sien = 'HKCU:\Software\Classes\CLSID\{088e3905-0323-4b02-9826-5d99428e115f}\DefaultIcon'; $ini = "$([Environment]::GetFolderPath('MyDocuments'))\desktop.ini"
+Check 'le dock propose de changer tous les dossiers' (Wait-Toast 'Dossiers façon Mac*'); Start-Sleep 1; Shot 'SF-proposition'
+Teintes 'Avant l''accord :'; Check 'les dossiers connus sont déjà bleus' (-not ($t[2..7] -match 'jaune|autre|erreur')); Check 'les autres attendent' (-not ($t[0..1] -match 'bleu'))
+$c = Center (@(Win 'notif')[0]); Click-At $c[0] $c[1]; Attendre 'tous les dossiers changés' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' -like '*ProgramData*dossier*' }; Start-Sleep 3
+Teintes 'Après :'; Check 'chaque dossier est bleu' (-not ($t -match 'jaune|autre|erreur')); Montre 'mac'; Click-Tile 'downloads'; Start-Sleep 2; Shot 'SF-mac-dock'; Outside
+Ouvrir 'look'; Shot 'SF-reglage'; Click-Named 'Dossiers de Windows façon Mac'; Attendre 'réglage ôté' { -not (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' }; Start-Sleep 3; Fermer; Teintes 'Comme avant :'; Montre 'avant'
+Check 'les icônes d''origine reviennent' ($t[0] -match 'jaune' -and $t[5] -match 'jaune' -and -not ($t -match 'erreur')); Check 'plus rien dans le registre' (-not (Test-Path $sien)); Check 'desktop.ini est comme avant' ((Get-Content $ini -Raw -Force) -match 'imageres.dll,-112')
+Ouvrir 'look'; Click-Named 'Dossiers de Windows façon Mac'; Attendre 'réglage remis' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' }; Start-Sleep 3; Fermer; Teintes 'Remis :'; Check 'et on peut les remettre' (-not ($t -match 'jaune|autre|erreur'))
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()

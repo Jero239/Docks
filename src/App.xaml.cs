@@ -29,6 +29,8 @@ namespace Docks
 
             if (e.Args.Contains("--diagnostic")) { Diagnostic(); Shutdown(); return; }
 
+            if (e.Args.Contains(FolderIcons.All) || e.Args.Contains(FolderIcons.None)) { FolderIcons.Admin(e.Args.Contains(FolderIcons.All)); Shutdown(); return; }
+
             if (!e.Args.Contains("--updated") && Updater.Better() is string better)
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better) { UseShellExecute = false }).Dispose(); Shutdown(); return; }
                 catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
