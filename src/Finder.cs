@@ -175,7 +175,7 @@ namespace Docks
         /// <summary>Ce qui correspond dans les sous-dossiers, ajouté à la suite.</summary>
         async void Deeper()
         {
-            int me = ++turn; var dir = here; var words = Search.Words(search.Text); if (words.Length == 0) return;
+            int me = ++turn; var dir = here; var words = Search.Words(search.Text); string why = ""; if (words.Length == 0) return;
             var got = await Task.Run(() =>
             {
                 var l = new List<Entry>(); var q = new Queue<string>(); q.Enqueue(dir); var t = System.Diagnostics.Stopwatch.StartNew(); bool first = true;
@@ -189,11 +189,12 @@ namespace Docks
                             if ((f.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory) q.Enqueue(f.FullName);
                         }
                     }
-                    catch (Exception) { } // interdit ou disparu
+                    catch (Exception e) { why += " ; " + e.Message; } // interdit ou disparu
                     first = false;
                 }
                 return l;
             });
+            Log.Write($"ESSAI recherche : {got.Count} trouvés, tour {me}/{turn}, {string.Join(" ", words)} dans {dir}{why}");
             if (me != turn || got.Count == 0) return; deep = true; Set(Sorted(all.Where(e => words.All(w => Search.Has(e.Name, w))).Concat(got)));
         }
 

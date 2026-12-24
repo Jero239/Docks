@@ -1237,7 +1237,7 @@ $dl = "$env:USERPROFILE\Downloads"; Etape { $dl = "$env:USERPROFILE\Downloads"; 
 Etape { Keys 0x11 0x57; Start-Sleep 1; Check 'Ctrl + W ferme celle de devant' (@(Win 'files').Count -eq 1); Click-Tile 'files-close'; Start-Sleep 1; Check 'la croix aussi' (@(Win 'files').Count -eq 0) }
 Etape { Outil 'files'; Attendre 'le bouton des Outils aussi' { @(Win 'files').Count -eq 1 }; Click-Tile 'files-close' }
 Etape { Ouvrir 'keys'; Shot 'SKE-reglages'; Click-Named 'Fichiers du dock (Win + E)'; Fermer; Keys 0x5B 0x45; Attendre 'réglage coupé : Win + E rend l''Explorateur' { @((New-Object -ComObject Shell.Application).Windows()).Count -eq 1 }; Check 'sans Fichiers' (@(Win 'files').Count -eq 0); @((New-Object -ComObject Shell.Application).Windows())[0].Quit() }
-if ($rates.Count) { throw "ÉCHEC : $($rates -join ' / ')" }
+if ($rates.Count) { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue; throw "ÉCHEC : $($rates -join ' / ')" }
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
