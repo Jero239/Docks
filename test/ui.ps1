@@ -1187,11 +1187,12 @@ function Montre($nom) { Start-Process explorer "`"$d`""; Start-Sleep 4; $w = @((
 $tous = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'; $sien = 'HKCU:\Software\Classes\CLSID\{088e3905-0323-4b02-9826-5d99428e115f}\DefaultIcon'; $ini = "$([Environment]::GetFolderPath('MyDocuments'))\desktop.ini"
 Check 'le dock propose de changer tous les dossiers' (Wait-Toast 'Dossiers façon Mac*'); Start-Sleep 1; Shot 'SF-proposition'; $c = Center (@(Win 'notif')[0]); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null # la souris dessus la retient
 Teintes 'Avant l''accord :'; Check 'les dossiers connus sont déjà bleus' (-not ($vu[2..7] -match 'jaune|autre|erreur')); Check 'les autres attendent' (-not ($vu[0..1] -match 'bleu'))
-$c = Center (@(Win 'notif')[0]); Click-At $c[0] $c[1]; Attendre 'tous les dossiers changés' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' -like '*ProgramData*dossier*' }; Start-Sleep 3
-Teintes 'Après :'; Check 'chaque dossier est bleu' (-not ($vu -match 'jaune|autre|erreur')); Attendre 'même sur le bureau' { (Bleus) -gt 100 }; Montre 'mac'; Click-Tile 'downloads'; Start-Sleep 2; Shot 'SF-mac-dock'; Outside
+$c = Center (@(Win 'notif')[0]); Click-At $c[0] $c[1]; Attendre 'tous les dossiers changés' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' -like '*ProgramData*dossier*' }; Check 'et le dit' (Wait-Toast '*au prochain démarrage*'); Shot 'SF-fait'; Start-Sleep 3
+Teintes 'Après :'; Check 'chaque dossier est bleu' (-not ($vu -match 'jaune|autre|erreur')); Montre 'mac'; Click-Tile 'downloads'; Start-Sleep 2; Shot 'SF-mac-dock'; Outside
 Ouvrir 'look'; Shot 'SF-reglage'; Click-Named 'Dossiers de Windows façon Mac'; Attendre 'réglage ôté' { -not (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' }; Start-Sleep 3; Fermer; Teintes 'Comme avant :'; Montre 'avant'
 Check 'les icônes d''origine reviennent' ($vu[0] -match 'jaune' -and $vu[5] -match 'jaune' -and -not ($vu -match 'erreur')); Check 'plus rien dans le registre' (-not (Test-Path $sien)); Check 'desktop.ini est comme avant' ((Get-Content $ini -Raw -Force) -match 'imageres.dll,-112')
 Ouvrir 'look'; Click-Named 'Dossiers de Windows façon Mac'; Attendre 'réglage remis' { (Get-ItemProperty $tous -ErrorAction SilentlyContinue).'3' }; Start-Sleep 3; Fermer; Teintes 'Remis :'; Check 'et on peut les remettre' (-not ($vu -match 'jaune|autre|erreur'))
+Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }; Attendre 'au démarrage suivant, le bureau aussi' { (Bleus) -gt 100 }; Start-Sleep 3; Shot 'SF-bureau'
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()

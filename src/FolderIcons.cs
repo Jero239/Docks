@@ -125,18 +125,8 @@ namespace Docks
             var p = Marshal.StringToHGlobalUni(dir); try { SHChangeNotify(0x2000 /*UPDATEITEM*/, 0x1005, p, IntPtr.Zero); } finally { Marshal.FreeHGlobal(p); }
             return true;
         }
-        /// <summary>L'Explorateur et le bureau relisent les icônes.</summary>
-        static void Tell()
-        {
-            SHChangeNotify(0x8000000 /*ASSOCCHANGED*/, 0x1000 /*FLUSH*/, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(700);
-            // Le bureau et les fenêtres déjà ouvertes gardent l'ancienne image tant qu'on ne les actualise pas, comme avec F5.
-            foreach (var c in new[] { "Progman", "WorkerW", "CabinetWClass" })
-                for (IntPtr w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, c, null)) != IntPtr.Zero;) Refresh(w, 0);
-            void Refresh(IntPtr w, int deep)
-            {
-                for (IntPtr v = IntPtr.Zero; (v = Native.FindWindowEx(w, v, null, null)) != IntPtr.Zero;) if (Native.Class(v) == "SHELLDLL_DefView") Native.PostMessage(v, 0x111 /*WM_COMMAND*/, new IntPtr(0x7103), IntPtr.Zero); else if (deep < 5) Refresh(v, deep + 1);
-            }
-        }
+        /// <summary>L'Explorateur relit les icônes. Le bureau, lui, garde les siennes jusqu'à ce que l'Explorateur redémarre : aucun signal n'y change rien.</summary>
+        static void Tell() => SHChangeNotify(0x8000000 /*ASSOCCHANGED*/, 0x1000 /*FLUSH*/, IntPtr.Zero, IntPtr.Zero);
 
         [DllImport("shell32")] static extern void SHChangeNotify(int what, uint flags, IntPtr a, IntPtr b);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool WritePrivateProfileString(string section, string key, string value, string file);

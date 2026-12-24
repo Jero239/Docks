@@ -196,8 +196,9 @@ namespace Docks
         /// <param name="chosen">On vient de le changer : l'accord de Windows est demandé tout de suite. Sinon une notification le propose, une seule fois.</param>
         public async System.Threading.Tasks.Task Folders(bool chosen)
         {
-            bool on = S.MacFolders, ask = chosen && (on ? !FolderIcons.Everywhere : FolderIcons.Everywhere);
-            if (await System.Threading.Tasks.Task.Run(() => FolderIcons.Sync() | (ask && FolderIcons.Ask(on)))) { await System.Threading.Tasks.Task.Delay(1200); Icons.Forget(); IconsChanged(); } // le temps que Windows les relise
+            bool on = S.MacFolders, ask = chosen && (on ? !FolderIcons.Everywhere : FolderIcons.Everywhere), done = false;
+            if (await System.Threading.Tasks.Task.Run(() => FolderIcons.Sync() | (ask && (done = FolderIcons.Ask(on))))) { await System.Threading.Tasks.Task.Delay(1200); Icons.Forget(); IconsChanged(); } // le temps que Windows les relise
+            if (done) Notify(FolderIcons.Picture, on ? "Dossiers façon Mac" : "Dossiers de Windows", "C'est fait. Ceux du bureau suivront au prochain démarrage.", keep: false);
             if (chosen || !on || S.FoldersAsked || FolderIcons.Everywhere || Environment.GetEnvironmentVariable("DOCKS_DOSSIERS") != null) return;
             S.FoldersAsked = true; Settings.Save(); Notify(FolderIcons.Picture, "Dossiers façon Mac", "Clique pour changer tous tes dossiers. Windows demandera ton accord.", () => _ = Folders(true));
         }
