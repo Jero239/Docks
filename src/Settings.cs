@@ -70,6 +70,8 @@ namespace Docks
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>
         [DataMember] public bool Locked;
+        /// <summary>Dans une sauvegarde : le dock s'ouvrait avec Windows.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool? WithPc;
         /// <summary>Dossiers de Windows en bleu, façon Mac ; et ce qui était réglé avant, pour y revenir (null : rien n'est changé).</summary>
         [DataMember] public bool MacFolders = true; [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> FoldersWas; [DataMember] public bool FoldersAsked;
         public static string LockText => Current.Locked ? "Débloquer les emplacements" : "Bloquer les emplacements";
@@ -100,7 +102,7 @@ namespace Docks
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
         [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = Loud = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
-        static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
+        public static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;
 
         /// <summary>
@@ -136,7 +138,17 @@ namespace Docks
                     Log.Write("Réglages illisibles, copie gardée dans " + System.IO.Path.GetFileName(f) + ".illisible", e);
                     try { File.Copy(f, f + ".illisible", true); } catch { }
                 }
-            Current = Current ?? new Settings();
+            Current = Current ?? new Settings(); Tidy();
+        }
+        public static Settings Parse(string json) { using (var s = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))) return (Settings)new DataContractJsonSerializer(typeof(Settings)).ReadObject(s) ?? throw new InvalidDataException("Réglages vides"); }
+        /// <summary>Prend ces réglages à la place des autres. Ce qui décrit l'état de ce PC, et non un choix, reste celui d'ici.</summary>
+        public static void Adopt(Settings s)
+        {
+            var c = Current; s.BarState = c.BarState; s.FoldersWas = c.FoldersWas; s.FoldersAsked = c.FoldersAsked; s.Dim = c.Dim; s.LowDisks = c.LowDisks; s.Tray = c.Tray;
+            Current = s; Tidy(); Save(); File.Copy(File_, Before, true); // sinon la copie d'avant, si elle en sait plus, reviendrait au lancement
+        }
+        static void Tidy()
+        {
             Current.IconSize = Math.Min(80, Math.Max(28, Current.IconSize));
             Current.MainSize = Math.Min(80, Math.Max(24, Current.MainSize));
             Current.MainGap = Math.Min(16, Math.Max(0, Current.MainGap));

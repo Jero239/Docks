@@ -22,7 +22,7 @@ namespace Docks
         {
             ("look", "Apparence", "\uE790", "#0088FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#6155F5", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#00A6B2", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
             ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
-            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
+            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
         };
 
         static Prefs open; static string last = "look";
@@ -240,6 +240,14 @@ namespace Docks
                 finally { busy = false; }
             }
             Measure(); Refresh += Measure; return root;
+        }
+
+        UIElement Saves()
+        {
+            void Ask(string path, string which) => Navigate(_ => Group("Remettre " + which + " ?", Line3("Le dock se relance avec ces réglages", null, new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { Ui.Pill("Annuler", () => Go("backup")).With(b => b.Margin = new Thickness(0, 0, 8, 0)), Ui.Pill("Remettre", () => Backup.Restore(dock, path), "Accent").With(b => AutomationProperties.SetAutomationId(b, "set-restore")) } })));
+            List<(string path, DateTime when)> kept; try { kept = Backup.Kept(); } catch (Exception e) { Log.Write("Copies des réglages", e); kept = new List<(string, DateTime)>(); }
+            return Ui.Stack(Group(null, Way("\uE74E", "Enregistrer dans un fichier…", () => Backup.Save(dock, this), Arrow()), Way("\uE8E5", "Remettre depuis un fichier…", () => { if (Backup.Choose(this) is string f) Ask(f, "« " + System.IO.Path.GetFileNameWithoutExtension(f) + " »"); }, Arrow())),
+                kept.Count == 0 ? null : Group("Copies automatiques", kept.Select(k => { var say = When.Say(k.when, DateTime.Now); return (UIElement)Line3(say, null, Ui.Pill("Remettre", () => Ask(k.path, "la copie : " + say.ToLower())).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Remettre " + say); })); }).ToArray()));
         }
 
         UIElement Update()

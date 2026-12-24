@@ -51,7 +51,8 @@ namespace Docks
         // ---- Se relancer
 
         /// <summary>Relance Docks, une seule fois quel que soit le nombre de signes reçus. Peut être appelé de n'importe quel fil.</summary>
-        public static void Restart(string why)
+        /// <param name="soon">La carte graphique va bien : inutile de l'attendre.</param>
+        public static void Restart(string why, bool soon = false)
         {
             if (Interlocked.Exchange(ref busy, 1) == 1) return;
             new Thread(() =>
@@ -60,10 +61,10 @@ namespace Docks
                 {
                     Log.Write("Docks se relance : " + why);
                     // La carte met un moment à revenir ; et jamais deux relances coup sur coup, si elle plante en boucle.
-                    Thread.Sleep(2000); bool card = device != IntPtr.Zero; for (int i = 0; card && i < 60; i++) { var d = Open(); if (d != IntPtr.Zero) { Marshal.Release(d); break; } Thread.Sleep(500); }
-                    using (var me = Process.GetCurrentProcess()) { var age = DateTime.Now - me.StartTime; if (age < TimeSpan.FromSeconds(20)) Thread.Sleep(TimeSpan.FromSeconds(20) - age); }
+                    if (!soon) Thread.Sleep(2000); bool card = device != IntPtr.Zero; for (int i = 0; card && !soon && i < 60; i++) { var d = Open(); if (d != IntPtr.Zero) { Marshal.Release(d); break; } Thread.Sleep(500); }
+                    using (var me = Process.GetCurrentProcess()) { var age = DateTime.Now - me.StartTime; if (!soon && age < TimeSpan.FromSeconds(20)) Thread.Sleep(TimeSpan.FromSeconds(20) - age); }
 
-                    var ui = Application.Current.Dispatcher; string args = Arg;
+                    var ui = Application.Current.Dispatcher; string args = Arg + (soon ? " remis" : "");
                     // Le mode en cours est quitté proprement (son, luminosité, notifications), puis repris par le nouveau dock.
                     try
                     {
@@ -86,6 +87,7 @@ namespace Docks
         public static void Resume(string[] args)
         {
             string Get(string k) => args.FirstOrDefault(a => a.StartsWith(k + "="))?.Substring(k.Length + 1);
+            if (args.Contains("remis")) DockWindow.Here.Notify(() => Toast.Badge("\uE73E", "Green"), "Réglages remis", "", keep: false);
             var all = Settings.Current.Modes ?? Modes.Defaults(); if (int.TryParse(Get("mode"), out int m) && m >= 0 && m < all.Count) _ = Modes.Use(all[m]);
             if (long.TryParse(Get("eveil"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long t)) { var rest = new DateTime(t) - DateTime.Now; if (t == 0) Awake.Set(true); else if (rest > TimeSpan.Zero) Awake.Set(true, rest); }
         }

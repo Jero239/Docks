@@ -41,7 +41,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Voicemeeter | S'il est ouvert, le volume, la sourdine et le micro du dock agissent directement sur lui : la liste des sorties montre A1, A2… et le curseur règle celle choisie. Titre *Son* : niveau du micro, choix du micro, et *Régler Voicemeeter* pour revenir au son de Windows |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |
-| Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, mise à jour |
+| Réglages | Une grande fenêtre, avec ses rubriques à gauche : apparence, dock, éléments affichés, widgets, heure et météo, musique, notifications, modes, raccourcis, alléger Windows, sauvegarde, mise à jour |
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Dock › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. **Tout bloquer** : clic droit sur le dock › *Bloquer les emplacements* ; plus rien ne bouge ni ne part en glissant, dans les deux docks. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages › Dock*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
@@ -74,6 +74,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Notes** : *Outils › Notes* ouvre une fenêtre façon Notes du Mac : la liste et sa recherche à gauche, la note à droite. Tout s'enregistre au fur et à mesure, dans `%APPDATA%\Docks\notes.json`. `Ctrl + N` : nouvelle note.
 
+**Rappels** : une ligne d'une note qui dit une heure devient un rappel : `appeler Paul à 18 h`, `demain à 8 h 30 : poubelles`, `lundi matin appeler la banque`, `le 3 janvier à 10 h dentiste`, `dans 10 min sortir le gâteau`. Il s'affiche sous le titre de la note ; la croix le retire. À l'heure dite, une notification reste affichée jusqu'à ce que tu t'en occupes : un clic ouvre la note, *Dans 10 min* la fait revenir. Pendant un jeu, ou si le dock est fermé, elle attend. *Réglages › Notifications* coupe les rappels.
+
 **Menu Démarrer** : la touche `Windows` ou la case Démarrer ouvrent toutes les applications en grille, avec la recherche, le compte et l'arrêt. Clic droit sur une application : l'ouvrir en administrateur, la garder dans un dock, la désinstaller. *Réglages › Docks principaux* permet de reprendre celui de Windows ; il reste aussi celui des jeux.
 
 **Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées (écran principal seulement), celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure, la date et la météo.
@@ -101,9 +103,10 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 - batterie de la souris à 20 %, puis 10 %, et charge finie ;
 - batterie d'un appareil Bluetooth à 20 %, puis 10 % ;
 - téléchargement terminé (un clic montre le fichier) ;
-- disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque.
+- disque presque plein (moins de 15 Go, ou moins de 10 % pour un petit disque), une seule fois par disque ;
+- rappels écrits dans les notes, qui restent affichés.
 
-Elles partent seules après 8 secondes (*Réglages › Notifications › Durée d'affichage*, de 2 à 30), ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications*.
+Les autres partent seules après 8 secondes (*Réglages › Notifications › Durée d'affichage*, de 2 à 30), ou d'un clic, et s'affichent même en mode *Ne pas déranger*. Chacune se coupe dans *Réglages › Notifications*.
 
 **Notifications de Windows** : le dock reprend celles de toutes les applications, dans son style, en haut à droite. Un clic ouvre l'application. *Réglages › Notifications* propose aussi de garder celles de Windows, simplement déplacées en haut à droite (avec leurs boutons), ou de ne pas y toucher. Elles respectent *Ne pas déranger*, et celles arrivées pendant un jeu ou en *Ne pas déranger* se retrouvent derrière la cloche. Si Windows refuse la lecture : *Paramètres de Windows › Confidentialité et sécurité › Notifications*. Les applications qui dessinent leurs propres notifications (Steam, par exemple) ne sont pas concernées.
 
@@ -116,6 +119,8 @@ Elles partent seules après 8 secondes (*Réglages › Notifications › Durée 
 **Presse-papiers** : tout ce que tu copies (texte, images, fichiers) est gardé, même après un redémarrage. `Win + V` ouvre la liste : un clic, ou les flèches puis `Entrée`, colle là où tu étais ; `Suppr` ou la croix retire. L'épingle garde une copie en haut pour toujours, et écrire cherche dans la liste. Au retour d'un redémarrage, `Ctrl + V` colle de nouveau la dernière copie. Le dock garde les 50 dernières (200 Mo au plus), chiffrées, sur ce PC seulement, et ignore ce que les gestionnaires de mots de passe marquent comme secret. Un mot de passe copié ailleurs, lui, est gardé : la croix le retire. Se coupe dans *Réglages* ; `Win + V` rouvre alors l'historique de Windows. Devant une application lancée en administrateur, c'est aussi celui de Windows qui répond.
 
 **Alléger Windows** (*Réglages › Alléger Windows*) : la mémoire et le processeur que prennent les widgets, la recherche, la barre de Windows et chaque application lancée avec le PC, avec un interrupteur pour couper ce qui ne sert pas. Rien n'est supprimé, tout peut être remis.
+
+**Sauvegarde** (*Réglages › Sauvegarde*) : un seul fichier `.docks` garde tous les réglages, les favoris, les widgets, les modes et les notes, à remettre ici ou sur un autre PC. Le dock en fait aussi une copie par jour et garde les dix dernières. Remettre une sauvegarde copie d'abord l'état actuel, et n'efface aucune note. L'historique du presse-papiers et des notifications n'y est pas : Windows le chiffre pour ce PC.
 
 **Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 

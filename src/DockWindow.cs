@@ -476,7 +476,7 @@ namespace Docks
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On);
             if (hiddenForGame) { MainDocks.Scan(null); return; }
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures
-            CheckBatteries(); NextNotice();
+            CheckBatteries(); if (ticks > 3) Reminders.Tick(this); NextNotice();
             ScanWindows(); ReadMusic();
             if (Key() != ExpectedKey()) { BuildTiles(); Place(); }
             UpdateState();
@@ -541,7 +541,7 @@ namespace Docks
         }
         async void Slow()
         {
-            CheckFiles(); if (slows++ % 8 == 0) RenewIcons();
+            CheckFiles(); if (slows > 0) Backup.Daily(); if (slows++ % 8 == 0) RenewIcons();
             var d = await System.Threading.Tasks.Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (bt: await Radio.Get(RadioKind.Bluetooth), trash: Trash.Count()); });
             UpdateState();
             if (btOn != d.bt) { btOn = d.bt; if (btOn == true) await Docks.Bluetooth.Refresh(); }
@@ -574,6 +574,12 @@ namespace Docks
             var past = keep ? History.Add(icon(), title, text, click, from, aumid) : null;
             notices.Enqueue(() => Toast.Show(icon(), title, text, Beside, Screen.WorkingArea.Top + (int)(12 * pxScale), click, from, () => History.See(past)));
             NextNotice();
+        }
+        /// <summary>Un rappel : il reste affiché jusqu'à ce qu'on s'en occupe.</summary>
+        public void Remind(string what, string when, bool first, Action open, Action seen, Action later, Action lost)
+        {
+            UIElement Icon() => Toast.Badge("\uEA8F", "Orange"); var past = first ? History.Add(Icon(), what, when, open, "Rappel") : null;
+            notices.Enqueue(() => Toast.Show(Icon(), what, when, Beside, Screen.WorkingArea.Top + (int)(12 * pxScale), open, "Rappel", () => { History.See(past); seen(); }, later, lost)); NextNotice();
         }
         /// <summary>Bord droit de ce qui se pose à côté du dock, sans jamais le couvrir.</summary>
         int Beside { get { int r = Screen.WorkingArea.Right; return (S.AutoHide ? r : Math.Min(r, Screen.Bounds.Right - (int)((ColumnWidth + Edge) * pxScale))) - (int)(12 * pxScale); } }
@@ -711,7 +717,7 @@ namespace Docks
         public void WindowsToastsChanged() { asked = false; WindowsNotices(); }
 
         /// <summary>Notifications qu'on peut couper dans les réglages.</summary>
-        public static readonly (string id, string name)[] Notices = { ("mouse", "Batterie de la souris"), ("bt", "Batterie des appareils Bluetooth"), ("downloads", "Téléchargement terminé"), ("disk", "Disque presque plein") };
+        public static readonly (string id, string name)[] Notices = { ("mouse", "Batterie de la souris"), ("bt", "Batterie des appareils Bluetooth"), ("downloads", "Téléchargement terminé"), ("disk", "Disque presque plein"), ("notes", "Rappels des notes") };
         static bool Wants(string id) => !S.Muted.Contains(id);
 
         readonly BatteryAlert mouse = new BatteryAlert(); readonly Dictionary<string, BatteryAlert> devices = new Dictionary<string, BatteryAlert>();
