@@ -36,8 +36,8 @@ namespace Docks
                 var all = Running.Windows(); var own = new[] { Notes.Shown, Prefs.Shown }.Where(h => h != IntPtr.Zero && Native.IsWindowVisible(h)).Select(h => new AppWindow { Hwnd = h, Exe = typeof(App).Assembly.Location });
                 all = own.Concat(all).ToList();
                 foreach (var s in WinForms.Screen.AllScreens) open.Add(new Stage(s, all.Where(w => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == s.DeviceName).ToList()));
-                foreach (var s in open) s.Appear(); dock.Raise();
-                Native.GetCursorPos(out var p); (open.FirstOrDefault(s => s.Screen.Bounds.Contains(p.X, p.Y)) ?? open[0]).Take(); watch.Start();
+                foreach (var s in open) { s.Appear(); s.Activated += (x, e) => s.Dispatcher.BeginInvoke(new Action(() => { if (On) dock.Raise(); })); }
+                Native.GetCursorPos(out var p); (open.FirstOrDefault(s => s.Screen.Bounds.Contains(p.X, p.Y)) ?? open[0]).Take(); dock.Raise(); watch.Start();
             }
             catch (Exception e) { Log.Write("Mission Control", e); End(); }
         }
@@ -60,7 +60,7 @@ namespace Docks
         // ------------------------------------------------------------------ Le fond d'écran, flou
 
         static readonly Dictionary<string, (string stamp, BitmapSource img)> walls = new Dictionary<string, (string, BitmapSource)>();
-        /// <summary>Lu tout petit : agrandi, il devient flou de lui-même. Null s'il n'y en a pas.</summary>
+        /// <summary>Lu en petit et flouté une fois pour toutes : l'agrandir ensuite ne coûte rien. Null s'il n'y en a pas.</summary>
         public static BitmapSource Wall(WinForms.Screen s)
         {
             foreach (var f in new[] { Paper(s), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper") })
@@ -68,10 +68,16 @@ namespace Docks
                 {
                     if (string.IsNullOrEmpty(f) || !File.Exists(f)) continue; var stamp = f + File.GetLastWriteTimeUtc(f).Ticks;
                     if (walls.TryGetValue(s.DeviceName, out var had) && had.stamp == stamp) return had.img;
-                    var img = Shots.Load(f, 72); walls[s.DeviceName] = (stamp, img); return img;
+                    var img = Soft(Shots.Load(f, 240)); walls[s.DeviceName] = (stamp, img); return img;
                 }
                 catch (Exception) { } // un format que Windows sait lire et pas nous
             return null;
+        }
+        static BitmapSource Soft(BitmapSource b)
+        {
+            const double Edge = 20; int w = b.PixelWidth, h = b.PixelHeight; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 14, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } };
+            using (var d = v.RenderOpen()) d.DrawImage(b, new Rect(-Edge, -Edge, w + 2 * Edge, h + 2 * Edge)); // plus grande que le cadre : sinon les bords pâlissent
+            var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
         }
         static string Paper(WinForms.Screen s)
         {
@@ -183,6 +189,14 @@ namespace Docks
             Move(255);
         }
 
+        static readonly ControlTemplate Bare = Naked();
+        /// <summary>Un bouton sans fond au survol : le cadre bleu suffit.</summary>
+        static ControlTemplate Naked()
+        {
+            var back = new FrameworkElementFactory(typeof(Border)); back.SetValue(Border.BackgroundProperty, Brushes.Transparent); back.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = back }; t.Seal(); return t;
+        }
+
         Button Face(Item i)
         {
             const double Edge = 7; double w = i.To.Width / k, h = i.To.Height / k, room = Math.Max(w, 150);
@@ -195,7 +209,7 @@ namespace Docks
             AutomationProperties.SetName(x, "Fermer la fenêtre"); AutomationProperties.SetAutomationId(x, "stage-close"); x.Click += (s, e) => { e.Handled = true; Shut(i); };
             var line = new Grid { Height = 26, MaxWidth = room + 24, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(29, 0, 0, 0) }; foreach (var c in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) line.ColumnDefinitions.Add(new ColumnDefinition { Width = c });
             Grid.SetColumn(title, 1); Grid.SetColumn(x, 2); line.Children.Add(icon); line.Children.Add(title); line.Children.Add(x);
-            var b = new Button { Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0), Content = Ui.Stack(place, line), Background = Brushes.Transparent, FocusVisualStyle = null }; Anim.SetPress(b, 1);
+            var b = new Button { Template = Bare, Content = Ui.Stack(place, line), Background = Brushes.Transparent, FocusVisualStyle = null }; Anim.SetPress(b, 1);
             AutomationProperties.SetName(b, i.W.Title); AutomationProperties.SetAutomationId(b, "stage-window");
             void Lit() { bool on = b.IsMouseOver || b.IsKeyboardFocused; ring.Opacity = on ? 1 : 0; x.Opacity = b.IsMouseOver ? 1 : 0; }
             b.MouseEnter += (s, e) => { b.Focus(); Lit(); }; b.MouseLeave += (s, e) => Lit(); b.IsKeyboardFocusedChanged += (s, e) => Lit();
