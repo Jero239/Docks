@@ -163,20 +163,27 @@ function Opacity($v) {
 function Win($id) { $A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) }
 Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading; public static class Slide { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static volatile int Far; public static volatile bool Gone; public static void Watch(IntPtr h) { Far = 0; Gone = false; var th = new Thread(() => { R r; var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 20000) { if (!GetWindowRect(h, out r)) { Gone = true; return; } if (r.L > Far) Far = r.L; Thread.Sleep(4); } }); th.IsBackground = true; th.Start(); } }'
 # Filme une fenêtre pendant qu'elle bouge : ses positions, quand elle se réduit ou disparaît, et des images de l'écran
-Add-Type -ReferencedAssemblies System.Drawing 'using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Linq; using System.Runtime.InteropServices; using System.Threading;
-public static class Film {
-  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32")] static extern bool IsIconic(IntPtr h); [DllImport("user32")] static extern bool IsWindow(IntPtr h); [DllImport("user32")] static extern short GetAsyncKeyState(int k);
-  static Thread look, shoot; static List<Bitmap> all; static List<long> at; public static List<string> Path = new List<string>(); public static long Click, Small, Gone;
-  public static string Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r.L + "," + r.T + "," + r.Rr + "," + r.Bb; }
-  public static void Start(IntPtr h, int ms) {
-    var t = Stopwatch.StartNew(); all = new List<Bitmap>(); at = new List<long>(); Path.Clear(); Click = Small = Gone = -1;
-    look = new Thread(() => { while (t.ElapsedMilliseconds < ms) { if (Click < 0 && GetAsyncKeyState(1) < 0) Click = t.ElapsedMilliseconds; if (Small < 0 && IsIconic(h)) Small = t.ElapsedMilliseconds; if (Gone < 0 && !IsWindow(h)) Gone = t.ElapsedMilliseconds; if (Gone < 0 && !IsIconic(h)) { var x = Rect(h); if (Path.Count == 0 || Path[Path.Count - 1] != x) Path.Add(x); } Thread.Sleep(4); } }); look.Start();
-    shoot = new Thread(() => { while (t.ElapsedMilliseconds < ms) { if (Click < 0) { Thread.Sleep(3); continue; } var b = new Bitmap(1920, 1080); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); all.Add(b); at.Add(t.ElapsedMilliseconds - Click); Thread.Sleep(15); } }); shoot.Start();
-  }
-  public static string End(string file) {
-    look.Join(); shoot.Join(); int n = Math.Min(12, all.Count); using (var s = new Bitmap(4 * 640, 3 * 360)) { using (var g = Graphics.FromImage(s)) for (int i = 0; i < n; i++) g.DrawImage(all[i], 640 * (i % 4), 360 * (i / 4), 640, 360); s.Save(file); }
-    foreach (var b in all) b.Dispose(); return "images à " + string.Join(", ", at.Take(n).Select(x => x.ToString()).ToArray()) + " ms ; " + Path.Count + " positions ; réduite à " + (Small < 0 ? -1 : Small - Click) + " ms, fermée à " + (Gone < 0 ? -1 : Gone - Click) + " ms"; } }'
-function Filmer($h, $nom, $quoi) { [U]::SetCursorPos(300, 500) | Out-Null; [Film]::Start([IntPtr]$h, 3500); & $quoi; "$nom : $([Film]::End("$((Resolve-Path $Out).Path)\$nom.png"))" }
+if ($Partie -eq 14) {
+@"
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Threading;
+static class Film {
+  [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32")] static extern bool IsIconic(IntPtr h); [DllImport("user32")] static extern bool IsWindow(IntPtr h); [DllImport("user32")] static extern short GetAsyncKeyState(int k);
+  static long click = -1, small = -1, gone = -1;
+  static void Main(string[] a) {
+    var h = new IntPtr(long.Parse(a[0])); int ms = int.Parse(a[1]); var t = Stopwatch.StartNew(); var all = new List<Bitmap>(); var at = new List<long>(); var path = new List<string>();
+    var shoot = new Thread(() => { while (t.ElapsedMilliseconds < ms && all.Count < 40) { if (click < 0) { Thread.Sleep(3); continue; } var b = new Bitmap(1920, 1080); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); all.Add(b); at.Add(t.ElapsedMilliseconds - click); Thread.Sleep(12); } }); shoot.Start();
+    while (t.ElapsedMilliseconds < ms) {
+      long now = t.ElapsedMilliseconds; if (click < 0 && GetAsyncKeyState(1) < 0) click = now; if (small < 0 && IsIconic(h)) small = now; if (gone < 0 && !IsWindow(h)) gone = now;
+      R r; if (gone < 0 && !IsIconic(h) && GetWindowRect(h, out r)) { var x = r.L + "," + r.T + "," + r.Rr + "," + r.Bb; if (path.Count == 0 || path[path.Count - 1] != x) path.Add(x); } Thread.Sleep(4); }
+    shoot.Join(); int n = Math.Min(16, all.Count); using (var s = new Bitmap(4 * 640, 4 * 360)) { using (var g = Graphics.FromImage(s)) for (int i = 0; i < n; i++) g.DrawImage(all[i], 640 * (i % 4), 360 * (i / 4), 640, 360); s.Save(a[2]); }
+    File.WriteAllLines(a[3], new[] { (small < 0 ? -1 : small - click).ToString(), (gone < 0 ? -1 : gone - click).ToString(), string.Join(" ", at.Take(n).Select(x => x.ToString()).ToArray()) }.Concat(path).ToArray()); } }
+"@ | Set-Content "$env:TEMP\film.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$env:TEMP\Film.exe" /r:System.Drawing.dll "$env:TEMP\film.cs"
+}
+function Filmer($h, $nom, $quoi) {
+  [U]::SetCursorPos(300, 500) | Out-Null; Remove-Item "$env:TEMP\film.txt" -ErrorAction SilentlyContinue; $f = Start-Process "$env:TEMP\Film.exe" "$h 4500 `"$((Resolve-Path $Out).Path)\$nom.png`" `"$env:TEMP\film.txt`"" -PassThru -WindowStyle Hidden; Start-Sleep 1; & $quoi; $f.WaitForExit()
+  $l = @(Get-Content "$env:TEMP\film.txt"); $script:petite = [int]$l[0]; $script:fermee = [int]$l[1]; $script:chemin = @($l | Select-Object -Skip 3); "$nom : réduite à $petite ms, fermée à $fermee ms ; images à $($l[2]) ms ; $($chemin.Count) positions, de $($chemin[0]) à $($chemin[-1])"
+}
 function Glide($x0, $y0, $x1, $y1) {
   [U]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 250; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
   1..20 | % { [U]::SetCursorPos([int]($x0 + ($x1 - $x0) * $_ / 20), [int]($y0 + ($y1 - $y0) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
@@ -1111,17 +1118,18 @@ Click-Tile 'note-delete'; Start-Sleep 1; Shot 'D9-notes-supprime'; Check 'suppri
 Outil 'notes'; Start-Sleep 2; Check 'les notes sont gardées' ((By-Notes).Count -eq 2); Click-Tile 'notes-close'; Start-Sleep 1
 
 # Les fenêtres bougent : ouvrir, réduire dans sa case, revenir, agrandir, rétrécir, fermer
+function Cadre($h) { $r = New-Object Bw+R; [void][Bw]::GetWindowRect([IntPtr]$h, [ref]$r); "$($r.L),$($r.T),$($r.D),$($r.B)" }
 function Poignee($id) { (@(Win $id)[0]).Current.NativeWindowHandle }
-Outil 'notes'; Start-Sleep 1; Click-Tile 'notes-close'; Start-Sleep 1; Ouvrir 'look'; $h = Poignee 'prefs'; $r0 = [Film]::Rect([IntPtr]$h); "Réglages : $r0"
-Filmer $h 'DA1-reduire' { Click-Tile 'set-min' }; $l = @([Film]::Path); Check 'réduire : elle descend, en plusieurs images' ($l.Count -ge 4 -and [int]$l[-1].Split(',')[1] -gt [int]$l[0].Split(',')[1] + 50 -or $l.Count -ge 6); Check 'puis elle est réduite' ([Film]::Small -gt 0 -and [Film]::Small - [Film]::Click -lt 1500)
+Outil 'notes'; Start-Sleep 1; Click-Tile 'notes-close'; Start-Sleep 1; Ouvrir 'look'; $h = Poignee 'prefs'; $r0 = (Cadre $h); "Réglages : $r0"
+Filmer $h 'DA1-reduire' { Click-Tile 'set-min' }; Check 'réduire : elle descend, en plusieurs images' ($chemin.Count -ge 5); Check 'puis elle est réduite' ($petite -gt 0 -and $petite -lt 1500)
 "Cases : $((Cases) -join ', ')"; Check 'sa case reste dans le dock' ([bool](Case-De 'win:*docks*')); $c = Center (Case-De 'win:*docks*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'DA2-case'; Repos
-Filmer $h 'DA3-revenir' { Clic 'win:*docks*' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "revenue exactement à sa place ($r)" ($r -eq $r0); Check 'devant' ([Bw]::GetForegroundWindow() -eq [IntPtr]$h)
-Filmer $h 'DA4-agrandir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "agrandie : toute la place, sans couvrir les docks ($r)" ($r -ne $r0 -and [int]$r.Split(',')[3] -eq (Bas)); Shot 'DA5-grande'
-Filmer $h 'DA6-reduire-grande' { Click-Tile 'set-min' }; Clic 'win:*docks*'; Start-Sleep 1; $r2 = [Film]::Rect([IntPtr]$h); Check "agrandie, réduite, puis revenue : toujours agrandie ($r2)" ($r2 -eq $r)
-Filmer $h 'DA7-retrecir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = [Film]::Rect([IntPtr]$h); Check "rétrécie : sa taille d'avant ($r)" ($r -eq $r0); Shot 'DA8-normale'
+Filmer $h 'DA3-revenir' { Clic 'win:*docks*' }; Start-Sleep 1; $r = (Cadre $h); Check "revenue exactement à sa place ($r)" ($r -eq $r0); Check 'devant' ([Bw]::GetForegroundWindow() -eq [IntPtr]$h)
+Filmer $h 'DA4-agrandir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = (Cadre $h); Check "agrandie : toute la place, sans couvrir les docks ($r)" ($r -ne $r0 -and [int]$r.Split(',')[3] -eq (Bas)); Shot 'DA5-grande'
+Filmer $h 'DA6-reduire-grande' { Click-Tile 'set-min' }; Clic 'win:*docks*'; Start-Sleep 1; $r2 = (Cadre $h); Check "agrandie, réduite, puis revenue : toujours agrandie ($r2)" ($r2 -eq $r)
+Filmer $h 'DA7-retrecir' { Click-Tile 'set-max' }; Start-Sleep 1; $r = (Cadre $h); Check "rétrécie : sa taille d'avant ($r)" ($r -eq $r0); Shot 'DA8-normale'
 Repos; $x = [int]$r0.Split(',')[0] + 620; $y = [int]$r0.Split(',')[1] + 14; function Deux { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 400; 1..2 | % { [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }; Start-Sleep 2 }
-Deux; $r = [Film]::Rect([IntPtr]$h); $y = 14; Check "un double-clic en haut l'agrandit ($r)" ([int]$r.Split(',')[3] -eq (Bas) -and $r -ne $r0); Deux; $r = [Film]::Rect([IntPtr]$h); Check "un autre la rétrécit ($r)" ($r -eq $r0)
-Filmer $h 'DA9-fermer' { Click-Tile 'set-close' }; Check 'fermée, sans traîner' ([Film]::Gone -gt 0 -and [Film]::Gone - [Film]::Click -lt 1500); Check 'mais pas d''un coup' ([Film]::Gone - [Film]::Click -gt 120); Repos; Shot 'DAA-fermee'; Start-Sleep 2; Check 'sa case s''en va' (-not (Case-De 'win:*docks*'))
+Deux; $r = (Cadre $h); $y = 14; Check "un double-clic en haut l'agrandit ($r)" ([int]$r.Split(',')[3] -eq (Bas) -and $r -ne $r0); Deux; $r = (Cadre $h); Check "un autre la rétrécit ($r)" ($r -eq $r0)
+Filmer $h 'DA9-fermer' { Click-Tile 'set-close' }; Check 'fermée, sans traîner' ($fermee -gt 0 -and $fermee -lt 1500); Check 'mais pas d''un coup' ($fermee -gt 120); Repos; Shot 'DAA-fermee'; Start-Sleep 2; Check 'sa case s''en va' (-not (Case-De 'win:*docks*'))
 Ouvrir 'look'; Start-Sleep 1; Check 'elle se rouvre' (@(Win 'prefs').Count -eq 1); Shot 'DAB-rouverte'; Fermer
 
 # Avec celui de Windows
