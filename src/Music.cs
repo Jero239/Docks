@@ -76,6 +76,22 @@ namespace Docks
             return pic;
         }
 
+        /// <summary>Les raccourcis de la souris sur une pochette : clic molette pour la pause, molette pour le volume, boutons de côté pour changer de titre.</summary>
+        public static T Keys<T>(T cover, Track t) where T : UIElement
+        {
+            cover.MouseDown += (s, e) => e.Handled = Press(t, e.ChangedButton); cover.MouseWheel += (s, e) => { Louder(e.Delta > 0); e.Handled = true; }; return cover;
+        }
+        public static bool Press(Track t, System.Windows.Input.MouseButton b)
+        {
+            if (t == null) return false;
+            switch (b) { case System.Windows.Input.MouseButton.Middle: t.Toggle(); return true; case System.Windows.Input.MouseButton.XButton1: t.Previous(); return true; case System.Windows.Input.MouseButton.XButton2: t.Next(); return true; default: return false; }
+        }
+        public static void Louder(bool up)
+        {
+            float v = Audio.Volume; if (v < 0) return; v = Math.Max(0, Math.Min(1, (float)(Math.Round(v * 50) + (up ? 1 : -1)) / 50)); Audio.Set(v);
+            if (Settings.Current.Loud) LoudBubble.Tell(v, Audio.Muted, Audio.Head, Audio.Set);
+        }
+
         public static StackPanel Buttons(Track t, double size = 0)
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -92,7 +108,7 @@ namespace Docks
             {
                 var t = await Read(); if (!first && t == shown) return; first = false; shown = t; root.Children.Clear();
                 if (t == null) { root.Children.Add(Ui.Wrap("Rien en lecture.")); return; }
-                root.Children.Add(Picture(t, Side, 14));
+                root.Children.Add(Keys(Picture(t, Side, 14), t));
                 foreach (var x in new[] { Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
                 root.Children.Add(Buttons(t, 40).With(b => b.Margin = new Thickness(0, 8, 0, 0)));
             }

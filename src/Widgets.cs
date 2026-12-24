@@ -372,7 +372,7 @@ namespace Docks
             return (host, async () =>
             {
                 var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; if (t == null) { host.Child = Empty("\uE8D6", "Rien en lecture"); return; }
-                var g = new Grid { Margin = new Thickness(-12) }; var pic = new Border { CornerRadius = new CornerRadius(21) }; if (t.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else pic.SetResourceReference(Border.BackgroundProperty, "Indigo"); g.Children.Add(pic);
+                var g = Music.Keys(new Grid { Margin = new Thickness(-12) }, t); var pic = new Border { CornerRadius = new CornerRadius(21) }; if (t.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else pic.SetResourceReference(Border.BackgroundProperty, "Indigo"); g.Children.Add(pic);
                 g.Children.Add(new Border { CornerRadius = new CornerRadius(21), Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(200, 0, 0, 0), 90) });
                 var names = Ui.Stack(Ui.Text(t.Title, 13, true).With(x => x.Foreground = Brushes.White), Ui.Text(t.Artist, 11).With(x => { x.Foreground = Brushes.White; x.Opacity = .85; })); var play = new Button { Style = (Style)Application.Current.Resources["Round"], Width = 32, Height = 32, Background = Brushes.White, Focusable = false, Content = Ui.Glyph(t.Playing ? "\uE769" : "\uE768", 14).With(x => x.Foreground = Brushes.Black) }; AutomationProperties.SetName(play, t.Playing ? "Pause" : "Lecture"); play.Click += (s, e) => t.Toggle();
                 var foot = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) }; DockPanel.SetDock(play, Dock.Right); foot.Children.Add(play); foot.Children.Add(names); g.Children.Add(foot); host.Child = g;
@@ -383,7 +383,7 @@ namespace Docks
             var host = new Border(); Track shown = null; bool first = true;
             return (host, async () =>
             {
-                var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; var d = new DockPanel(); d.Children.Add(Music.Picture(t, 128, 14)); var side = new DockPanel { Margin = new Thickness(14, 2, 0, 2), LastChildFill = false }; d.Children.Add(side); host.Child = d;
+                var t = await Music.Read(); if (!first && t == shown) return; first = false; shown = t; var d = new DockPanel(); d.Children.Add(Music.Keys(Music.Picture(t, 128, 14), t)); var side = new DockPanel { Margin = new Thickness(14, 2, 0, 2), LastChildFill = false }; d.Children.Add(side); host.Child = d;
                 void Add(FrameworkElement x, Dock where) { DockPanel.SetDock(x, where); side.Children.Add(x); }
                 if (t == null) { d.Children.Remove(side); d.Children.Add(Ui.Text("Rien en lecture", 13, false, "Fg2").With(x => x.Margin = new Thickness(16, 0, 0, 0))); return; }
                 Add(Ui.Text(t.Title, 15, true).With(x => { x.TextWrapping = TextWrapping.Wrap; x.MaxHeight = 42; x.Margin = new Thickness(0, 4, 0, 0); }), Dock.Top); Add(Ui.Text(t.Artist, 13, false, "Fg2").With(x => x.Margin = new Thickness(0, 3, 0, 0)), Dock.Top); Add(Music.Buttons(t, 40), Dock.Bottom);

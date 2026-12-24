@@ -79,7 +79,7 @@ namespace Docks
                 var t = await Docks.Music.Read(); if (t == shown) return; shown = t; host.Children.Clear();
                 if (card != null) card.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible;
                 if (t == null) return;
-                var pic = Docks.Music.Picture(t, card != null ? 40 : 48, 8); pic.Margin = new Thickness(0, 0, 10, 0); var bar = Docks.Music.Buttons(t);
+                var pic = Docks.Music.Keys(Docks.Music.Picture(t, card != null ? 40 : 48, 8), t); pic.Margin = new Thickness(0, 0, 10, 0); var bar = Docks.Music.Buttons(t);
                 var texts = Ui.Stack(Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2")); texts.VerticalAlignment = VerticalAlignment.Center;
                 var top = new DockPanel(); if (card != null) { DockPanel.SetDock(bar, Dock.Right); top.Children.Add(bar); } else top.Margin = new Thickness(8, 8, 8, 4);
                 top.Children.Add(pic); top.Children.Add(texts);

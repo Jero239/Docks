@@ -86,7 +86,7 @@ namespace Docks
             MouseMove += OnMove; MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += OnDown; MouseLeftButtonUp += OnUp; LostMouseCapture += (s, e) => CancelDrag();
             MouseRightButtonUp += (s, e) => { var t = Under(e.GetPosition(canvas)); ShowPanel(t, t?.Menu ?? (w => Panels.DockMenu(w, this))); };
-            MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) Middle(Under(e.GetPosition(canvas))); };
+            MouseDown += (s, e) => { var t = Under(e.GetPosition(canvas)); if (t?.Id == "music") Music.Press(track, e.ChangedButton); else if (e.ChangedButton == MouseButton.Middle) Middle(t); };
             MouseWheel += (s, e) => { var t = Under(e.GetPosition(canvas)); if (t?.Wheel != null) { t.Wheel(e.Delta > 0); Notice(t, 1.2); } };
             DragOver += OnDragOver; Drop += OnDrop; DragLeave += (s, e) => dragOut.Start();
             // Glisser d'une case à l'autre donne aussi un « départ » : le dock ne se range que si la souris l'a vraiment quitté.
@@ -253,7 +253,7 @@ namespace Docks
             if (Has("bell")) Control("bell", "\uEA8F", () => "Notifications" + (History.Unseen > 0 ? $" ({History.Unseen})" : ""), Bell);
             if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
             {
-                t.Click = () => ShowPanel(t, Music.Player); t.Wheel = up => { Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; };
+                t.Click = () => ShowPanel(t, Music.Player); t.Wheel = Music.Louder;
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
@@ -439,7 +439,7 @@ namespace Docks
             t.BounceStart = clock.Elapsed.TotalSeconds; Wake();
             OpenFile(path);
         }
-        void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "music") track?.Toggle(); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
+        void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
 
         // ------------------------------------------------------------------ Actualisation
 

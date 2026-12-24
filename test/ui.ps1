@@ -117,6 +117,21 @@ function Tile($id) {
   foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e } }
 }
 
+# Un faux lecteur de musique (test/lecteur.cs) ; Boutons donne ceux qu'il a reçus depuis la dernière fois.
+function Lecteur {
+  Add-Type -AssemblyName System.Drawing; $img = New-Object Drawing.Bitmap 600, 600; $g = [Drawing.Graphics]::FromImage($img); $g.Clear([Drawing.Color]::MidnightBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 120, 120, 360, 360); $img.Save("$env:TEMP\pochette.png")
+  $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $m = "$env:WINDIR\System32\WinMetadata"; & "$f\csc.exe" /nologo /codepage:65001 "/out:$env:TEMP\Lecteur.exe" "/r:$f\System.Runtime.dll" "/r:$f\System.Threading.Tasks.dll" "/r:$f\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$f\System.Runtime.WindowsRuntime.dll" "/r:$m\Windows.Foundation.winmd" "/r:$m\Windows.Media.winmd" "/r:$m\Windows.Storage.winmd" "$PSScriptRoot\lecteur.cs" | Out-Host
+  Remove-Item "$env:TEMP\pause", "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; Start-Process "$env:TEMP\Lecteur.exe" "`"$env:TEMP\pochette.png`" `"$env:TEMP\pause`" `"$env:TEMP\boutons.txt`"" -PassThru -WindowStyle Hidden
+}
+function Boutons { Start-Sleep 1; $b = "$(Get-Content "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue)".Trim(); Remove-Item "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; "Boutons reçus : $b" | Out-Host; $b }
+# Les autres boutons de la souris : le milieu, ceux de côté (1 et 2), et la molette
+function Presse($x, $y, $quoi) {
+  [U]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 400
+  if ($quoi -eq 'milieu') { [U]::mouse_event(0x20, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(0x40, 0, 0, 0, [IntPtr]::Zero) }
+  elseif ($quoi -like 'cran*') { [U]::mouse_event(0x800, 0, 0, $(if ($quoi -eq 'cran+') { 120 } else { -120 }), [IntPtr]::Zero) }
+  else { [U]::mouse_event(0x80, 0, 0, $quoi, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(0x100, 0, 0, $quoi, [IntPtr]::Zero) }
+  Start-Sleep -Milliseconds 700
+}
 # De vrais clics, comme à la souris
 function Click-At($x, $y, $right) {
   [U]::SetCursorPos([int]$x, [int]$y) | Out-Null; Start-Sleep -Milliseconds 350
@@ -126,7 +141,7 @@ function Click-At($x, $y, $right) {
 }
 function Center($e) { $r = $e.Current.BoundingRectangle; @(($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)) }
 # On vise la position au repos : quand le dock est agrandi, les cases se déplacent avec la souris.
-function Click-Tile($id) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 500; $t0 = Get-Date; while (-not ($e = Tile $id)) { if (((Get-Date) - $t0).TotalSeconds -gt 6) { Shot 'echec-case'; throw "Case absente : $id" }; Start-Sleep -Milliseconds 200 }; $ms = [int]((Get-Date) - $t0).TotalMilliseconds; if ($ms -gt 1000) { "  $id s'est fait attendre : $ms ms" | Out-Host }; $c = Center $e; Click-At $c[0] $c[1] }
+function Click-Tile($id) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep -Milliseconds 500; $t0 = Get-Date; while (-not ($e = Tile $id)) { if (((Get-Date) - $t0).TotalSeconds -gt 6) { Shot 'echec-case'; Charge | Out-Host; throw "Case absente : $id" }; Start-Sleep -Milliseconds 200 }; $ms = [int]((Get-Date) - $t0).TotalMilliseconds; if ($ms -gt 1000) { "  $id s'est fait attendre : $ms ms" | Out-Host }; $c = Center $e; Click-At $c[0] $c[1] }
 function Named($name) {
   # Interrupteurs seulement : une case du dock peut porter le même nom.
   $c2 = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $name), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::CheckBox))
@@ -138,7 +153,9 @@ function Click-Named($name) {
   $c = Center $e; Click-At $c[0] $c[1]
 }
 function Outside { Click-At 700 980 }
-function Check($what, $ok) { if (-not $ok) { Shot 'echec'; if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $what" }; "ok : $what" }
+# En cas d'échec : la machine était-elle occupée, et par quoi ?
+function Charge { $p0 = @{}; Get-Process | ? CPU | % { $p0[$_.Id] = $_.CPU }; Start-Sleep 1; "Charge : $((Get-Process | ? { $_.CPU } | % { [pscustomobject]@{ N = $_.ProcessName; C = $_.CPU - [double]$p0[$_.Id] } } | Sort-Object C -Descending | Select-Object -First 6 | % { "$($_.N) $([int]($_.C * 100)) %" }) -join ', ') ; $env:NUMBER_OF_PROCESSORS cœurs" }
+function Check($what, $ok) { if (-not $ok) { Shot 'echec'; Charge; if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $what" }; "ok : $what" }
 function Panels-Open { @($A::RootElement.FindAll($T::Children, $c1)).Count - 1 }
 function State($id) { (Tile $id).Current.ItemStatus }
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
@@ -1017,29 +1034,19 @@ Ouvrir 'keys'; Click-Row 'Raccourci Paramètres*'; Keys 0x11 0x12 0x4B; Shot 'S2
 Keys 0x11 0x12 0x44; Check 'l''ancien raccourci ne fait plus rien' (-not (Tile 'cc-net')); Keys 0x11 0x12 0x4B; Check 'le nouveau raccourci marche' ([bool](Tile 'cc-net')); Outside
 
 # 5 ter. Musique : un faux lecteur annonce un titre à Windows
-$faux = "$env:TEMP\lecteur.ps1"; Set-Content $faux -Encoding UTF8 @'
-param($image)
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-[void][Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]; [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]; [void][Windows.Storage.Streams.RandomAccessStreamReference, Windows.Storage.Streams, ContentType = WindowsRuntime]
-$m = New-Object Windows.Media.Playback.MediaPlayer; $m.CommandManager.IsEnabled = $false; $s = $m.SystemMediaTransportControls
-$s.IsEnabled = $true; $s.IsPlayEnabled = $true; $s.IsPauseEnabled = $true; $s.IsNextEnabled = $true; $s.PlaybackStatus = 'Playing'
-$u = $s.DisplayUpdater; $u.Type = 'Music'; $u.MusicProperties.Title = 'Un titre de chanson assez long'; $u.MusicProperties.Artist = 'Une artiste'; $u.Update()
-$as = [WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
-$t = $as.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($image))); [void]$t.Wait(5000)
-$u.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromFile($t.Result); $u.Update()
-foreach ($i in 1..1200) { if ((Test-Path "$env:TEMP\pause") -and $s.PlaybackStatus -ne 'Paused') { $s.PlaybackStatus = 'Paused' }; Start-Sleep -Milliseconds 100 }
-'@
-Add-Type -AssemblyName System.Drawing; $img = New-Object Drawing.Bitmap 600, 600; $g = [Drawing.Graphics]::FromImage($img); $g.Clear([Drawing.Color]::MidnightBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 120, 120, 360, 360); $img.Save("$env:TEMP\pochette.png")
-Remove-Item "$env:TEMP\pause" -ErrorAction SilentlyContinue; $lect = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux, "$env:TEMP\pochette.png"
+$lect = Lecteur
 Start-Sleep 6; Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '23-musique'
 $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'
+function Titre { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e.Current.BoundingRectangle } } }
+$r = Titre; Presse ($r.X - 30) ($r.Y + 14) 'milieu'; Check 'clic molette sur la pochette des Paramètres : pause' ((Boutons) -eq 'Pause'); Start-Sleep 2; $r = Titre; Presse ($r.X - 30) ($r.Y + 14) 'milieu'; Check 'encore : lecture' ((Boutons) -eq 'Play'); $r = Titre; Presse ($r.X - 30) ($r.Y + 14) 2; Check 'bouton de côté : titre suivant' ((Boutons) -eq 'Next'); Presse ($r.X - 30) ($r.Y + 14) 1; Check 'l''autre : titre précédent' ((Boutons) -eq 'Previous')
 Check 'le titre en cours est dans le panneau' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
 Outside; Check 'pas dans le dock au départ' (-not (Tile 'music'))
 Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Shot 'S53-musique-choix'; Fermer; Start-Sleep 2
 Check 'la musique est dans le dock' ([bool](Tile 'music')); Click-Tile 'settings'; Start-Sleep 2; Check 'et plus dans Paramètres' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Outside
+foreach ($b in 'milieu', 'milieu', 2, 1) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; $c = Center (Tile 'music'); Presse $c[0] $c[1] $b }; Check 'mêmes raccourcis sur la pochette du dock' ((Boutons) -eq 'Pause Play Next Previous')
 Click-Tile 'music'; Start-Sleep 2; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '54-musique-dock'; Check 'le lecteur s''ouvre' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
 Outside; Outil 'widgets'; Start-Sleep 1; Click-Tile 'widgets-Commandes'; Click-Tile 'widget-music-big'; Click-Tile 'widget-music'; Fermer; Keys 0x5B 0x44; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'S0-widget-musique'
-$w = @(Win 'desk-music') | ? { $_.Current.BoundingRectangle.Width -gt 300 }; Check 'le widget Musique a ses boutons' ([bool]($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Suivant')))); Outil 'widgets'; Start-Sleep 1; Click-Tile 'widget-music-big'; Click-Tile 'widget-music'; Start-Sleep 1; Fermer; Check 'un deuxième clic le retire' (@(Win 'desk-music').Count -eq 0); Keys 0x5B 0x44; Start-Sleep 1; Click-Tile 'music'; Start-Sleep 1
+$w = @(Win 'desk-music') | ? { $_.Current.BoundingRectangle.Width -gt 300 }; $r = $w.Current.BoundingRectangle; Presse ($r.X + 60) ($r.Y + $r.Height / 2) 'milieu'; Start-Sleep 2; $r = (@(Win 'desk-music') | ? { $_.Current.BoundingRectangle.Width -lt 300 }).Current.BoundingRectangle; Presse ($r.X + 60) ($r.Y + 40) 'milieu'; Check 'et sur les deux widgets' ((Boutons) -eq 'Pause Play'); Start-Sleep 2; $w = @(Win 'desk-music') | ? { $_.Current.BoundingRectangle.Width -gt 300 }; Check 'le widget Musique a ses boutons' ([bool]($w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Suivant')))); Outil 'widgets'; Start-Sleep 1; Click-Tile 'widget-music-big'; Click-Tile 'widget-music'; Start-Sleep 1; Fermer; Check 'un deuxième clic le retire' (@(Win 'desk-music').Count -eq 0); Keys 0x5B 0x44; Start-Sleep 1; Click-Tile 'music'; Start-Sleep 1
 Set-Content "$env:TEMP\pause" 1; Start-Sleep 3; Shot '55-musique-pause'; Outside
 Outside; Stop-Process $lect; Start-Sleep 2; Click-Tile 'settings'; Start-Sleep 2
 Check 'sans musique, la carte disparaît' (-not ($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) })); Check 'et la pochette quitte le dock' (-not (Tile 'music')); Outside
@@ -1288,6 +1295,9 @@ Ailleurs 'Bus[0].Mute' 1; Start-Sleep -Milliseconds 700; Check 'coupé ailleurs'
 $r = (Bulle-Son).Current.BoundingRectangle; $y = [int]($r.Bottom - 26); [U]::SetCursorPos([int]($r.X + $r.Width / 2), $y) | Out-Null; Start-Sleep 3; Check 'la souris dessus la retient' ([bool](Bulle-Son)); Shot 'VA4-survol'
 [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200; 1..10 | % { [U]::SetCursorPos([int]($r.X + $r.Width / 2 - 4 * $_), $y) | Out-Null; Start-Sleep -Milliseconds 30 }; Start-Sleep -Milliseconds 300; "À la souris : $((Bulle-Son).Current.ItemStatus), $(Vm 'Bus[0].Gain') dB"; Shot 'VA5-reglee'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Check 'la barre se règle à la souris' ((Vm 'Bus[0].Gain') -lt -15 -and (Vm 'Bus[0].Gain') -gt -30); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3; Check 'puis elle s''en va' (-not (Bulle-Son))
 Ouvrir 'keys'; Click-Named-Button 'Son symbole : Haut-parleur'; Shot 'VA6-reglage'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Vite 0xAF; Start-Sleep -Milliseconds 400; Check 'symbole choisi à la main' ((Bulle-Son).Current.Name -eq 'Volume'); Ouvrir 'keys'; Click-Named-Button 'Son symbole : Auto'; Fermer
+# La molette sur la pochette
+$lect = Lecteur; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 3; $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'; $r = $null; foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { $r = $e.Current.BoundingRectangle } }
+$g0 = Vm 'Bus[0].Gain'; Presse ($r.X - 30) ($r.Y + 14) 'cran+'; $e = Bulle-Son; "Molette sur la pochette : $g0 puis $(Vm 'Bus[0].Gain') dB, $($e.Current.ItemStatus)"; Check 'la molette sur la pochette monte le son' ((Vm 'Bus[0].Gain') -gt $g0); Check 'et la bulle le montre' ([bool]$e); Shot 'VA7-pochette'; Outside; Stop-Process $lect; Start-Sleep 2
 Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 1; Shot 'V4-ferme'; Outside
 
 # Une vraie sortie de son : cette machine n'en a pas, on y branche un câble virtuel. S'il ne s'installe pas, le reste des essais ne compte pas dessus.
