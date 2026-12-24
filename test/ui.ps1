@@ -1163,15 +1163,15 @@ Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'se
 }
 if ($Partie -in 0, 16) {
 # Dossiers de Windows façon Mac : ce que Windows montre à un autre programme, à chaque taille, puis à l'écran
-Add-Type -ReferencedAssemblies System.Drawing 'using System; using System.Drawing; using System.Runtime.InteropServices; public static class Di {
-[StructLayout(LayoutKind.Sequential)] public struct SZ { public int X, Y; } [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface F { [PreserveSig] int GetImage(SZ s, int f, out IntPtr h); }
-[DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string p, IntPtr c, ref Guid g, [MarshalAs(UnmanagedType.Interface)] out F o); [DllImport("gdi32")] static extern bool DeleteObject(IntPtr h);
-public static string Teinte(string p, int n, int flags) { var g = typeof(F).GUID; F o; int r = SHCreateItemFromParsingName(p, IntPtr.Zero, ref g, out o); if (r != 0) return "erreur " + r.ToString("X"); IntPtr h; r = o.GetImage(new SZ { X = n, Y = n }, flags, out h); if (r != 0) return "erreur " + r.ToString("X");
- try { using (var b = Image.FromHbitmap(h)) { var c = b.GetPixel(b.Width / 4, b.Height * 7 / 10); return (c.B > c.R + 40 ? "bleu" : c.R > c.B + 40 ? "jaune" : "autre") + " " + c.R + "," + c.G + "," + c.B; } } finally { DeleteObject(h); } } }'
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Di {
+[StructLayout(LayoutKind.Sequential)] public struct SZ { public int X, Y; } [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface F { [PreserveSig] int GetImage(SZ s, int f, out IntPtr h); }
+[DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string p, IntPtr c, ref Guid g, [MarshalAs(UnmanagedType.Interface)] out F o); [DllImport("gdi32")] public static extern bool DeleteObject(IntPtr h);
+public static IntPtr Image(string p, int n, int flags) { var g = typeof(F).GUID; F o; if (SHCreateItemFromParsingName(p, IntPtr.Zero, ref g, out o) != 0) return IntPtr.Zero; IntPtr h; return o.GetImage(new SZ { X = n, Y = n }, flags, out h) == 0 ? h : IntPtr.Zero; } }'
+function Teinte($f, $n, $mode) { $h = [Di]::Image($f, $n, $mode); if ($h -eq [IntPtr]::Zero) { return 'erreur' }; $b = [Drawing.Image]::FromHbitmap($h); $c = $b.GetPixel([int]($b.Width / 4), [int]($b.Height * .7)); $b.Dispose(); [void][Di]::DeleteObject($h); "$(if ($c.B -gt $c.R + 40) { 'bleu' } elseif ($c.R -gt $c.B + 40) { 'jaune' } else { 'autre' }) $($c.R),$($c.G),$($c.B)" }
 $bur = [Environment]::GetFolderPath('Desktop'); $d = "$env:TEMP\Dossiers"; New-Item -ItemType Directory -Force "$d\Vide", "$d\Plein", "$bur\Projet" | Out-Null; Add-Type -AssemblyName System.Drawing
 $b = New-Object Drawing.Bitmap 400, 300; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Tomato); $b.Save("$d\Plein\photo.png"); Set-Content "$d\note.txt" 'Bonjour'
 $lieux = [ordered]@{ vide = "$d\Vide"; plein = "$d\Plein"; bureau = $bur; documents = [Environment]::GetFolderPath('MyDocuments'); images = [Environment]::GetFolderPath('MyPictures'); musique = [Environment]::GetFolderPath('MyMusic'); videos = [Environment]::GetFolderPath('MyVideos'); telechargements = "$env:USERPROFILE\Downloads" }
-function Teintes { foreach ($k in $lieux.Keys) { "  $k : icône 32 $([Di]::Teinte($lieux[$k], 32, 4)) ; icône 256 $([Di]::Teinte($lieux[$k], 256, 4)) ; aperçu 96 $([Di]::Teinte($lieux[$k], 96, 0))" } }
+function Teintes { foreach ($k in $lieux.Keys) { "  $k : icône 32 $(Teinte $lieux[$k] 32 4) ; icône 256 $(Teinte $lieux[$k] 256 4) ; aperçu 96 $(Teinte $lieux[$k] 96 0)" } }
 function Montre($nom) { Start-Process explorer "`"$d`""; Start-Sleep 5; $w = @((New-Object -ComObject Shell.Application).Windows())[0]; $w.Document.CurrentViewMode = 1; $w.Document.IconSize = 96; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Shot "SF-$nom-dossiers"; $w.Navigate($env:USERPROFILE); Start-Sleep 4; Shot "SF-$nom-profil"; $w.Quit(); Start-Sleep 1 }
 Start-Sleep 4; 'Avec les dossiers façon Mac :'; $t = Teintes; $t; Get-ChildItem "$env:APPDATA\Docks\dossiers" | % { "  $($_.Name) $($_.Length)" }
 Get-Content "$($lieux.documents)\desktop.ini" -Force; Montre 'mac'
