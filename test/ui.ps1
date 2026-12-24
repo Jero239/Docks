@@ -145,8 +145,9 @@ function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object W
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
 function Keys { $k = $args; foreach ($x in $k) { [U]::keybd_event($x, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k); foreach ($x in $k) { [U]::keybd_event($x, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
 function Regler($nom, $v) {
-  $e = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
-  (@($e) -ne $null)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
+  $t0 = Get-Date; do { $e = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }
+  ) -ne $null; if (-not $e) { Start-Sleep -Milliseconds 300 } } while (-not $e -and ((Get-Date) - $t0).TotalSeconds -lt 10)
+  @($e)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
 }
 function Opacity($v) {
   Regler 'Opacité du fond' $v
