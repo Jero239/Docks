@@ -1294,7 +1294,7 @@ function Dessine { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $r = (
 $fn = "$env:APPDATA\Docks\notes.json"; $co = "$env:APPDATA\Docks\sauvegardes"; function Coller($s) { Set-Clipboard $s; Start-Sleep -Milliseconds 500; Keys 0x11 0x56 }
 function Tous($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
 function Rappels { @(Tous 'note-alert' | % { $_.Current.Name }) }; function Alertes { @((Get-Content $fn -Raw -Encoding UTF8 | ConvertFrom-Json) | % { $_.Alerts } | ? { $_ }) }
-function Voir-Rappel($like, $s) { $t0 = Get-Date; while ((Toast-Text) -notlike $like -and ((Get-Date) - $t0).TotalSeconds -lt $s) { Start-Sleep -Milliseconds 300 }; "Notification après $([int]((Get-Date) - $t0).TotalSeconds) s : $(Toast-Text)" | Out-Host; (Toast-Text) -like $like }
+function Voir-Rappel($like, $s) { $t0 = Get-Date; while ("$(Toast-Text)" -notlike $like -and ((Get-Date) - $t0).TotalSeconds -lt $s) { Start-Sleep -Milliseconds 300 }; "Notification après $([int]((Get-Date) - $t0).TotalSeconds) s : $(Toast-Text)" | Out-Host; "$(Toast-Text)" -like $like }
 Outil 'notes'; Start-Sleep 2; Coller 'Choses à faire'; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Coller 'dentiste demain à 14 h 30'; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Coller 'film de 2 h'; [Windows.Forms.SendKeys]::SendWait('{ENTER}'); Coller 'appeler Paul dans 1 min'; Start-Sleep 1; Shot 'SB1-rappels'
 "Rappels : $((Rappels) -join ' | ')"; Check 'deux rappels compris, et le film n''en est pas un' ((Rappels).Count -eq 2 -and (Rappels)[1] -eq 'Demain 14:30'); Check 'la liste montre une cloche' ((Tous 'note-bell').Count -ge 1)
 $c = Center (Tous 'note-alert-off')[1]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'la croix retire un rappel' ((Rappels).Count -eq 1); Click-Tile 'notes-close'
@@ -1304,7 +1304,7 @@ Click-Tile 'notif-later'; Start-Sleep 2; $a1 = @(Alertes | ? { $_.Said -like 'da
 function Rouvrir { Stop-Process $p; Start-Sleep 1; $script:p = Start-Process $Exe -PassThru; Start-Sleep 7; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
 Stop-Process $p; Start-Sleep 1; $j = Get-Content $fn -Raw -Encoding UTF8; [IO.File]::WriteAllText($fn, $j.Replace("$($a1.Due)", "$((Get-Date).AddMinutes(-5).Ticks)")); $p = Start-Process $Exe -PassThru; Start-Sleep 6; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 Check 'rappel manqué, dit au retour' (Voir-Rappel 'Appeler Paul*' 15); Start-Sleep 1; $c = Center (@(Win 'notif')[0]); Click-At ([int]$c[0]) ([int]$c[1] - 25); Start-Sleep 2; Shot 'SB3-ouvert'; Check 'un clic ouvre la note' (@(Win 'notes').Count -eq 1); Click-Tile 'notes-close'; Start-Sleep 1
-Rouvrir; Start-Sleep 5; Check 'puis il ne revient plus' ((Toast-Text) -notlike 'Appeler Paul*')
+Rouvrir; Start-Sleep 5; Check 'puis il ne revient plus' ("$(Toast-Text)" -notlike 'Appeler Paul*')
 
 # Sauvegarde : tout enregistrer dans un fichier, changer des choses, tout remettre
 $fs = "$env:USERPROFILE\Documents\essai.docks"; New-Item -ItemType Directory -Force "$env:USERPROFILE\Documents" | Out-Null; Remove-Item $fs -ErrorAction SilentlyContinue; "Copies du jour : $(@(Get-ChildItem $co -Filter *.docks -ErrorAction SilentlyContinue).Name -join ', ')"; Check 'une copie automatique par jour' (@(Get-ChildItem $co -Filter *.docks).Count -eq 1)
