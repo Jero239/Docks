@@ -178,8 +178,8 @@ namespace Docks
         {
             var windows = new Border(); void Fill() => windows.Child = Ui.Stack(Choose("Notifications de Windows", new[] { (WindowsToasts.Restyle, "\uE790", "Dans le style du dock"), (WindowsToasts.Move, "\uE8AD", "Celles de Windows, en haut à droite"), (WindowsToasts.Leave, "\uE711", "Ne pas y toucher") }, () => S.WindowsToasts, v => { S.WindowsToasts = v; Settings.Save(); dock.WindowsToastsChanged(); Fill(); }),
                 S.WindowsToasts == WindowsToasts.Restyle && !WindowsToasts.Allowed ? Group(null, Way("\uE72E", "Autoriser le dock à lire les notifications", () => Shell.Open("ms-settings:privacy-notifications"), Arrow())) : null); Fill();
-            return Ui.Stack(Group(null, Slide("Durée d'affichage", 2, 30, S.ToastTime, v => { S.ToastTime = Math.Round(v); Settings.Save(); }, () => S.ToastTime + " s"), Toggle("Pastilles rouges sur les icônes", S.Badges, v => { S.Badges = v; Settings.Save(); dock.SettingsChanged(); })), Group("Alertes du dock", DockWindow.Notices.Select(x => (UIElement)Toggle(x.name, !S.Muted.Contains(x.id), v => { S.Muted.Remove(x.id); if (!v) S.Muted.Add(x.id); Settings.Save(); })).ToArray()), windows,
-                Group(null, Way("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %."))));
+            return Ui.Stack(Group(null, Slide("Durée d'affichage", 2, 30, S.ToastTime, v => { S.ToastTime = Math.Round(v); Settings.Save(); }, () => S.ToastTime + " s"),
+                Way("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %."))), Group(null, Toggle("Pastilles rouges sur les icônes", S.Badges, v => { S.Badges = v; Settings.Save(); dock.SettingsChanged(); })), Group("Alertes du dock", DockWindow.Notices.Select(x => (UIElement)Toggle(x.name, !S.Muted.Contains(x.id), v => { S.Muted.Remove(x.id); if (!v) S.Muted.Add(x.id); Settings.Save(); })).ToArray()), windows);
         }
 
         int mode;
