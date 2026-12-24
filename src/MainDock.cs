@@ -55,6 +55,8 @@ namespace Docks
         public static void StartKey() { Native.GetCursorPos(out var p); var at = WinForms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).DeviceName; (open.FirstOrDefault(m => m.Device == at) ?? open.FirstOrDefault())?.StartMenu(); }
         public static void Front() { if (On) foreach (var m in open) m.CheckGame(); }
         public static void Rest() { foreach (var m in open) m.Rest(); }
+        /// <summary>Les repasse devant tout.</summary>
+        public static void Raise() { foreach (var m in open) m.Raise(); }
         /// <summary>L'Explorateur a redémarré : il a oublié la place réservée.</summary>
         public static void Reserve() { foreach (var m in open) m.Forgotten(); }
         public static IEnumerable<Tile> Tiles => open.SelectMany(m => m.tiles);
@@ -326,6 +328,7 @@ namespace Docks
         }
         Follow follow;
         public void Glass() { drop.Show(!hidden); }
+        public void Raise() { if (hidden) return; EndPeek(); foreach (var h in new[] { drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); }
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
 
         // ------------------------------------------------------------------ Cases
@@ -348,7 +351,7 @@ namespace Docks
             loose = loose.Where(l => others.Any(o => o.key == l.key)).Select(l => others.First(o => o.key == l.key)).Concat(others.Where(o => loose.All(l => l.key != o.key)).Reverse()).ToList();
             var now = string.Join("|", Pins.Select(f => f.Path).Concat(loose.Select(l => l.key))) + Screen.Primary + chief; if (now != shape) { shape = now; Build(); if (placed) { double was = size; Fit(ActualWidth); if (was != size) Wake(); } }
             foreach (var t in tiles.Where(t => t.Kind == TileKind.App && !t.Leaving)) t.Windows = t.Fav != null ? map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>() : loose.FirstOrDefault(o => "win:" + o.key == t.Id).windows ?? new List<AppWindow>();
-            Dots(); time.Update(); if (tiles.FirstOrDefault(t => t.Id == "main-time") is Tile day && day.Long != TimeFace.Wide) { day.Long = TimeFace.Wide; Wake(); } state.Update(); CheckGame();
+            Dots(); Badges.Show(tiles); time.Update(); if (tiles.FirstOrDefault(t => t.Id == "main-time") is Tile day && day.Long != TimeFace.Wide) { day.Long = TimeFace.Wide; Wake(); } state.Update(); CheckGame();
         }
         static Favorite Pin(AppWindow w) => S.MainPins.FirstOrDefault(x => Running.SameId(x, w)) ?? S.MainPins.FirstOrDefault(x => Running.SameExe(x, w));
         void Dots()

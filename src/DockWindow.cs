@@ -116,7 +116,7 @@ namespace Docks
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
-                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else OpenSettings(); }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else OpenSettings(); }
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
@@ -187,6 +187,10 @@ namespace Docks
         bool wasDark = Theme.Dark;
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { MainDocks.IconsChanged(); foreach (var t in tiles) t.Repaint?.Invoke(); }
+        /// <summary>Repasse les docks devant tout : Mission Control ne couvre qu'elle-même et les fenêtres.</summary>
+        public void Raise() { if (!hiddenForGame) { EndPeek(); foreach (var h in new[] { main.Drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); } MainDocks.Raise(); }
+        public void ShowMission() { if (hiddenForGame || Snip.Open || Scroller.On) return; panel?.Dismiss(); PanelWindow.Vanish(); Mission.Toggle(this); }
+
         public void SettingsChanged() { BuildTiles(); Place(); MainDocks.Sync(); if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
         public void TrayChanged() { Settings.Save(); TrayFaces(); Loose.Refresh(); }
         public void TrayFaces() { foreach (var id in new[] { "tools", "tray" }) Face(id)?.Active(S.Tray.Count > 0 ? "Accent" : null); }
@@ -547,9 +551,9 @@ namespace Docks
         public void Captures()
         {
             Shelf.Corner = () => (Beside, Screen.WorkingArea.Bottom - (int)(12 * pxScale)); Shortcuts.Cancel = () => { if (Scroller.On) Scroller.Stop(false); else Snip.Cancel(); }; Shortcuts.Whole = () => { if (Scroller.On) Scroller.Stop(true); else Snip.Whole(); };
-            Shelf.Read = ReadText; Shortcuts.Pasted = Shelf.Pasted; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
+            Shelf.Read = ReadText; Shortcuts.Pasted = Shelf.Pasted; Shortcuts.Glance = Glance.Key; Shortcuts.Snip = () => { if (Recorder.On && !Snip.Open) Recorder.Stop(true); else if (Scroller.On) Scroller.Stop(true); else StartSnip(null); }; // le même raccourci arrête la vidéo ou le défilement
             Snip.Ended = () => { Shelf.Shown(!InPlay); Listen(); };
-            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
+            if (onFront == null) { onFront = (h, ev, w, o, c, th, ti) => { if (panel != null && !panel.Hold && Running.InShell(w)) Dispatcher.BeginInvoke(new Action(() => panel?.Dismiss())); Dispatcher.BeginInvoke(new Action(Widgets.Settle), DispatcherPriority.Background); Dispatcher.BeginInvoke(new Action(Mission.Front)); if (MainDocks.On) Dispatcher.BeginInvoke(new Action(MainDocks.Front)); if (placed && InPlay) Dispatcher.BeginInvoke(new Action(CheckGame)); }; Native.SetWinEventHook(3 /*premier plan*/, 3, IntPtr.Zero, onFront, 0, 0, 0); }
             Listen(); Shots.Watch(S.Captures ? p => Shelf.Add(p) : (Action<string>)null); if (!S.Captures) Shelf.Clear();
         }
         async void StartSnip(SnipMode? only)
@@ -619,9 +623,11 @@ namespace Docks
         public void Listen()
         {
             bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
-            Shortcuts.StartOn = start && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || start) && !hiddenForGame);
+            Shortcuts.StartOn = start && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || start) && !hiddenForGame);
+            if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
+            Shortcuts.MissionOn = missionKey && !InPlay;
         }
-        bool startKey;
+        bool startKey, missionKey;
 
         // ---- Presse-papiers
         public void KeepClips()
@@ -644,9 +650,8 @@ namespace Docks
         async void WindowsNotices()
         {
             if (!placed) return;
-            if (S.WindowsToasts == WindowsToasts.Leave) { WindowsToasts.Restore(); return; }
-            WindowsToasts.Follow(BannerPlace);
-            if (S.WindowsToasts != WindowsToasts.Restyle || reading) return;
+            if (S.WindowsToasts == WindowsToasts.Leave) WindowsToasts.Restore(); else WindowsToasts.Follow(BannerPlace);
+            if (S.WindowsToasts != WindowsToasts.Restyle && !S.Badges || reading) return;
             reading = true;
             try
             {
@@ -654,6 +659,7 @@ namespace Docks
                 if (!asked) { asked = true; await WindowsToasts.Ask(); }
                 foreach (var n in await WindowsToasts.New())
                 {
+                    Badges.Arrived(n.Aumid, n.App); if (S.WindowsToasts != WindowsToasts.Restyle) continue;
                     UIElement Icon() => n.Icon != null ? new Image { Source = n.Icon, Width = 38, Height = 38, VerticalAlignment = VerticalAlignment.Center } : Toast.Badge("\uEA8F", "Accent");
                     Action open = () => { WindowsToasts.Remove(n.Id); if (n.Aumid != null) Shell.Open("shell:AppsFolder\\" + n.Aumid); }; var from = n.App == n.Title ? null : n.App;
                     if (InPlay || dndOn) { History.Add(Icon(), n.Title, n.Text, open, from, n.Aumid); continue; } // pas montrée, mais à retrouver dans l'historique
@@ -768,7 +774,7 @@ namespace Docks
                 t.Windows = t.Fav != null ? (map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>()) : t.Id.StartsWith("run:") && loose.TryGetValue(t.Id.Substring(4), out l) ? l : new List<AppWindow>();
                 if (t.Dot != null) t.Dot.Visibility = t.Windows.Count > 0 ? Visibility.Visible : Visibility.Hidden;
             }
-            if (!MainDocks.On) { ClearTaskbar(); if (!InPlay) Running.Bars(all); } else { Taskbar.Restore(); MainDocks.Scan(all); }
+            Badges.Show(tiles); if (!MainDocks.On) { ClearTaskbar(); if (!InPlay) Running.Bars(all); } else { Taskbar.Restore(); MainDocks.Scan(all); }
         }
         public void ClearTaskbar() => Taskbar.Without(!MainDocks.On && S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
 

@@ -55,11 +55,11 @@ namespace Docks
         public bool Under(POINT p) { Native.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(this).Handle, out var r); return p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom; }
         protected override void Gone() { foreach (var x in shown) if (x.thumb != IntPtr.Zero) DwmUnregisterThumbnail(x.thumb); shown.Clear(); }
 
-        [StructLayout(LayoutKind.Sequential)] struct Props { public int flags; public RECT dest, source; public byte opacity; [MarshalAs(UnmanagedType.Bool)] public bool visible, client; }
-        [DllImport("dwmapi")] static extern int DwmRegisterThumbnail(IntPtr to, IntPtr from, out IntPtr thumb);
-        [DllImport("dwmapi")] static extern int DwmUnregisterThumbnail(IntPtr thumb);
-        [DllImport("dwmapi")] static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out SIZE size);
-        [DllImport("dwmapi")] static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref Props p);
+        [StructLayout(LayoutKind.Sequential)] internal struct Props { public int flags; public RECT dest, source; public byte opacity; [MarshalAs(UnmanagedType.Bool)] public bool visible, client; }
+        [DllImport("dwmapi")] internal static extern int DwmRegisterThumbnail(IntPtr to, IntPtr from, out IntPtr thumb);
+        [DllImport("dwmapi")] internal static extern int DwmUnregisterThumbnail(IntPtr thumb);
+        [DllImport("dwmapi")] internal static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out SIZE size);
+        [DllImport("dwmapi")] internal static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref Props p);
     }
 
     /// <summary>

@@ -66,6 +66,12 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
 
+**Coup d'œil** : dans l'Explorateur ou sur le bureau, `Espace` montre en grand le fichier choisi sans l'ouvrir : photo, vidéo, son, PDF, texte, et pour le reste sa taille et sa date. Les flèches passent au suivant, `Espace` ou `Échap` referme. Dans Téléchargements et l'étagère, `Espace` montre le fichier survolé.
+
+**Toutes les fenêtres** : `Win + Tab`, ou *Outils › Fenêtres*, étale les fenêtres ouvertes de chaque écran, en direct. Un clic, ou les flèches puis `Entrée`, va sur la bonne ; la croix ou un clic molette la ferme ; `Échap` ou un clic à côté ne change rien.
+
+**Pastilles rouges** : le nombre de messages non lus sur l'icône, quand l'application l'écrit dans le titre de sa fenêtre ; sinon le nombre de notifications arrivées depuis la dernière fois que tu l'as regardée. *Réglages › Notifications* les coupe.
+
 **Notes** : *Outils › Notes* ouvre une fenêtre façon Notes du Mac : la liste et sa recherche à gauche, la note à droite. Tout s'enregistre au fur et à mesure, dans `%APPDATA%\Docks\notes.json`. `Ctrl + N` : nouvelle note.
 
 **Menu Démarrer** : la touche `Windows` ou la case Démarrer ouvrent toutes les applications en grille, avec la recherche, le compte et l'arrêt. Clic droit sur une application : l'ouvrir en administrateur, la garder dans un dock, la désinstaller. *Réglages › Docks principaux* permet de reprendre celui de Windows ; il reste aussi celui des jeux.

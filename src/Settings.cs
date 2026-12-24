@@ -33,6 +33,8 @@ namespace Docks
         [DataMember] public List<string> Muted = new List<string>();
         /// <summary>Notifications de Windows : 2 dans le style du dock, 1 seulement déplacées en haut à droite, 0 laissées à Windows.</summary>
         [DataMember] public int WindowsToasts = 2;
+        /// <summary>Pastilles rouges sur les icônes ; Espace montre un fichier en grand ; Win + Tab étale toutes les fenêtres.</summary>
+        [DataMember] public bool Badges = true, Glance = true, Mission = true;
         /// <summary>Carré arrondi derrière chaque icône d'application, comme sur Mac.</summary>
         [DataMember] public bool Plates = true;
         /// <summary>Où montrer la musique en cours : 0 dans Paramètres, 1 dans le dock, 2 les deux, 3 nulle part.</summary>
@@ -83,7 +85,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { Badges = Glance = Mission = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant";
         public static Settings Current;

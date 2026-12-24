@@ -23,10 +23,10 @@ namespace Docks
     static class Shortcuts
     {
         static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
-        public static Action Snip, Cancel, Whole, Pasted; // appelés sur le fil d'affichage
-        public static volatile bool Snipping, SnipOn, ClipsOn, StartOn;
+        public static Action Snip, Cancel, Whole, Pasted, Glance; // appelés sur le fil d'affichage
+        public static volatile bool Snipping, SnipOn, ClipsOn, StartOn, GlanceOn, MissionOn;
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
-        public const byte Relay = 0xE8, Start = 0x97; static bool alone; static readonly IntPtr Mine = new IntPtr(0xD0C5);
+        public const byte Relay = 0xE8, Start = 0x97, Spread = 0x98; static bool alone; static int typed, held; static readonly IntPtr Mine = new IntPtr(0xD0C5);
 
         public static bool Listening => hook != IntPtr.Zero && thread != 0;
 
@@ -67,6 +67,12 @@ namespace Docks
                     keybd_event(0xFF, 0, 0, IntPtr.Zero); keybd_event(0xFF, 0, 2, IntPtr.Zero); // sinon relâcher Win ouvrirait le menu Démarrer
                     Run(Snip); return (IntPtr)1;
                 }
+                bool repeat = down && held == key; held = down ? key : held == key ? 0 : held;
+                bool plain = !Held(0x10) && !Held(0x11) && !Held(0x12), win = Held(0x5B) || Held(0x5C);
+                if (down && eaten == 0 && key == 9 && MissionOn && win && plain) { eaten = key; keybd_event(Spread, 0, 0, IntPtr.Zero); keybd_event(Spread, 0, 2, IntPtr.Zero); return (IntPtr)1; }
+                // Espace montre le fichier choisi, sauf au milieu d'un mot : l'Explorateur cherche alors le nom qu'on tape.
+                if (down && eaten == 0 && GlanceOn && plain && !win && !repeat && (Docks.Glance.On ? (key == 0x20 || key == 0x1B) && Docks.Glance.Mine() : key == 0x20 && Environment.TickCount - typed > 1000 && Docks.Glance.InFiles())) { eaten = key; Run(Glance); return (IntPtr)1; }
+                if (down && key >= 0x30 && key <= 0x5A) typed = Environment.TickCount;
                 if (down && (key == 0x56 && Held(0x11) || key == 0x2D && Held(0x10)) && !Held(0x12) && !Held(0x5B) && !Held(0x5C)) Run(Pasted);
                 if (down && key == 9 && (msg == (IntPtr)0x104 || Held(0x12) || Held(0x5B) || Held(0x5C)) && Taskbar.BeforeSwitch() && Held(0x12) && !Held(0x10)) Again();
                 if (!down && (key == 0x12 || key == 0xA4 || key == 0xA5)) lock (alt) if (again) { released = key; return (IntPtr)1; }

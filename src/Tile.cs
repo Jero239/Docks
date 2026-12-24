@@ -62,13 +62,32 @@ namespace Docks
 
         public bool IsSeparator => Kind == TileKind.Separator;
         public string Label => LabelText?.Invoke() ?? "";
-        public ImageSource Image { set { if (Child is Image i) i.Source = value; } }
+        public ImageSource Image { set { if (picture != null) picture.Source = value; } }
+        Image picture;
+
+        int count; Border badge;
+        /// <summary>Pastille rouge en haut à droite ; 0 : aucune.</summary>
+        public int Badge
+        {
+            get => count;
+            set
+            {
+                if (value == count) return; bool more = value > count; count = value;
+                if (badge == null)
+                {
+                    badge = new Border { Height = 24, MinWidth = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(0, -1, -1, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Background = new SolidColorBrush(Color.FromRgb(0xFF, 0x3B, 0x30)), Child = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                    var was = Child; Child = null; var g = new Grid(); g.Children.Add(was); g.Children.Add(badge); Child = g;
+                }
+                badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed; if (count == 0) return;
+                ((TextBlock)badge.Child).Text = count > 99 ? "99+" : count.ToString(); if (more) Anim.Pop(badge);
+            }
+        }
 
         public static Tile Icon(string id, TileKind kind, ImageSource src)
         {
             var i = new Image { Source = src, Stretch = Stretch.Uniform, Margin = new Thickness(3) };
             RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
-            return new Tile(id, kind, i);
+            return new Tile(id, kind, i) { picture = i };
         }
 
         protected override AutomationPeer OnCreateAutomationPeer() => IsSeparator ? null : new Peer(this);
@@ -78,6 +97,7 @@ namespace Docks
             public Peer(Tile t) : base(t) { this.t = t; }
             protected override string GetNameCore() => t.Label;
             protected override string GetAutomationIdCore() => t.Id;
+            protected override string GetItemStatusCore() => t.Badge > 0 ? t.Badge.ToString() : "";
             protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
             public override object GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
             public void Invoke() => t.Dispatcher.BeginInvoke(new Action(() => t.Click?.Invoke()));

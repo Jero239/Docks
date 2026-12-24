@@ -165,6 +165,13 @@ function Drag($x1, $y1, $x2, $y2, $shot) {
 }
 # Un outil de la fenêtre Outils
 function Outil($id) { Click-Tile 'tools'; Start-Sleep 1; Click-Tile "tool-$id" }
+# L'Explorateur ouvert sur un fichier déjà choisi, au premier plan
+Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public static class Ex { [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l); [DllImport("user32")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32")] public static extern bool IsWindow(IntPtr h); [DllImport("user32", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); public static string Classe(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); } }'
+function Mettre-Devant($h) { [U]::keybd_event(0x11, 0, 0, [IntPtr]::Zero); [void][Ex]::SetForegroundWindow($h); [U]::keybd_event(0x11, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 700 }
+function Dossiers { @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.PropertyCondition $A::ClassNameProperty, 'CabinetWClass'))) }
+function Explorer-Sur($f) { Start-Process explorer "/select,`"$f`""; 1..30 | % { if (-not (Dossiers).Count) { Start-Sleep -Milliseconds 500 } }; Start-Sleep 4; $script:ex = [IntPtr]@(Dossiers)[0].Current.NativeWindowHandle; Mettre-Devant $ex; Start-Sleep 1 }
+function Dans-Apercu($id) { $w = @(Win 'glance')[0]; if ($w) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id)) } }
+function Apercu { $e = Dans-Apercu 'glance-name'; if ($e) { $e.Current.Name } }
 $all = 'apps', 'clock', 'bell', 'mouse', 'tools', 'downloads', 'trash'
 $names = @{ apps = 'Applications'; clock = 'Heure et météo'; bell = 'Notifications'; mouse = 'Batterie de la souris'; tools = 'Outils'; pick = 'Pipette'; tray = 'Étagère'; downloads = 'Téléchargements'; trash = 'Corbeille'; net = 'Internet'; bt = 'Bluetooth'; screen = 'Écran'; dnd = 'Ne pas déranger'; awake = "Garder l'écran allumé"; sound = 'Son'; perf = 'Performances'; power = 'Veille et arrêt' }
 
@@ -308,6 +315,11 @@ function Past { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { f
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5; Send 'Pendant ce temps' 'Un message en mode Ne pas déranger'; Start-Sleep 4; Check 'rien ne s''affiche en Ne pas déranger' (-not (Toast-On))
 Click-Tile 'bell'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '2B-historique'; $h = Past; "Historique : $($h -join ' / ')"; Check 'tout est dans l''historique, la dernière en haut' ($h.Count -eq 4 -and $h[0] -like 'Pendant ce temps*' -and $h[3] -like 'Camille*'); Outside; Start-Sleep 2; Check 'la case redevient calme' ((Tile 'bell').Current.Name -eq 'Notifications')
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dnd'; Outside; Start-Sleep 5
+# Pastille : les notifications d'une application ouverte, jusqu'à ce qu'on la regarde
+$pw = Start-Process powershell -PassThru -ArgumentList '-NoExit', '-NoProfile', '-Command', '$Host.UI.RawUI.WindowTitle = "Atelier"'; Start-Sleep 5; $pwh = (Get-Process -Id $pw.Id).MainWindowHandle; Mettre-Devant (Get-Process -Id $note.Id).MainWindowHandle; Start-Sleep 2
+function Case-Ps { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*powershell*') { return $e } } } }
+"Case : $((Case-Ps).Current.Name), fenêtre $pwh"; Send 'Pour la pastille' 'Un'; Send 'Pour la pastille' 'Deux'; Start-Sleep 4; $n1 = (Case-Ps).Current.ItemStatus; Shot '2C-pastille-notifications'; Mettre-Devant $pwh; Start-Sleep 3; $n2 = (Case-Ps).Current.ItemStatus
+"Pastille : '$n1' puis '$n2'"; Check 'la pastille compte les notifications' ([int]"0$n1" -ge 2); Check 'elle s''efface quand on regarde l''application' ($n2 -eq ''); Stop-Process -Id $pw.Id -Force; Start-Sleep 10
 Ouvrir 'notifs'; Shot 'S29-reglages-notifs'; Click-Row 'Celles de Windows*'; Fermer
 Send 'Déplacée' 'Bannière de Windows, en haut à droite'; Start-Sleep 4; $r = Banner; "Bannière déplacée : $(if ($r) { "$($r.L),$($r.T) - $($r.Rr),$($r.Bb)" })"; Shot '30-windows-deplacee'; Check 'pas de doublon' (-not (Toast-On))
 if ($r) { Check 'la bannière est en haut à droite' ($r.T -lt 60 -and $r.Rr -le 1920 -and $r.Rr -gt 1700) }
@@ -681,6 +693,11 @@ if ($m.Count) {
   $lu | % { "  $_" }; Check 'on peut la lire, à la bonne taille' ($lu -contains 'TAILLE 600x320'); $s = [int](("$($lu -like 'DUREE*')" -split ' ')[1]); Check 'et de la bonne durée' ($s -ge 9 -and $s -le 14)
   if ($carte) { $son = [Ecoute]::Lire($m[-1].FullName); "Son relu (secondes, % de temps audible, Hz) : $son"; "  Accrocs : $([Ecoute]::Accrocs.Count) : $([Ecoute]::Accrocs[0..14] -join ', ')"; $v = $son -split ' ' | % { [int]$_ }; Check 'le son du PC y est, sans trou' ([math]::Abs($v[0] - $s) -le 1 -and $v[1] -ge 97); Check 'et il est juste, sans accroc' ([math]::Abs($v[2] - 440) -le 12 -and [Ecoute]::Accrocs.Count -eq 0) }
   $vives = @($lu -like 'COULEUR*' | % { $v = $_.Substring(8) -split ',' | % { [int]$_ }; if (($v | Measure-Object -Maximum).Maximum -gt 180 -and @($v | ? { $_ -lt 80 }).Count -eq 2) { $_ } } | Select-Object -Unique); Check 'les couleurs filmées sont justes, et l''image bouge' ($vives.Count -ge 2)
+}
+if ($m.Count) {
+  # Coup d'œil sur cette vidéo : elle se lit sans s'ouvrir
+  Explorer-Sur $m[-1].FullName; Keys 0x20; Start-Sleep 2; $t1 = (Dans-Apercu 'glance-time').Current.Name; Shot '9C-coup-doeil-video'; Start-Sleep 2; $t2 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $t1 puis $t2"
+  Check 'le coup d''œil lit la vidéo' ($t1 -match '/ 0:' -and $t2 -ne $t1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
 }
 $bur = [Environment]::GetFolderPath('Desktop'); $w = @(Win 'capture')[0]; $b = $w.Current.BoundingRectangle; Glide ([int]($b.X + $b.Width / 2)) ([int]($b.Y + 60)) 1200 960; Start-Sleep 4; Check 'glissée sur le bureau' (@(Get-ChildItem $bur -Filter *.mp4).Count -eq 1); Check 'puis elle s''en va' (-not (Has-Id 'capture'))
 # Annuler, puis tout l'écran arrêté par le raccourci
@@ -1073,6 +1090,47 @@ Repos; $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Slee
 # Le dock d'un autre écran : seulement les applications ouvertes
 $env:DOCKS_ECRAN2 = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'autre écran : l''appli ouverte y est' { Case-De 'win:*notepad*' }; Shot 'D11-autre-ecran'; "Cases : $((Cases) -join ', ')"; Check 'sans les applis épinglées' (-not (Case-De 'pin:*')); Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Stop-Process $p; $env:DOCKS_ECRAN2 = $null; Start-Sleep 2
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre
+}
+if ($Partie -eq 15) {
+# Coup d'œil, toutes les fenêtres étalées, pastilles
+$d = "$env:TEMP\Coup d'oeil"; New-Item -ItemType Directory -Force "$d\d dossier" | Out-Null; Set-Content "$d\d dossier\x.txt" 'x'
+$im = New-Object Drawing.Bitmap 1600, 900; $g = [Drawing.Graphics]::FromImage($im); $br = New-Object Drawing.Drawing2D.LinearGradientBrush (New-Object Drawing.Rectangle 0, 0, 1600, 900), ([Drawing.Color]::OrangeRed), ([Drawing.Color]::MidnightBlue), 40; $g.FillRectangle($br, 0, 0, 1600, 900); $g.Dispose(); $im.Save("$d\a photo.png")
+# La même, enregistrée couchée comme le fait un téléphone
+$pi = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([Drawing.Imaging.PropertyItem]); $pi.Id = 0x112; $pi.Type = 3; $pi.Len = 2; $pi.Value = [byte[]](6, 0); $im.SetPropertyItem($pi); $im.Save("$d\b couchee.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $im.Dispose()
+Set-Content "$d\c texte.txt" ((1..200 | % { "Ligne $_ : été, œuf, à côté" }) -join "`r`n") -Encoding UTF8
+$pdf = "%PDF-1.4`n"; $pos = @(); $flux = 'BT /F1 48 Tf 72 700 Td (Coup) Tj ET'
+foreach ($o in '<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R 6 0 R]/Count 2>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', "<</Length $($flux.Length)>>`nstream`n$flux`nendstream", '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>') { $pos += $pdf.Length; $pdf += "$($pos.Count) 0 obj`n$o`nendobj`n" }
+$xr = $pdf.Length; $pdf += "xref`n0 7`n0000000000 65535 f `n" + (($pos | % { '{0:0000000000} 00000 n ' -f $_ }) -join "`n") + "`ntrailer<</Size 7/Root 1 0 R>>`nstartxref`n$xr`n%%EOF"; [IO.File]::WriteAllText("$d\e pages.pdf", $pdf, [Text.Encoding]::ASCII)
+Compress-Archive "$d\a photo.png" "$d\f archive.zip" -Force
+Explorer-Sur "$d\a photo.png"; "Devant : $([Ex]::Classe([Ex]::GetForegroundWindow()))"; Keys 0x20; Start-Sleep 1; $r = @(Win 'glance')[0].Current.BoundingRectangle; "Aperçu : $(Apercu), $r"; Shot 'S01-photo'; Check 'Espace montre la photo' ((Apercu) -eq 'a photo.png' -and [bool](Dans-Apercu 'glance-photo')); Check 'au milieu de l''écran' ([math]::Abs($r.X + $r.Width / 2 - 960) -lt 60)
+Check 'l''Explorateur garde le clavier' ([Ex]::GetForegroundWindow() -eq $ex)
+Keys 0x28; Start-Sleep 1; $q = (Dans-Apercu 'glance-photo').Current.BoundingRectangle; "Flèche : $(Apercu), $q"; Shot 'S02-couchee'; Check 'la flèche passe à la suivante' ((Apercu) -eq 'b couchee.jpg'); Check 'une photo couchée est redressée' ($q.Height -gt $q.Width)
+Keys 0x28; Start-Sleep 1; "Flèche : $(Apercu)"; Shot 'S03-texte'; Check 'puis au texte, avec ses accents' ((Dans-Apercu 'glance-text').Current.Name -like 'Ligne 1 : été, œuf*')
+foreach ($i in 1..6) { if ((Apercu) -eq 'e pages.pdf') { break }; Keys 0x28; Start-Sleep 1; "Flèche : $(Apercu)" }; Start-Sleep 1; Shot 'S04-pdf'; Check 'puis au PDF' ((Apercu) -eq 'e pages.pdf'); $q = (Dans-Apercu 'glance-page').Current.BoundingRectangle; $bm = New-Object Drawing.Bitmap 300, 160; [Drawing.Graphics]::FromImage($bm).CopyFromScreen([int]$q.X + 60, [int]$q.Y + 20, 0, 0, (New-Object Drawing.Size 300, 160)); $noirs = 0; foreach ($x in 0..299) { foreach ($y in 0..159) { if ($bm.GetPixel($x, $y).R -lt 90) { $noirs++ } } }; "Points d'encre : $noirs"; Check 'dont la page est dessinée' ($noirs -gt 300)
+foreach ($i in 1..6) { if ((Apercu) -eq 'f archive.zip') { break }; Keys 0x28; Start-Sleep 1; "Flèche : $(Apercu)" }; Shot 'S05-archive'; Check 'une archive montre sa taille' ((Dans-Apercu 'glance-size').Current.Name -match 'octets|Ko')
+Keys 0x20; Check 'Espace referme' (@(Win 'glance').Count -eq 0); Keys 0x20; Start-Sleep 1; Check 'et rouvre' (@(Win 'glance').Count -eq 1); Keys 0x1B; Check 'Échap referme' (@(Win 'glance').Count -eq 0)
+Keys 0x71; Keys 0x5A; Keys 0x20; Check 'pas pendant qu''on renomme' (@(Win 'glance').Count -eq 0); Keys 0x1B; Start-Sleep 1; Check 'le fichier garde son nom' (Test-Path "$d\f archive.zip")
+Keys 0x20; Start-Sleep 1; Mettre-Devant (Get-Process -Id $note.Id).MainWindowHandle; Start-Sleep 1; Check 'il part quand on change de fenêtre' (@(Win 'glance').Count -eq 0); Keys 0x20; Check 'et Espace écrit normalement ailleurs' (@(Win 'glance').Count -eq 0)
+# Sur le menu Téléchargements
+$dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; Copy-Item "$d\a photo.png", "$d\c texte.txt" $dl; Start-Sleep 1; (Get-Item "$dl\a photo.png").LastWriteTime = Get-Date; Click-Tile 'downloads'; Start-Sleep 3; $c = Center (Named 'a photo.png'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 1; Keys 0x20; Start-Sleep 1; Shot 'S06-telechargements'; "Téléchargements : $(Apercu)"; Check 'Espace sur le fichier survolé' ((Apercu) -eq 'a photo.png')
+[U]::SetCursorPos(300, 1000) | Out-Null; Keys 0x27; Start-Sleep 1; "Flèche : $(Apercu)"; Check 'les flèches passent aux autres' ((Apercu) -and (Apercu) -ne 'a photo.png'); Keys 0x1B; Check 'Échap ferme l''aperçu, pas le menu' (@(Win 'glance').Count -eq 0 -and [bool](Named 'a photo.png')); Outside
+
+# Toutes les fenêtres étalées
+$n2 = Start-Process notepad -PassThru; $n3 = Start-Process notepad -PassThru; Start-Sleep 5; [void][Ex]::ShowWindow((Get-Process -Id $n3.Id).MainWindowHandle, 6); Start-Sleep 1
+function Etalees { $w = @(Win 'stage')[0]; if ($w) { @($w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'stage-window'))) } }
+[U]::SetCursorPos(960, 1010) | Out-Null; $av = [Ex]::GetForegroundWindow(); [U]::keybd_event(0x5B, 0, 0, [IntPtr]::Zero); [U]::keybd_event(9, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 130; Shot 'S07-etaler-depart'; [U]::keybd_event(9, 0, 2, [IntPtr]::Zero); [U]::keybd_event(0x5B, 0, 2, [IntPtr]::Zero); Start-Sleep 2; $e = Etalees; Shot 'S08-etalees'; "Fenêtres : $(@($e | % { $_.Current.Name }) -join ' | ')"; Check 'Win + Tab étale toutes les fenêtres' (@($e).Count -ge 4)
+$rs = @($e | % { $_.Current.BoundingRectangle }); $over = 0; foreach ($i in 0..($rs.Count - 1)) { foreach ($j in 0..($rs.Count - 1)) { if ($i -lt $j -and $rs[$i].IntersectsWith($rs[$j]) -and [Windows.Rect]::Intersect($rs[$i], $rs[$j]).Width -gt 2) { $over++ } } }; Check 'aucune n''en couvre une autre' ($over -eq 0)
+Keys 0x1B; Start-Sleep 1; Check 'Échap referme' (@(Win 'stage').Count -eq 0); "Devant : $([Ex]::GetForegroundWindow()), avant : $av"; Check 'et rend la même fenêtre' ([Ex]::GetForegroundWindow() -eq $av)
+Keys 0x5B 9; Start-Sleep 1; $e = @(Etalees | ? { $_.Current.Name -like "*Coup d'oeil*" })[0]; $c = Center $e; [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 1; Shot 'S09-survol'; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un clic va sur la fenêtre choisie' ([Ex]::GetForegroundWindow() -eq $ex -and @(Win 'stage').Count -eq 0)
+Keys 0x5B 9; Start-Sleep 1; $nb = @(Etalees).Count; $e = @(Etalees | ? { $_.Current.Name -like "*Coup d'oeil*" })[0]; $c = Center $e; [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 1; $c = Center ($e.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'stage-close'))); Click-At $c[0] $c[1]; Start-Sleep 3; Shot 'SA0-fermee'; Check 'la croix ferme la fenêtre' (-not [Ex]::IsWindow($ex)); Check 'les autres se rangent' (@(Etalees).Count -eq $nb - 1)
+Keys 0x27; Keys 0x0D; Start-Sleep 1; "Au clavier : $([Ex]::Classe([Ex]::GetForegroundWindow()))"; Check 'flèche et Entrée choisissent aussi' (@(Win 'stage').Count -eq 0 -and [Ex]::Classe([Ex]::GetForegroundWindow()) -eq 'Notepad')
+Outil 'mission'; Start-Sleep 1; Check 'le bouton des Outils aussi' (@(Win 'stage').Count -eq 1); Keys 0x5B 9; Start-Sleep 1; Check 'Win + Tab referme' (@(Win 'stage').Count -eq 0)
+Ouvrir 'keys'; Shot 'SA1-reglages'; Fermer
+
+# Le nombre écrit dans le titre de la fenêtre
+function Case-Np { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
+$h = (Get-Process -Id $n2.Id).MainWindowHandle; [void][Ex]::SendMessage($h, 0xC, [IntPtr]::Zero, '(12) Notepad'); [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 3; $v = (Case-Np).Current; "Case : $($v.Name), pastille '$($v.ItemStatus)'"; Shot '96-pastille'; Check 'la pastille montre le nombre du titre' ($v.ItemStatus -eq '12')
+[void][Ex]::SendMessage($h, 0xC, [IntPtr]::Zero, '(3) devis - Notepad'); Start-Sleep 3; Check 'un nom de fichier n''est pas un nombre' ((Case-Np).Current.ItemStatus -eq '')
 }
 if ($Partie -in 0, 12) {
 # Voicemeeter : dès qu'il est ouvert, le son et le micro du dock agissent sur lui
