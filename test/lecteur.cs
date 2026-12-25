@@ -27,7 +27,7 @@ static class Lecteur
                 }
                 Thread.Sleep(50);
             }
-            return;
+            GC.KeepAlive(m); return; // sans cela, la mémoire du lecteur est reprise en route
         }
         for (int i = 0; i < 6000; i++) { if (File.Exists(pause)) s.PlaybackStatus = MediaPlaybackStatus.Paused; Thread.Sleep(100); }
     }

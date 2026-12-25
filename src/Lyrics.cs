@@ -182,7 +182,7 @@ namespace Docks
             title.Margin = new Thickness(0, 16, 0, 0); artist.Margin = new Thickness(0, 2, 0, 0); bar.Margin = new Thickness(0, 8, 0, 0); var column = new DockPanel { LastChildFill = false, Margin = new Thickness(24, 46, 24, 18) }; column.Children.Add(tune); var top = Ui.Stack(art, title, artist, times, bar); DockPanel.SetDock(top, Dock.Top); column.Children.Add(top);
 
             var sheet = new Canvas { Margin = new Thickness(44, 0, 40, 0) }; sheet.Children.Add(stack); stage.Children.Add(sheet); stage.Children.Add(note);
-            stage.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, .02), new GradientStop(Colors.Black, .16), new GradientStop(Colors.Black, .74), new GradientStop(Colors.Transparent, .99) }, 90);
+            var fade = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, .02), new GradientStop(Colors.Black, .16), new GradientStop(Colors.Black, .74), new GradientStop(Colors.Transparent, .99) }, 90) { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0) }; stage.OpacityMask = fade; stage.SizeChanged += (s, e) => fade.EndPoint = new Point(0, stage.ActualHeight); // en absolu : les lignes hors de vue ne comptent pas
             sheet.SizeChanged += (s, e) => { stack.Width = sheet.ActualWidth; Fonts(); }; stage.MouseWheel += (s, e) => { Roll(e.Delta * .8); e.Handled = true; };
             Frame(column, stage, behind);
 
@@ -315,7 +315,7 @@ namespace Docks
             for (int i = 0; i < p.Length; i += 4)
             {
                 double l = .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2]; for (int c = 0; c < 3; c++) p[i + c] = Math.Max(0, Math.Min(255, l + (p[i + c] - l) * 1.45)); l = Math.Max(1, .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2]);
-                for (int c = 0; c < 3; c++) p[i + c] = dark ? p[i + c] * Math.Min(1, 88 / l) : p[i + c] + (255 - p[i + c]) * Math.Max(0, (208 - l) / (255 - l));
+                for (int c = 0; c < 3; c++) p[i + c] = dark ? p[i + c] * Math.Min(1, 100 / l) : p[i + c] + (255 - p[i + c]) * Math.Max(0, (208 - l) / (255 - l));
             }
             var r = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, p.Select(x => (byte)x).ToArray(), w * 4); r.Freeze(); return r;
             double[] Smear(double[] src, int along, int across, int step, int line)
