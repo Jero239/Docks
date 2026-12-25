@@ -227,7 +227,7 @@ namespace Docks
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
+            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("lyrics", "Paroles"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
             ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
@@ -253,9 +253,10 @@ namespace Docks
             if (Has("bell")) Control("bell", "\uEA8F", () => "Notifications" + (History.Unseen > 0 ? $" ({History.Unseen})" : ""), Bell);
             if (track != null && Music.Docked) Reuse("music", () => new Tile("music", TileKind.Control, new CoverFace()) { LabelText = () => track?.Label ?? "Musique" }.With(t =>
             {
-                t.Click = () => ShowPanel(t, Music.Player); t.Wheel = Music.Louder;
-                t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
+                t.Click = () => ShowPanel(t, w => Music.Player(w, this)); t.Wheel = Music.Louder;
+                t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Paroles", () => Lyrics.Open(this)), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
+            if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");

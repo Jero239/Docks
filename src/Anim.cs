@@ -40,6 +40,12 @@ namespace Docks
         }
         static void Size(FrameworkElement e, AnimationTimeline a) { if (!(Body(e) is TransformGroup g)) return; g.Children[0].BeginAnimation(ScaleTransform.ScaleXProperty, a); g.Children[0].BeginAnimation(ScaleTransform.ScaleYProperty, a); }
 
+        /// <summary>Va de là où il en est jusqu'à « goal », et y reste. Tout de suite si « ms » vaut 0.</summary>
+        public static void Glide(IAnimatable x, DependencyProperty p, double goal, int ms, int delay = 0, IEasingFunction f = null)
+        {
+            var o = (DependencyObject)x; double from = (double)o.GetValue(p); if (!On || ms <= 0) { x.BeginAnimation(p, null); o.SetValue(p, goal); return; }
+            if (Math.Abs(from - goal) < .001 && (double)x.GetAnimationBaseValue(p) == goal) return; o.SetValue(p, goal); x.BeginAnimation(p, Path(from, goal, ms, delay, f ?? Out));
+        }
         /// <summary>Arrive en glissant et en se dévoilant.</summary>
         public static void Enter(FrameworkElement e, double dx, double dy, int ms = 320, int delay = 0)
         {

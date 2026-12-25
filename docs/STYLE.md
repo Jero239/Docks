@@ -24,7 +24,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Texte
 - Police : Segoe UI Variable, le remplaçant de San Francisco sur Windows.
-- Tailles de macOS, et aucune autre pour l'interface : **26** grand titre, **22** titre de page, **17**, **15** titre de panneau, **13** texte, **12** note, **11** détail, **10** minimum. Les grands chiffres (heure, minuteur…) sont à part.
+- Tailles de macOS, et aucune autre pour l'interface : **26** grand titre, **22** titre de page, **17**, **15** titre de panneau, **13** texte, **12** note, **11** détail, **10** minimum. Les grands chiffres (heure, minuteur…) et les paroles, en gras et à la taille de la fenêtre, sont à part.
 - Deux graisses : normale et demi-grasse.
 - Deux gris : `Fg`, et `Fg2` pour ce qui est secondaire. Majuscule au premier mot seulement.
 - Pas de phrase d'aide ni de commentaire.

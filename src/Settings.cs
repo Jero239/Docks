@@ -95,7 +95,7 @@ namespace Docks
         /// <summary>Fichiers posés sur l'étagère.</summary>
         [DataMember] public List<string> Tray = new List<string>();
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
-        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
+        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull, LyricsFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
         /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>
         [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water, VmOut = -1, VmMic = -1; [DataMember] public bool Voicemeeter = true; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>

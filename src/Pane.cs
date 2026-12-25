@@ -23,16 +23,19 @@ namespace Docks
             this.dock = dock; this.ids = ids; side.Width = wide - Metric.Edge; Title = title; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, id);
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Stroke");
         }
-        protected void Frame(UIElement column, UIElement page)
+        /// <param name="behind">Un décor, entre le verre et le contenu.</param>
+        protected void Frame(UIElement column, UIElement page, UIElement behind = null)
         {
             side.Child = column;
             // Les trois ronds sont posés sur la colonne, qui commence en dessous.
-            var root = new Grid(); var both = new DockPanel(); both.Children.Add(side); both.Children.Add(page); root.Children.Add(both); root.Children.Add(new Lights(this, ids) { Margin = new Thickness(Metric.Edge + 10, Metric.Edge + 8, 0, 0) });
+            var root = new Grid(); var both = new DockPanel(); both.Children.Add(side); both.Children.Add(page); if (behind != null) root.Children.Add(behind); root.Children.Add(both); root.Children.Add(new Lights(this, ids) { Margin = new Thickness(Metric.Edge + 10, Metric.Edge + 8, 0, 0) });
             inner.Child = root; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.Child = inner; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Head, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false });
             StateChanged += (s, e) => { bool full = WindowState == WindowState.Maximized; if (WindowState != WindowState.Minimized && Full != full) { Full = full; Settings.Save(); } Beat(WindowState != WindowState.Minimized); };
             Closed += (s, e) => Beat(false); moves = new Moves(this, outer, inner, Metric.Window);
         }
+        /// <summary>Les coins de ce fond suivent ceux de la fenêtre, carrés quand elle prend tout l'écran.</summary>
+        protected void Round(Border b) => b.SetBinding(Border.CornerRadiusProperty, new System.Windows.Data.Binding("CornerRadius") { Source = inner });
         /// <summary>La ramène devant.</summary>
         protected void Come() => moves.Come();
         // Les pages partagées avec les panneaux ne la ferment pas.

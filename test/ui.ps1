@@ -102,6 +102,22 @@ function Pese($quand, $s) {
   Get-Process $l -ErrorAction SilentlyContinue | ? { $a.ContainsKey($_.Id) } | % { "  {0,-24} {1,5:0} Mo ; {2:0.00} % d'un coeur ; {3} fils ; {4} objets" -f $_.Name, ($pm[$_.Id] / 1MB), (($_.TotalProcessorTime - $a[$_.Id]).TotalSeconds / $s * 100), $_.Threads.Count, $_.HandleCount }
 }
 if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
+if ($Partie -eq 22) {
+  # Un faux service de paroles : un titre en rythme, un trouvé seulement par la recherche, un sans rythme, un instrumental ; les autres n'existent pas. « panne.txt » le fait tomber.
+  Remove-Item "$env:TEMP\panne.txt", "$env:TEMP\demandes.txt" -ErrorAction SilentlyContinue; $env:DOCKS_PAROLES = 'http://localhost:8098'; $faux = "$env:TEMP\paroles.ps1"; Set-Content $faux -Encoding UTF8 @'
+$vers = 'La ville dort encore un peu', 'Et moi je compte les fenêtres', 'Une lumière au bout du quai', 'Le premier train va disparaître', 'Je garde un peu de ton été dans la poche de mon manteau, avec le bruit de la mer', 'On ira plus loin', 'On ira plus haut', 'Même si la pluie nous rattrape', '', 'Et quand le jour se lève enfin', 'Tu chantes encore dans ma tête', 'On ira plus loin', 'On ira plus haut', 'Rien ne presse', 'La ville dort encore un peu'
+$lrc = '[ar:Une artiste]'; $s = 6; foreach ($v in $vers) { $lrc += "`n[{0:00}:{1:00}.50] {2}" -f [Math]::Floor($s / 60), ($s % 60), $v; $s += $(if ($v) { 3 } else { 7 }) }
+$l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8098/'); $l.Start()
+while ($true) {
+  $c = $l.GetContext(); $u = [Uri]::UnescapeDataString($c.Request.RawUrl); Add-Content "$env:TEMP\demandes.txt" $u -Encoding UTF8; $r = $null
+  if ($u -like '/api/get*track_name=Un titre&artist_name=Une artiste&duration=70*') { $r = @{ duration = 70.0; instrumental = $false; plainLyrics = 'x'; syncedLyrics = $lrc } }
+  if ($u -like '/api/search*') { $r = @(); if ($u -like '*track_name=La vidéo&artist_name=Une artiste*') { $r = @(@{ duration = 200.0; syncedLyrics = "[00:01.00] Trop longue" }, @{ duration = 66.0; syncedLyrics = "[00:01.00] La bonne version`n[00:20.00] La suite" }) }; if ($u -like '*Sans rythme*') { $r = @(@{ duration = 70.0; instrumental = $false; plainLyrics = ($vers -join "`n"); syncedLyrics = $null }) }; if ($u -like '*Muette*') { $r = @(@{ duration = 70.0; instrumental = $true; plainLyrics = $null; syncedLyrics = $null }) } }
+  $c.Response.StatusCode = if (Test-Path "$env:TEMP\panne.txt") { 500 } elseif ($null -eq $r) { 404 } else { 200 }
+  $b = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $r -Depth 4)); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
+}
+'@
+  Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux
+}
 if ($Partie -eq 21) {
   # Une semaine déjà comptée, plus un jour trop vieux ; et on est « parti » au bout de 20 s au lieu de 5 min
   Add-Type -AssemblyName System.Security.Cryptography.ProtectedData, System.Windows.Forms; $env:DOCKS_ABSENT = 20; $w32 = "$env:WINDIR\System32"; New-Item -ItemType Directory -Force "$env:APPDATA\Docks" | Out-Null
@@ -124,10 +140,10 @@ function Tile($id) {
 }
 
 # Un faux lecteur de musique (test/lecteur.cs) ; Boutons donne ceux qu'il a reçus depuis la dernière fois.
-function Lecteur {
+function Lecteur($titre) {
   Add-Type -AssemblyName System.Drawing; $img = New-Object Drawing.Bitmap 600, 600; $g = [Drawing.Graphics]::FromImage($img); $g.Clear([Drawing.Color]::MidnightBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 120, 120, 360, 360); $img.Save("$env:TEMP\pochette.png")
   $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $m = "$env:WINDIR\System32\WinMetadata"; & "$f\csc.exe" /nologo /codepage:65001 "/out:$env:TEMP\Lecteur.exe" "/r:$f\System.Runtime.dll" "/r:$f\System.Threading.Tasks.dll" "/r:$f\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$m\Windows.Foundation.winmd" "/r:$m\Windows.Media.winmd" "/r:$m\Windows.Storage.winmd" "$PSScriptRoot\lecteur.cs" | Out-Host
-  Remove-Item "$env:TEMP\pause", "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; Start-Process "$env:TEMP\Lecteur.exe" "`"$env:TEMP\pochette.png`" `"$env:TEMP\pause`" `"$env:TEMP\boutons.txt`"" -PassThru -WindowStyle Hidden
+  $plus = ''; if ($titre) { $plus = " `"$env:TEMP\titre.txt`" `"$env:TEMP\position.txt`""; Set-Content "$env:TEMP\titre.txt" $titre -Encoding UTF8 }; Remove-Item "$env:TEMP\pause", "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; Start-Process "$env:TEMP\Lecteur.exe" "`"$env:TEMP\pochette.png`" `"$env:TEMP\pause`" `"$env:TEMP\boutons.txt`"$plus" -PassThru -WindowStyle Hidden
 }
 function Boutons { Start-Sleep 1; $b = "$(Get-Content "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue)".Trim(); Remove-Item "$env:TEMP\boutons.txt" -ErrorAction SilentlyContinue; "Boutons reçus : $b" | Out-Host; $b }
 # Les autres boutons de la souris : le milieu, ceux de côté (1 et 2), et la molette
@@ -1536,6 +1552,39 @@ Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outsi
 # Éteint, puis effacé
 Viser (Named 'Compter le temps par appli'); Start-Sleep 1; Check 'éteint, c''est gardé' (-not (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).Times)
 Viser (Bouton 'Tout effacer…'); Start-Sleep 1; Shot 'S94K-effacer'; Click-Row 'Effacer'; Start-Sleep 2; Check 'tout est effacé' (@(Temps).Count -eq 0 -and (Texte 'time-total') -eq '0 min' -and (Lignes).Count -eq 0); Shot 'S94L-vide'; Fermer
+}
+if ($Partie -eq 22) {
+# Paroles de la musique en cours
+function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
+function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; Check $quoi ([bool](& $test)) }
+function Position { foreach ($i in 1..20) { try { return [double]::Parse([IO.File]::ReadAllText("$env:TEMP\position.txt"), [Globalization.CultureInfo]::InvariantCulture) } catch { Start-Sleep -Milliseconds 5 } } }
+function Chantee { $w = Win 'lyrics'; if ($w) { $e = @($w)[0].FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ItemStatusProperty, 'chantée')); if ($e) { $e.Current.Name } } }
+function Titre($x) { Set-Content "$env:TEMP\titre.txt" $x -Encoding UTF8 }
+$vers = @(Get-Content "$env:TEMP\paroles.ps1" -Encoding UTF8 | ? { $_ -like '$vers =*' })[0]; Invoke-Expression $vers; $heures = @(); $s = 6.5; foreach ($v in $vers) { $heures += $s; $s += $(if ($v) { 3 } else { 7 }) }
+function Attendue($x) { $r = ''; for ($i = 0; $i -lt $heures.Count; $i++) { if ($heures[$i] -le $x) { $r = $vers[$i] } }; $r }
+Check 'la case Paroles est dans le dock' ([bool](Tile 'lyrics')); Click-Tile 'lyrics'; Attendre 'sans musique, elle le dit' { (Texte 'lyrics-note') -eq 'Rien en lecture' }; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S95A-rien'; Check 'et rien n''est demandé' (-not (Test-Path "$env:TEMP\demandes.txt"))
+$lect = Lecteur 'Un titre|Une artiste|70'; Attendre 'le titre arrive' { (Texte 'lyrics-title') -eq 'Un titre' }; Attendre 'les paroles aussi' { (Texte 'lyrics-line-1') -eq $vers[0] }; Start-Sleep 1; "Position : $(Position)"; Shot 'S95B-intro'
+# La ligne allumée est celle qu'on chante, à un tiers de seconde près
+$bon = 0; $total = 0; $vues = @(); while ((Position) -lt 41) { $avant = Position; $n = Chantee; $apres = Position; $ok = @(Attendue ($avant - .12)), (Attendue ($apres + .34)); $total++; if ("$n" -in $ok -or ("$n" -eq '' -and '' -in $ok)) { $bon++ } else { "  $avant : « $n » au lieu de « $($ok -join ' / ') »" }; if ($n -and $n -ne $vues[-1]) { $vues += $n; if ($vues.Count -eq 2) { Start-Sleep -Milliseconds 120; Shot 'S95C-glisse' }; if ($vues.Count -eq 5) { Start-Sleep 1; Shot 'S95D-longue' } }; Start-Sleep -Milliseconds 150 }
+"Bonne ligne $bon fois sur $total ; vues : $($vues.Count)"; Check 'la bonne ligne s''allume au bon moment' ($total -gt 25 -and $bon -ge $total - 1); Check 'toutes les lignes sont passées' ((($vues | Select-Object -First 8) -join '|') -eq (($vers | Select-Object -First 8) -join '|')); Shot 'S95E-pause-musicale'
+# Ce que ça coûte, pendant que ça défile
+$p.Refresh(); $u0 = $p.TotalProcessorTime; $d0 = Get-Date; while ((Position) -lt 52) { Start-Sleep -Milliseconds 200 }; $p.Refresh(); "Processeur pendant les paroles : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $u0).TotalSeconds / ((Get-Date) - $d0).TotalSeconds * 100), ($p.WorkingSet64 / 1MB)
+# Un clic sur une ligne y va ; la molette parcourt, puis tout revient à la ligne chantée
+$e = Tile 'lyrics-line-13'; $c = Center $e; $r = (@(Win 'lyrics')[0]).Current.BoundingRectangle; "Ligne visée : $($e.Current.Name), en $($c -join ', ')"; Click-At $c[0] $c[1]; Start-Sleep -Milliseconds 400; $x = Position; "Après le clic : $x s, attendu $($heures[12])"; Check 'un clic sur une ligne y va' ([Math]::Abs($x - $heures[12]) -lt 1.6); Start-Sleep 1; Check 'et elle s''allume' ((Chantee) -in $vers[12], $vers[13])
+Set-Content "$env:TEMP\pause" 1; Start-Sleep 2; Remove-Item "$env:TEMP\pause"; $n = Chantee; [U]::SetCursorPos([int]($r.X + $r.Width * .7), [int]($r.Y + $r.Height * .5)) | Out-Null; Start-Sleep 1; Shot 'S95F-en-pause'; $h0 = (Tile 'lyrics-line-5').Current.BoundingRectangle.Y
+foreach ($i in 1..8) { [U]::mouse_event(0x800, 0, 0, 120, [IntPtr]::Zero); Start-Sleep -Milliseconds 60 }; Start-Sleep -Milliseconds 600; $h1 = (Tile 'lyrics-line-5').Current.BoundingRectangle.Y; Shot 'S95G-molette'; Check 'la molette fait défiler' ($h1 -gt $h0 + 300); Check 'en pause, la ligne reste' ((Chantee) -eq $n)
+Click-Named-Button 'Avancer les paroles'; Check 'le décalage se règle' ((Texte 'lyrics-late') -eq '+0,5 s'); Click-Named-Button 'Retarder les paroles'; Check 'et se remet' ((Texte 'lyrics-late') -eq 'À l''heure')
+[U]::SetCursorPos(300, 1040) | Out-Null; Click-Named-Button 'Lecture'; Start-Sleep 5; Check 'tout revient à la ligne chantée' ([Math]::Abs((Tile 'lyrics-line-5').Current.BoundingRectangle.Y - $h1) -gt 200)
+# Le nom d'une vidéo, une version trop longue écartée
+Titre 'Une artiste - La vidéo (Clip officiel)|UneArtisteVEVO|68'; Attendre 'une vidéo : le bon titre, la bonne durée' { (Texte 'lyrics-line-0') -eq 'La bonne version' }; Shot 'S95H-video'
+Titre 'Sans rythme|Une artiste|70'; Attendre 'sans rythme : tout le texte' { (Texte 'lyrics-line-0') -eq $vers[0] }; Start-Sleep 1; Check 'aucune ligne allumée' (-not (Chantee)); Shot 'S95I-sans-rythme'
+Titre 'Muette|Une artiste|70'; Attendre 'instrumental' { (Texte 'lyrics-note') -eq 'Instrumental' }; Titre 'Inconnue|Une artiste|70'; Attendre 'sans paroles' { (Texte 'lyrics-note') -eq 'Pas de paroles pour ce titre' }; Start-Sleep 1; Shot 'S95J-sans-paroles'
+Set-Content "$env:TEMP\panne.txt" 1; Titre 'Un titre |Une artiste|70'; Attendre 'service en panne' { (Texte 'lyrics-note') -eq 'Paroles injoignables' }; Remove-Item "$env:TEMP\panne.txt"; $t0 = Get-Date; while (-not (Tile 'lyrics-line-1') -and (Texte 'lyrics-note') -eq 'Paroles injoignables' -and ((Get-Date) - $t0).TotalSeconds -lt 25) { Start-Sleep 1 }; Check 'puis il réessaie tout seul' ((Texte 'lyrics-note') -ne 'Paroles injoignables')
+# En clair, en grand, puis depuis le petit lecteur
+Titre 'Un titre|Une artiste|70'; Attendre 'déjà lues : là tout de suite' { (Texte 'lyrics-line-1') -eq $vers[0] }; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside; Click-Tile 'lyrics'; [U]::SetCursorPos(300, 1040) | Out-Null; while ((Position) -lt 14) { Start-Sleep -Milliseconds 200 }; Shot 'S95K-clair'
+Click-Tile 'lyrics-max'; Start-Sleep 2; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S95L-clair-grand'; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside; Start-Sleep 1; Shot 'S95M-sombre-grand'
+if (-not (Win 'lyrics')) { Click-Tile 'lyrics'; Start-Sleep 1 }; Click-Tile 'lyrics-close'; Start-Sleep 1; Check 'elle se ferme' (-not (Win 'lyrics')); Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Fermer; Start-Sleep 2; Click-Tile 'music'; Start-Sleep 1; Shot 'S95N-petit-lecteur'; Click-Named-Button 'Paroles'; Start-Sleep 2; Check 'le petit lecteur l''ouvre aussi' ([bool](Win 'lyrics')); Click-Tile 'lyrics-close'
+"Demandes : $(@(Get-Content "$env:TEMP\demandes.txt").Count)"; Stop-Process $lect
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
