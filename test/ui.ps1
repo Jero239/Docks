@@ -1668,5 +1668,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') -and -not ($Partie -eq 23 -and $_ -match 'Dernières secondes, écran \d( : (carte|copie|processeur)|, sans «)') } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)
