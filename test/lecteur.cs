@@ -22,6 +22,7 @@ static class Lecteur
                 {
                     string t = was; try { t = File.ReadAllText(a[3]).Trim(); } catch (IOException) { }
                     if (t != was) { was = t; var x = t.Split('|'); u.MusicProperties.Title = x[0]; u.MusicProperties.Artist = x[1]; u.Update(); from = 0; end = double.Parse(x[2]); w.Restart(); tell(); }
+                    if (File.Exists(pause)) s.PlaybackStatus = MediaPlaybackStatus.Paused;
                     bool plays = s.PlaybackStatus == MediaPlaybackStatus.Playing; if (plays != w.IsRunning) { if (plays) w.Start(); else w.Stop(); tell(); } if (Math.Abs(at() - told) > 4) tell();
                     try { File.WriteAllText(a[4], at().ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)); } catch (IOException) { }
                 }

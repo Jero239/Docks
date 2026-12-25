@@ -1584,7 +1584,7 @@ Set-Content "$env:TEMP\panne.txt" 1; Titre 'Un titre |Une artiste|70'; Attendre 
 # En clair, en grand, puis depuis le petit lecteur
 Titre 'Un titre|Une artiste|70'; Attendre 'déjà lues : là tout de suite' { (Texte 'lyrics-line-1') -eq $vers[0] }; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside; Click-Tile 'lyrics'; [U]::SetCursorPos(300, 1040) | Out-Null; while ((Position) -lt 14) { Start-Sleep -Milliseconds 200 }; Shot 'S95K-clair'
 Click-Tile 'lyrics-max'; Start-Sleep 2; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S95L-clair-grand'; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 2; Outside; Start-Sleep 1; Shot 'S95M-sombre-grand'
-if (-not (Win 'lyrics')) { Click-Tile 'lyrics'; Start-Sleep 1 }; Click-Tile 'lyrics-close'; Start-Sleep 1; Check 'elle se ferme' (-not (Win 'lyrics')); Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Fermer; Start-Sleep 2; Click-Tile 'music'; Start-Sleep 1; Shot 'S95N-petit-lecteur'; Click-Named-Button 'Paroles'; Start-Sleep 2; Check 'le petit lecteur l''ouvre aussi' ([bool](Win 'lyrics')); Click-Tile 'lyrics-close'
+if (-not (Win 'lyrics')) { Click-Tile 'lyrics'; Start-Sleep 1 }; Click-Tile 'lyrics-close'; Start-Sleep 1; Check 'elle se ferme' (-not (Win 'lyrics')); Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Fermer; Start-Sleep 2; Click-Tile 'music'; Start-Sleep 1; Shot 'S95N-petit-lecteur'; Click-Tile 'player-lyrics'; Start-Sleep 2; Check 'le petit lecteur l''ouvre aussi' ([bool](Win 'lyrics')); Click-Tile 'lyrics-close'
 "Demandes : $(@(Get-Content "$env:TEMP\demandes.txt").Count)"; Stop-Process $lect
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide

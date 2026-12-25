@@ -111,7 +111,7 @@ namespace Docks
                 root.Children.Add(Keys(Picture(t, Side, 14), t));
                 foreach (var x in new[] { Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
                 root.Children.Add(Buttons(t, 40).With(b => b.Margin = new Thickness(0, 8, 0, 0)));
-                root.Children.Add(Ui.Pill("Paroles", () => { w.Dismiss(); Lyrics.Open(dock); }).With(b => { b.HorizontalAlignment = HorizontalAlignment.Center; b.Margin = new Thickness(0, 8, 0, 0); }));
+                root.Children.Add(Ui.Pill("Paroles", () => { w.Dismiss(); Lyrics.Open(dock); }).With(b => { AutomationProperties.SetAutomationId(b, "player-lyrics"); b.HorizontalAlignment = HorizontalAlignment.Center; b.Margin = new Thickness(0, 8, 0, 0); }));
             }
             Update(); w.Refresh += Update; return root;
         }
