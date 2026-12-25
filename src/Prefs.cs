@@ -22,7 +22,7 @@ namespace Docks
         {
             ("look", "Apparence", "\uE790", "#0088FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#6155F5", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#00A6B2", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
             ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
-            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("remap", "Touches", "\uE92E", "#FF8D28", p => p.Remap()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("share", "Partage", "\uE72D", "#0088FF", p => p.Shared()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
+            ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("remap", "Touches", "\uE92E", "#FF8D28", p => p.Remap()), ("time", "Temps d'écran", "\uE823", "#6155F5", p => p.Times()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("share", "Partage", "\uE72D", "#0088FF", p => p.Shared()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
         };
 
         static Prefs open; static string last = "look";

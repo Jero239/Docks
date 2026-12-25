@@ -27,7 +27,7 @@ namespace Docks
             ("Temps", "countdown", "Compte à rebours", true, false), ("Temps", "progress", "Temps écoulé", true, false), ("Temps", "holiday", "Jour férié", true, false),
             ("Météo", "weather", "Météo", true, true), ("Météo", "hours", "Heure par heure", false, true), ("Météo", "air", "Vent et humidité", true, false), ("Météo", "sun", "Lever et coucher", true, false), ("Météo", "moon", "Lune", true, false),
             ("Mon PC", "perf", "Performances", true, true), ("Mon PC", "cpu", "Processeur", true, false), ("Mon PC", "gpu", "Carte graphique", true, false), ("Mon PC", "ram", "Mémoire", true, false), ("Mon PC", "disks", "Disques", true, true), ("Mon PC", "net", "Débit internet", true, true),
-            ("Mon PC", "battery", "Batterie de la souris", true, false), ("Mon PC", "batteries", "Toutes les batteries", true, true), ("Mon PC", "uptime", "PC allumé depuis", true, false),
+            ("Mon PC", "battery", "Batterie de la souris", true, false), ("Mon PC", "batteries", "Toutes les batteries", true, true), ("Mon PC", "uptime", "PC allumé depuis", true, false), ("Mon PC", "spent", "Temps d'écran", true, true),
             ("Commandes", "music", "Musique", true, true), ("Commandes", "volume", "Volume", true, false), ("Commandes", "bright", "Luminosité", true, false), ("Commandes", "quick", "Boutons rapides", true, true), ("Commandes", "modes", "Modes", true, false), ("Commandes", "calc", "Calculatrice", false, true),
             ("Fichiers", "apps", "Applis favorites", true, true), ("Fichiers", "downloads", "Téléchargements", false, true), ("Fichiers", "shots", "Captures", false, true), ("Fichiers", "tray", "Étagère", false, true), ("Fichiers", "clips", "Copies récentes", false, true), ("Fichiers", "trash", "Corbeille", true, false),
             ("Perso", "photo", "Photo", true, true), ("Perso", "note", "Note", true, true), ("Perso", "todo", "À faire", true, true), ("Perso", "notifs", "Notifications", false, true), ("Perso", "colors", "Couleurs", true, false), ("Perso", "water", "Verres d'eau", true, false), ("Perso", "proverb", "Proverbe", false, true), ("Perso", "dice", "Dé", true, false),
@@ -242,7 +242,7 @@ namespace Docks
 
         void Click()
         {
-            if (Spot.Kind == "battery") MouseBattery.Refresh(); if (Faces.Opens(Spot.Kind) is string target) Shell.Open(target); else if (Faces.Page(Spot.Kind) is Func<PanelWindow, UIElement> page) Beside(page);
+            if (Spot.Kind == "battery") MouseBattery.Refresh(); if (Spot.Kind == "spent") Prefs.Open(dock, "time"); else if (Faces.Opens(Spot.Kind) is string target) Shell.Open(target); else if (Faces.Page(Spot.Kind) is Func<PanelWindow, UIElement> page) Beside(page);
         }
         void Beside(Func<PanelWindow, UIElement> page) => dock.OpenBeside(page, Area, K);
         UIElement Menu(PanelWindow w)

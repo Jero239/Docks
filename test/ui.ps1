@@ -102,6 +102,12 @@ function Pese($quand, $s) {
   Get-Process $l -ErrorAction SilentlyContinue | ? { $a.ContainsKey($_.Id) } | % { "  {0,-24} {1,5:0} Mo ; {2:0.00} % d'un coeur ; {3} fils ; {4} objets" -f $_.Name, ($pm[$_.Id] / 1MB), (($_.TotalProcessorTime - $a[$_.Id]).TotalSeconds / $s * 100), $_.Threads.Count, $_.HandleCount }
 }
 if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
+if ($Partie -eq 21) {
+  # Une semaine déjà comptée, plus un jour trop vieux ; et on est « parti » au bout de 20 s au lieu de 5 min
+  Add-Type -AssemblyName System.Security.Cryptography.ProtectedData, System.Windows.Forms; $env:DOCKS_ABSENT = 20; $w32 = "$env:WINDIR\System32"; New-Item -ItemType Directory -Force "$env:APPDATA\Docks" | Out-Null
+  $jours = foreach ($i in 7..0) { $h = @(9, 2.2, 3.4, 1.1, 0, 4.6, 5.3, 1.5)[7 - $i]; if ($h) { @{ Day = (Get-Date).AddDays(-$i).ToString('yyyy-MM-dd'); Apps = @(@{ Name = 'Roblox Player'; Path = "$w32\mspaint.exe"; Seconds = $h * 1800 }, @{ Name = 'Discord'; Path = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; Seconds = $h * 900 }) + @(1..8 | % { @{ Name = "Appli $_"; Path = "$w32\cmd.exe"; Seconds = $h * 900 / (9 + $_) } }) } } }
+  [IO.File]::WriteAllBytes("$env:APPDATA\Docks\temps.bin", [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @($jours) -Depth 5)), $null, 'CurrentUser'))
+}
 $note = Start-Process notepad -PassThru; Start-Sleep 2
 [U]::SetCursorPos(300, 500) | Out-Null
 $p = Start-Process $Exe -PassThru; Start-Sleep 6
@@ -1497,6 +1503,35 @@ Click-Row 'Mot de passe'; Start-Sleep -Milliseconds 400; Shot 'S93D-copie'; Chec
 Fermer; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Ouvrir 'share'; Shot 'S93E-clair'
 Click-Named 'Dossier partagé'; $n = 0; while ((Get-LocalUser docks-partage -ErrorAction SilentlyContinue) -and $n++ -lt 60) { Start-Sleep 1 }; Start-Sleep 3; Shot 'S93F-clair-eteint'
 Check 'éteint, plus rien n''est partagé' (-not (Get-SmbShare Docks -ErrorAction SilentlyContinue) -and -not (Get-LocalUser docks-partage -ErrorAction SilentlyContinue) -and -not (Get-NetFirewallRule -Name Docks-Partage -ErrorAction SilentlyContinue)); Check 'et les fichiers restent' (Test-Path "$t9\été.txt"); Fermer
+}
+if ($Partie -eq 21) {
+# Temps passé par appli
+function By-Id($id) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id))) { $e } }) }
+function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
+function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
+function Bouton($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { return $e } } }
+function Viser($e) { $e.SetFocus(); Start-Sleep -Milliseconds 700; $c = Center $e; Click-At $c[0] $c[1]; Start-Sleep 1 }
+function Temps { [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes("$env:APPDATA\Docks\temps.bin"), $null, 'CurrentUser')) | ConvertFrom-Json }
+function Du-Jour { $j = @(Temps | ? Day -eq (Get-Date).ToString('yyyy-MM-dd'))[0]; $h = @{}; $j.Apps | % { $h[$_.Name] = [double]$_.Seconds }; $h }
+function Ecrit { $f = "$env:APPDATA\Docks\temps.bin"; $d = (Get-Item $f).LastWriteTime; $t0 = Get-Date; while ((Get-Item $f).LastWriteTime -eq $d -and ((Get-Date) - $t0).TotalSeconds -lt 75) { Start-Sleep 1; if ($script:bouge) { [U]::mouse_event(1, 2, 0, 0, [IntPtr]::Zero); [U]::mouse_event(1, -2, 0, 0, [IntPtr]::Zero) } }; Du-Jour }
+function Lignes { @(By-Id 'time-app' | % { $_.Current.Name }) }
+$bouge = $true; $nh = (Get-Process -Id $note.Id).MainWindowHandle; Mettre-Devant $nh; $c = Center ($A::FromHandle($nh)); Click-At $c[0] $c[1]; $q0 = Ecrit; $q1 = Ecrit; $bn = @($q1.Keys | ? { $q1[$_] - [double]$q0[$_] -gt 5 }); "Compté en une minute : $(($bn | % { "$_ $([int]($q1[$_] - [double]$q0[$_])) s" }) -join ', ')"
+Check 'une seule appli compte' ($bn.Count -eq 1 -and $bn[0] -match 'Notepad|Bloc'); $bn = $bn[0]; $s = $q1[$bn] - [double]$q0[$bn]; Check 'une minute devant compte une minute' ($s -gt 54 -and $s -lt 64); Check 'le jour trop vieux est parti' (@(Temps).Count -eq 6)
+# Parti : plus rien ne compte
+$bouge = $false; Start-Sleep 25; Start-Sleep 65; $q2 = Du-Jour; $q = $q2[$bn] - $q1[$bn]; "Parti : $([int]$q) s comptées"; Check 'sans personne, le temps s''arrête' ($q -gt 10 -and $q -lt 32)
+Ouvrir 'time'; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S94A-jour'; Lignes | % { "  $_" }; $jr = Texte 'time-total'; "Aujourd'hui : $jr"; Check 'les applis du jour' ((Lignes)[0] -eq 'Roblox Player, 45 min' -and (Lignes) -contains 'Discord, 22 min' -and (Lignes).Count -eq 8); Check 'le total du jour' ($jr -match '^1 h \d\d$')
+Click-Tile 'time-day-4'; Check 'un clic sur un jour le montre' ((Texte 'time-total') -eq '4 h 09' -and (Lignes)[0] -eq 'Roblox Player, 2 h 18'); $c = Center (Tile 'time-day-5'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'S94B-autre-jour'
+Click-Tile 'time-day-3'; Check 'un jour sans rien' ((Texte 'time-total') -eq '0 min' -and (Lignes).Count -eq 0); Shot 'S94C-jour-vide'
+Click-Tile 'time-Semaine'; Start-Sleep 1; $sm = Texte 'time-total'; "Semaine : $sm, $((Lignes)[0])"; Check 'la semaine additionne les jours' ((Lignes)[0] -eq 'Roblox Player, 9 h 03'); Shot 'S94D-semaine'
+Click-Row 'Roblox Player*'; Check 'un clic sur une appli montre ses jours' ((Texte 'time-total') -eq '9 h 03'); Shot 'S94E-une-appli'; Click-Named-Button 'Toutes les applis'; Check 'la croix revient à toutes' ((Texte 'time-total') -eq $sm)
+Fermer; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Ouvrir 'time'; Click-Tile 'time-day-5'; Shot 'S94F-clair'; Click-Tile 'time-Semaine'; Start-Sleep 1; Shot 'S94G-clair-semaine'; Fermer
+# Les widgets, en clair puis en sombre
+$sf = "$env:APPDATA\Docks\settings.json"; Outil 'widgets'; Start-Sleep 1; Theme 'Mon PC'; Start-Sleep 1; foreach ($n in @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -like 'widget-spent*') { $e.Current.AutomationId } } })) { $n; (Tile $n).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1 }
+Shot 'S94H-choix'; Fermer; Stop-Process -Name notepad -ErrorAction SilentlyContinue; Keys 0x5B 0x4D; Start-Sleep 2; Shot 'S94I-widgets-clair'; $w = @(Win 'desk-spent'); Check 'les deux tailles posées' ($w.Count -eq 2)
+Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Shot 'S94J-widgets-sombre'; $c = (@(Win 'desk-spent')[0]).Current.BoundingRectangle; Click-At ($c.X + 24) ($c.Y + 20); Start-Sleep 1; Check 'un clic ouvre la page' ([bool](Tile 'time-total'))
+# Éteint, puis effacé
+Viser (Named 'Compter le temps par appli'); Start-Sleep 1; Check 'éteint, c''est gardé' (-not (Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json).Times)
+Viser (Bouton 'Tout effacer…'); Start-Sleep 1; Shot 'S94K-effacer'; Click-Row 'Effacer'; Start-Sleep 2; Check 'tout est effacé' (@(Temps).Count -eq 0 -and (Texte 'time-total') -eq '0 min' -and (Lignes).Count -eq 0); Shot 'S94L-vide'; Fermer
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()

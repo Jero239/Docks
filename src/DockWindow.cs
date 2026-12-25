@@ -190,7 +190,7 @@ namespace Docks
         public void Quit()
         {
             // Chaque étape à part : si l'une rate (affichage perdu), les autres remettent quand même Windows comme avant.
-            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
+            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, ScreenTime.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
                 try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
             Application.Current.Shutdown();
         }
@@ -471,7 +471,7 @@ namespace Docks
             {
                 CheckGame();
             }
-            Awake.Tick(); WindowsNotices(); half = !half;
+            Awake.Tick(); ScreenTime.Tick(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On);

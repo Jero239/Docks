@@ -103,6 +103,7 @@ namespace Docks
                 case "disks": return Space(big);
                 case "net": return Flow(big);
                 case "uptime": return Uptime();
+                case "spent": return Spent_(big);
                 case "batteries": return Cells(big);
                 case "volume": return Volume();
                 case "bright": return Light();

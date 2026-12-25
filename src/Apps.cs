@@ -355,7 +355,7 @@ namespace Docks
             Native.CloseHandle(ph); return ok ? s.ToString() : null;
         }
 
-        static AppWindow Identify(IntPtr h, uint pid)
+        public static AppWindow Identify(IntPtr h, uint pid)
         {
             if (!procs.TryGetValue(pid, out var p))
             {

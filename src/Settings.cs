@@ -46,6 +46,8 @@ namespace Docks
         [DataMember] public bool Clips = true;
         /// <summary>Montre les fenêtres d'une application en petit quand la souris reste sur sa case.</summary>
         [DataMember] public bool Peek = true;
+        /// <summary>Compter le temps passé dans chaque application.</summary>
+        [DataMember] public bool Times = true;
         /// <summary>Retire de la barre de Windows les applications déjà montrées par le dock.</summary>
         [DataMember] public bool ClearTaskbar = true;
         /// <summary>Un dock en bas de chaque écran remplace la barre de Windows (null : oui) ; ses applications épinglées, sa taille, et s'il se masque.</summary>
@@ -106,7 +108,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Files = FilesKey = Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { ToastTime = 8; Times = true; Files = FilesKey = Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         public static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;
