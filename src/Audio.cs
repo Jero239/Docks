@@ -20,11 +20,12 @@ namespace Docks
             return d.Activate(ref iid, 23, IntPtr.Zero, out var o) == 0 ? (IAudioEndpointVolume)o : null;
         }
 
-        /// <summary>Un IAudioClient neuf sur la sortie du moment, pour l'enregistrement de l'écran ; zéro s'il n'y a pas de sortie. À libérer.</summary>
-        public static string DefaultId() => Try(() => { if (devices.GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return null; d.GetId(out var id); return id; }, null);
-        public static IntPtr Client()
+        /// <summary>La sortie du moment, ou le micro du moment.</summary>
+        public static string DefaultId(bool mic = false) => Try(() => { if (devices.GetDefaultAudioEndpoint(mic ? Capture : Render, 1, out var d) != 0) return null; d.GetId(out var id); return id; }, null);
+        /// <summary>Un IAudioClient neuf sur la sortie (ou le micro) du moment, pour l'enregistrement de l'écran ; zéro s'il n'y en a pas. À libérer.</summary>
+        public static IntPtr Client(bool mic = false)
         {
-            if (((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return IntPtr.Zero;
+            if (((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(mic ? Capture : Render, 1, out var d) != 0) return IntPtr.Zero;
             var iid = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"); if (d.Activate(ref iid, 23, IntPtr.Zero, out var o) != 0) return IntPtr.Zero;
             var p = Marshal.GetIUnknownForObject(o); try { return Marshal.QueryInterface(p, ref iid, out var r) == 0 ? r : IntPtr.Zero; } finally { Marshal.Release(p); }
         }

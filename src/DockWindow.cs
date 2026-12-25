@@ -659,7 +659,8 @@ namespace Docks
         public void Rewind()
         {
             Recorder.Replay.Failed = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uE783", "Red"), "Un écran n'est pas enregistré", "Le détail est dans le journal du dock.")));
-            Recorder.Replay.Sync(S.Replay, S.ReplaySeconds); Hotkey(!hiddenForGame);
+            Recorder.Replay.Mute = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uF781", "Red"), "Micro non enregistré", "Autorise les applications de bureau dans Paramètres › Confidentialité › Microphone.")));
+            Recorder.Replay.Sync(S.Replay, S.ReplaySeconds, S.ReplayMic); Hotkey(!hiddenForGame);
         }
         public async void KeepLast()
         {

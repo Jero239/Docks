@@ -169,18 +169,19 @@ namespace Docks
             IntPtr client, reader; long start, sent; int fade = -1;
             /// <summary>Reçoit le son à la place du fichier : données (ou rien : silence), nombre, place. « Lost » : la sortie a été débranchée.</summary>
             public Action<IntPtr, int, long> Out; public bool Lost;
-            public static Loop Open()
+            /// <param name="mic">Le micro plutôt que le son du PC ; lève une erreur s'il est refusé.</param>
+            public static Loop Open(bool mic = false)
             {
                 var l = new Loop();
                 try
                 {
-                    l.client = Audio.Client(); if (l.client == IntPtr.Zero) return null;
+                    l.client = Audio.Client(mic); if (l.client == IntPtr.Zero) return null;
                     var f = new WAVEFORMATEX { tag = 1, channels = 2, rate = Rate, bytes = Rate * Block, block = Block, bits = 16 };
                     // En écoute de la sortie, converti par Windows dans notre format, avec une demi-seconde d'avance.
-                    Check(((delegate* unmanaged[Stdcall]<IntPtr, int, uint, long, long, WAVEFORMATEX*, Guid*, int>)Slot(l.client, 3))(l.client, 0, 0x88020000, Second / 2, 0, &f, null));
+                    Check(((delegate* unmanaged[Stdcall]<IntPtr, int, uint, long, long, WAVEFORMATEX*, Guid*, int>)Slot(l.client, 3))(l.client, 0, mic ? 0x88000000 : 0x88020000, Second / 2, 0, &f, null));
                     var iid = new Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"); IntPtr r; Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)Slot(l.client, 14))(l.client, &iid, &r)); l.reader = r; return l;
                 }
-                catch (Exception e) { Log.Write("Son du PC indisponible : vidéo sans son", e); l.Dispose(); return null; }
+                catch (Exception e) { if (mic) { l.Dispose(); throw; } Log.Write("Son du PC indisponible : vidéo sans son", e); l.Dispose(); return null; }
             }
             public void Start(long at) { start = at; ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(client, 10))(client); }
 
