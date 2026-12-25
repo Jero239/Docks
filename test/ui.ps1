@@ -175,6 +175,7 @@ function Click-Named($name) {
   $si = $null; if ($e.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$si)) { $si.ScrollIntoView() }
   $c = Center $e; Click-At $c[0] $c[1]
 }
+function Click-Reglage($n) { (Named $n).SetFocus(); Start-Sleep -Milliseconds 700; Click-Named $n } # même plus bas dans la page
 function Outside { Click-At 700 980 }
 # En cas d'échec : la machine était-elle occupée, et par quoi ?
 function Charge { $p0 = @{}; Get-Process | ? CPU | % { $p0[$_.Id] = $_.CPU }; Start-Sleep 1; "Charge : $((Get-Process | ? { $_.CPU } | % { [pscustomobject]@{ N = $_.ProcessName; C = $_.CPU - [double]$p0[$_.Id] } } | Sort-Object C -Descending | Select-Object -First 6 | % { "$($_.N) $([int]($_.C * 100)) %" }) -join ', ') ; $env:NUMBER_OF_PROCESSORS cœurs" }
@@ -509,7 +510,7 @@ Copy-Item $f1.FullName "$cap\A coller.png"; Start-Sleep 3; $n0 = @(Win 'capture'
 $im = [Drawing.Image]::FromFile($f1.FullName); [Windows.Forms.Clipboard]::SetImage($im); $im.Dispose(); $w = Derniere; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); Keys 0x11 0x56; Start-Sleep 4; "Captures : $n0 puis $(@(Win 'capture').Count) ; glissée de $($q.X) à $([Slide]::Far)"; Check 'coller une capture la fait partir' (@(Win 'capture').Count -eq $n0 - 1); Check 'en glissant à droite' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60)
 # Icônes sans fond
 Ouvrir 'look'; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
-Click-Tile 'set-keys'; Click-Named "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Named "Captures d'écran (Win + Maj + S)"; Fermer
+Click-Tile 'set-keys'; Click-Reglage "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Reglage "Captures d'écran (Win + Maj + S)"; Fermer
 # Notification qui repart vers la droite
 Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 1000) | Out-Null
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
@@ -581,9 +582,9 @@ Keys 0x5B 0x56; Start-Sleep 1; $e = Clip-Rows | ? { $_.Current.Name -like 'Factu
 
 # Retirer, couper, effacer
 Keys 0x5B 0x56; Start-Sleep 1; Keys 0x2E; Check 'Suppr retire la copie' ((Stored) -eq $n0 + 3 -and (Clip-Rows).Count -eq $n0 + 3); Check 'et vide le presse-papiers' (-not $CB::ContainsFileDropList()); Keys 0x1B
-Ouvrir 'keys'; Click-Named 'Garder ce que je copie (Win + V)'; Fermer; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
+Ouvrir 'keys'; Click-Reglage 'Garder ce que je copie (Win + V)'; Fermer; Copy-Text 'Copié pendant que c''est coupé'; Check 'coupé : plus rien n''est gardé' ((Stored) -eq $n0 + 3)
 Keys 0x5B 0x56; Check 'coupé : Win + V n''ouvre plus la liste' ((Clip-Rows).Count -eq 0); Keys 0x1B; Outside
-Ouvrir 'keys'; Click-Named 'Garder ce que je copie (Win + V)'; Fermer; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
+Ouvrir 'keys'; Click-Reglage 'Garder ce que je copie (Win + V)'; Fermer; Keys 0x5B 0x56; Start-Sleep 1; Check 'remis : la liste revient' ((Clip-Rows).Count -ge $n0 + 3)
 Keys 0x1B
 
 # Épingler, chercher, tout effacer
@@ -835,9 +836,9 @@ if ($Partie -in 0, 23) {
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = ''; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 $tmp = "$env:TEMP\Docks-dernieres-secondes"; function Journal { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -like '*ernières secondes*' } }
 Check 'éteint au départ' (-not (Test-Path $tmp)); Keys 0x11 0x12 0x52; Start-Sleep 2; $n0 = (Movies).Count; Check 'et le raccourci ne fait rien' ($n0 -eq $(if ($Partie) { 0 } else { 3 }))
-$film = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.SetBounds(300, 200, 640, 360); $f.TopMost = $true; $script:i = 0; $k = [Drawing.Color]::Red, [Drawing.Color]::Lime, [Drawing.Color]::Blue; $f.BackColor = $k[0]; $t = New-Object Windows.Forms.Timer; $t.Interval = 1000; $t.add_Tick({ $script:i++; $f.BackColor = $k[$script:i % 3] }); $t.Start(); $s = New-Object Media.SoundPlayer ($env:TEMP + ''\la.wav''); try { $s.PlayLooping() } catch { }; [Windows.Forms.Application]::Run($f)'
 $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 5; "Processeur, éteint : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 5 * 100)) % d'un cœur"
-Click-Tile 'tools'; Start-Sleep 1; Shot 'S96-outils'; Click-Tile 'tool-last'; Start-Sleep 2; Click-Named 'Toujours prêt à garder les derniers instants'; Start-Sleep 2; Shot 'S97-reglage'; Fermer; [U]::SetCursorPos(1200, 900) | Out-Null
+Click-Tile 'tools'; Start-Sleep 1; Shot 'S96-outils'; Click-Tile 'tool-last'; Start-Sleep 2; Click-Reglage 'Enregistrer en continu'; Start-Sleep 2; Shot 'S97-reglage'; Fermer; [U]::SetCursorPos(1200, 900) | Out-Null
+$film = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.SetBounds(300, 200, 640, 360); $f.TopMost = $true; $script:i = 0; $k = [Drawing.Color]::Red, [Drawing.Color]::Lime, [Drawing.Color]::Blue; $f.BackColor = $k[0]; $t = New-Object Windows.Forms.Timer; $t.Interval = 1000; $t.add_Tick({ $script:i++; $f.BackColor = $k[$script:i % 3] }); $t.Start(); $s = New-Object Media.SoundPlayer ($env:TEMP + ''\la.wav''); try { $s.PlayLooping() } catch { }; [Windows.Forms.Application]::Run($f)'
 Start-Sleep 14; Journal; Check 'il enregistre' (@(Get-ChildItem $tmp -Filter 'image-1-*' -ErrorAction SilentlyContinue).Count -ge 5 -and @(Get-ChildItem $tmp -Filter 'image-2-*').Count -ge 5)
 $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 10; "Processeur, deux écrans enregistrés : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 10 * 100)) % d'un cœur, mémoire $([math]::Round((Get-Process -Id $p.Id).PrivateMemorySize64 / 1mb)) Mo"
 Start-Sleep 20; $nb = @(Get-ChildItem $tmp).Count; $poids = [math]::Round((Get-ChildItem $tmp | Measure-Object Length -Sum).Sum / 1mb); "Gardé en attente : $nb morceaux, $poids Mo"; Check 'les vieux morceaux s''effacent' ($nb -le 120)
@@ -853,7 +854,7 @@ foreach ($v in $m) {
   if ($carte) { $son = [Ecoute]::Lire($v.FullName); "Son relu (secondes, % de temps audible, Hz) : $son ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }; Check 'avec le son du PC' ([math]::Abs($q[0] - $s) -le 1 -and $q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12); Check 'sans accroc' ([Ecoute]::Accrocs.Count -eq 0) }
 }
 # Coupé : plus rien ne tourne, plus rien ne reste
-Ouvrir 'keys'; Click-Named 'Toujours prêt à garder les derniers instants'; Start-Sleep 3; Fermer; Check 'coupé : le dossier temporaire est vidé' (-not (Test-Path $tmp)); Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; $env:DOCKS_ECRANS = ''
+Ouvrir 'keys'; Click-Reglage 'Enregistrer en continu'; Start-Sleep 3; Fermer; Check 'coupé : le dossier temporaire est vidé' (-not (Test-Path $tmp)); Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; $env:DOCKS_ECRANS = ''
 }
 if ($Partie -in 0, 10, 13) {
 # 13. Heure, calendrier et météo ; dernières couleurs ; historique gardé
@@ -1361,7 +1362,7 @@ $k = $null; Click-Tile 'settings'; Start-Sleep 1; (Curseur 'Volume').SetValue(.5
 Vite 0xAF; Start-Sleep -Milliseconds 400; $e = Bulle-Son; Check 'volume plus : la bulle du dock' ([bool]$e); Check 'elle dit 52 %' ($e.Current.ItemStatus -eq '52 %'); $r = $e.Current.BoundingRectangle; "Bulle : $r"; Shot 'D6-bulle'; Check 'au milieu en bas' ([Math]::Abs($r.X + $r.Width / 2 - 960) -lt 4 -and $r.Y -gt 650 -and $r.Bottom -lt 1000)
 Start-Sleep -Milliseconds 400; Check 'le son monte dans Voicemeeter' ((Vm 'Bus[1].Gain') -gt $av); 1..10 | % { Vite 0xAF }; Start-Sleep -Milliseconds 300; Check 'elle suit la touche répétée' ((Bulle-Son).Current.ItemStatus -eq '72 %'); Shot 'V6-bulle-monte'
 Vite 0xAD; Start-Sleep -Milliseconds 400; Check 'muet' ((Bulle-Son).Current.ItemStatus -eq 'muet' -and (Vm 'Bus[1].Mute') -eq 1); Shot 'V7-muet'; Vite 0xAE; Start-Sleep -Milliseconds 400; Check 'moins remet le son' ((Bulle-Son).Current.ItemStatus -eq '70 %' -and (Vm 'Bus[1].Mute') -eq 0); Start-Sleep 3; Check 'puis elle s''en va' (-not (Bulle-Son))
-Ouvrir 'keys'; Shot 'V8-reglage'; Click-Named 'Bulle du volume façon Mac'; Fermer; Keys 0xAF; Start-Sleep 1; Check 'réglage coupé : Windows reprend ses touches' (-not (Bulle-Son)); Ouvrir 'keys'; Click-Named 'Bulle du volume façon Mac'; Fermer
+Ouvrir 'keys'; Shot 'V8-reglage'; Click-Reglage 'Bulle du volume façon Mac'; Fermer; Keys 0xAF; Start-Sleep 1; Check 'réglage coupé : Windows reprend ses touches' (-not (Bulle-Son)); Ouvrir 'keys'; Click-Reglage 'Bulle du volume façon Mac'; Fermer
 # Le son changé ailleurs que par le dock : la molette d'un casque, la fenêtre de Voicemeeter…
 function Ailleurs($n, $v) { Set-Content "$env:DOCKS_VOICEMEETER\regle.txt" "$n $v" }
 [U]::SetCursorPos(300, 500) | Out-Null; Ailleurs 'Bus[1].Gain' -5; Start-Sleep -Milliseconds 700; $e = Bulle-Son; Check 'le son change ailleurs : la bulle vient' ([bool]$e); "Bulle : $($e.Current.Name), $($e.Current.ItemStatus)"; Check 'au bon niveau, avec un haut-parleur' ($e.Current.ItemStatus -eq '71 %' -and $e.Current.Name -eq 'Volume'); Start-Sleep 3; Check 'elle s''en va aussi' (-not (Bulle-Son))
@@ -1466,7 +1467,7 @@ Etape { 1..3000 | % { [IO.File]::WriteAllText("$d\Vide\fichier $_.txt", 'x') }; 
 $dl = "$env:USERPROFILE\Downloads"; Etape { $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null; Click-Tile 'downloads'; Start-Sleep 1; Click-Row 'Ouvrir le dossier'; Attendre 'Téléchargements s''y ouvre' { @(Win 'files').Count -eq 2 }; Start-Sleep 1; Shot 'SKD-deux' }
 Etape { Keys 0x11 0x57; Start-Sleep 1; Check 'Ctrl + W ferme celle de devant' (@(Win 'files').Count -eq 1); Click-Tile 'files-close'; Start-Sleep 1; Check 'la croix aussi' (@(Win 'files').Count -eq 0) }
 Etape { Outil 'files'; Attendre 'le bouton des Outils aussi' { @(Win 'files').Count -eq 1 }; Click-Tile 'files-close' }
-Etape { Ouvrir 'keys'; Shot 'SKE-reglages'; Click-Named 'Fichiers du dock (Win + E)'; Fermer; Keys 0x5B 0x45; Attendre 'réglage coupé : Win + E rend l''Explorateur' { @((New-Object -ComObject Shell.Application).Windows()).Count -eq 1 }; Check 'sans Fichiers' (@(Win 'files').Count -eq 0); @((New-Object -ComObject Shell.Application).Windows())[0].Quit() }
+Etape { Ouvrir 'keys'; Shot 'SKE-reglages'; Click-Reglage 'Fichiers du dock (Win + E)'; Fermer; Keys 0x5B 0x45; Attendre 'réglage coupé : Win + E rend l''Explorateur' { @((New-Object -ComObject Shell.Application).Windows()).Count -eq 1 }; Check 'sans Fichiers' (@(Win 'files').Count -eq 0); @((New-Object -ComObject Shell.Application).Windows())[0].Quit() }
 if ($rates.Count) { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue; throw "ÉCHEC : $($rates -join ' / ')" }
 }
 if ($Partie -eq 18) {
