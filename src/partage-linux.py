@@ -3,6 +3,7 @@
 import os
 import sys
 import threading
+import time
 
 import gi
 
@@ -44,7 +45,7 @@ def contenu():
 class Fenetre(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Partage", default_width=460, default_height=560)
-        self.vus, self.lit, self.reste = False, False, 0
+        self.vus, self.lit, self.depuis, self.reste = False, False, 0, 0
         barre = Gtk.HeaderBar()
         ajouter = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Envoyer un fichier")
         ajouter.connect("clicked", lambda *_: self.choisir())
@@ -76,8 +77,12 @@ class Fenetre(Adw.ApplicationWindow):
 
     # Le réseau peut faire attendre : tout ce qui lit le dossier le fait à part.
     def relire(self):
-        if not self.lit:
-            self.lit = True
+        if self.lit:
+            if self.vus is not None and time.monotonic() - self.depuis > 6:  # un PC éteint ne répond pas : il fait attendre
+                self.vus = None
+                self.pages.set_visible_child_name("absent")
+        else:
+            self.lit, self.depuis = True, time.monotonic()
             threading.Thread(target=lambda: GLib.idle_add(self.remplir, contenu()), daemon=True).start()
         return True
 

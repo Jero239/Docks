@@ -48,12 +48,13 @@ point="$home/Partage"
 if [ -d "$point" ] && [ -n "$(ls -A "$point")" ]; then point="$home/Partage Windows"; fi
 mkdir -p "$point"
 (umask 077; printf 'username=docks-partage\npassword=%s\n' "$cle" > "$acces")
-options="credentials=$acces,uid=$(id -u "$user"),gid=$(id -g "$user"),file_mode=0664,dir_mode=0775,iocharset=utf8"
+options="credentials=$acces,uid=$(id -u "$user"),gid=$(id -g "$user"),file_mode=0664,dir_mode=0775,iocharset=utf8,soft,echo_interval=10"
 
 # D'abord un vrai essai : rien n'est gardé s'il échoue
-if ! mount -t cifs "//$hote/Docks" "$point" -o "$options"; then
+if ! dit=$(mount -t cifs "//$hote/Docks" "$point" -o "$options" 2>&1); then
     rm -f "$acces"; rmdir "$point" 2>/dev/null || true
-    echo "Le PC Windows ne répond pas. Vérifie qu'il est allumé, sur le même réseau, et que ce réseau est « Privé » dans Windows."; exit 1
+    case "$dit" in *'error(13)'*) echo "Mot de passe refusé : refais « Fichier pour Linux » dans le dock, puis lance le nouveau."; exit 1;; esac
+    echo "$dit"; echo "Le PC Windows ne répond pas. Vérifie qu'il est allumé, sur le même réseau, et que ce réseau est « Privé » dans Windows."; exit 1
 fi
 umount "$point"
 

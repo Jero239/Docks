@@ -31,11 +31,12 @@ vrai "l'appli est installée" test -x /usr/local/bin/docks-partage; vrai "et dan
 mkdir -p captures /tmp/a; head -c 5000000 /dev/urandom > "/tmp/a/photo d'été.png"
 cat > /tmp/voir.sh <<'V'
 "$HOME/.local/share/nautilus/scripts/Envoyer vers Windows" "/tmp/a/photo d'été.png" & sleep 8; import -window root captures/linux-appli.png
-sudo systemctl stop smbd; sleep 45; import -window root captures/linux-absent.png; sudo systemctl start smbd; sleep 20; import -window root captures/linux-revenu.png; kill %1
+sudo iptables -I INPUT -p tcp --dport 445 -j DROP; sleep 15; import -window root captures/linux-absent.png; sudo iptables -D INPUT -p tcp --dport 445 -j DROP; sleep 25; import -window root captures/linux-revenu.png; kill %1
 V
 GSK_RENDERER=cairo timeout 100 xvfb-run -s "-screen 0 700x700x24" dbus-run-session bash /tmp/voir.sh > /tmp/voir.log 2>&1 || true; grep -v "EGL\|dbus\|a11y" /tmp/voir.log || true
 vrai "un fichier envoyé arrive entier" sudo cmp "/tmp/a/photo d'été.png" "/srv/docks/photo d'été.png"
 
+vrai "éteint en face : l'appli le dit" test "$(cksum < captures/linux-absent.png)" != "$(cksum < captures/linux-appli.png)"; vrai "et elle se remet seule" test "$(cksum < captures/linux-revenu.png)" != "$(cksum < captures/linux-absent.png)"
 sh "$f" --enlever; vrai "tout s'enlève" cmp /tmp/fstab.avant /etc/fstab
 for x in /etc/docks-partage /usr/local/bin/docks-partage "$P" "$HOME/.local/share/nautilus/scripts/Envoyer vers Windows"; do vrai "plus de $x" test ! -e "$x"; done; vrai "les fichiers restent en face" sudo test -f /srv/docks/été.txt
 sudo smbpasswd -x docks-partage > /dev/null; if sh "$f"; then rate "un refus se voit"; else ok "un refus se voit"; fi; vrai "et ne laisse rien" cmp /tmp/fstab.avant /etc/fstab
