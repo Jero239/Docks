@@ -60,8 +60,10 @@ namespace Docks
         [DataMember] public int HotkeyMods = 3, HotkeyKey = 0x44;
         /// <summary>Raccourci de la recherche (Alt + Espace au départ) ; touche 0 : aucun.</summary>
         [DataMember] public int SearchMods = 1, SearchKey = 0x20;
-        /// <summary>Garder les dernières secondes des écrans : en marche, combien, et le raccourci (Ctrl + Alt + R au départ).</summary>
-        [DataMember] public bool Replay, ReplayMic, ReplayShow = true; [DataMember] public double ReplayPc = 1, ReplayVoice = 1; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
+        /// <summary>Le programme de chaque jeu dont une vidéo a été gardée, pour son icône.</summary>
+        [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> Games;
+        /// <summary>Garder les dernières secondes des écrans : en marche, seulement en jeu, combien, et le raccourci (Ctrl + Alt + R au départ).</summary>
+        [DataMember] public bool Replay, ReplayGames, ReplayMic, ReplayShow = true; [DataMember] public double ReplayPc = 1, ReplayVoice = 1; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
         [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
@@ -99,7 +101,7 @@ namespace Docks
         /// <summary>Animations des paroles : 0 mot par mot, 1 simples, 2 aucune.</summary>
         [DataMember] public int LyricsStyle;
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
-        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull, LyricsFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
+        [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull, LyricsFull, ReelsFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
         /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>
         [DataMember] public string Note, GoalName, GoalDate, Photo, WaterDay; [DataMember] public int TimerMinutes, Water, VmOut = -1, VmMic = -1; [DataMember] public bool Voicemeeter = true; [DataMember] public List<Job> Jobs; [DataMember] public List<string> World;
         /// <summary>Widgets posés sur le bureau.</summary>

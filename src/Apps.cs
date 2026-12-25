@@ -119,9 +119,9 @@ namespace Docks
         /// <summary>Aperçu d'un fichier comme dans l'Explorateur : l'image ou la vidéo elle-même, sinon son icône.</summary>
         public static ImageSource Preview(string path, int size) => Real(path, size) ?? Ask(path, size, 0) ?? Get(path, size);
         /// <summary>La même chose pour une grille de fichiers, en disant si c'est le fichier lui-même qu'on voit ou seulement son icône.</summary>
-        public static (BitmapSource img, bool real) Look(string path)
+        public static (BitmapSource img, bool real) Look(string path, int size = 256)
         {
-            var r = Directory.Exists(path) ? null : Real(path, 256); return r != null ? (r, true) : (Load(path, 256) ?? Ask(path, 256, 0), false);
+            var r = Directory.Exists(path) ? null : Real(path, size); return r != null ? (r, true) : (Load(path, 256) ?? Ask(path, 256, 0), false);
         }
         /// <summary>Miniature de Windows (photos remises droites, vidéos). Si elles sont coupées dans Windows, l'image est lue directement.</summary>
         static BitmapSource Real(string path, int size)

@@ -65,11 +65,18 @@ namespace Docks
         /// <summary>Le nom et l'icône, comme dans le dock. Deux versions d'une même application portent le même nom : leur temps s'ajoute.</summary>
         static async void Name(string k, AppWindow w, string file)
         {
-            names[k] = await Task.Run(() =>
-            {
-                var store = w.Aumid == null ? null : Docks.Apps.AppsFolder + w.Aumid; var name = store == null ? null : Icons.DisplayName(store);
-                return new Spent { Name = name ?? Docks.Apps.Describe(w.Exe) ?? file, Path = name != null ? store : w.Exe };
-            });
+            names[k] = await Task.Run(() => Called(w, file));
+        }
+        static Spent Called(AppWindow w, string file)
+        {
+            var store = w.Aumid == null ? null : Docks.Apps.AppsFolder + w.Aumid; var name = store == null ? null : Icons.DisplayName(store);
+            return new Spent { Name = name ?? Docks.Apps.Describe(w.Exe) ?? file, Path = name != null ? store : w.Exe };
+        }
+        /// <summary>Le nom et l'icône de l'application de cette fenêtre ; null si ce n'en est pas une.</summary>
+        public static Spent Look(IntPtr h, uint pid)
+        {
+            var k = Who(h, pid); if (k == null) return null; if (names.TryGetValue(k, out var had) && had != null) return had;
+            var w = Running.Identify(h, pid); return Called(w, Path.GetFileNameWithoutExtension(w.Exe));
         }
 
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint Size, Time; }

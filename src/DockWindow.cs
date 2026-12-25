@@ -227,7 +227,7 @@ namespace Docks
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("lyrics", "Paroles"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
+            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("lyrics", "Paroles"), ("reels", "Clips"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
             ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
@@ -257,6 +257,7 @@ namespace Docks
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Paroles", () => Lyrics.Open(this)), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
             if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
+            if (Has("reels") && S.Replay) Reuse("reels", () => Tile.Icon("reels", TileKind.Folder, Reels.Mark).With(t => { t.LabelText = () => "Clips"; t.Click = () => Reels.Open(this); }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
@@ -485,7 +486,7 @@ namespace Docks
             {
                 CheckGame();
             }
-            Awake.Tick(); ScreenTime.Tick(); WindowsNotices(); half = !half;
+            Awake.Tick(); ScreenTime.Tick(); Playing.Tick(); if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);
@@ -656,18 +657,20 @@ namespace Docks
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
         /// <summary>Les dernières secondes des écrans, prêtes à être gardées : met tout en accord avec les réglages.</summary>
+        bool rewound; // la dernière fois, un jeu était en cours
         public void Rewind()
         {
             Recorder.Replay.Failed = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uE783", "Red"), "Un écran n'est pas enregistré", "Le détail est dans le journal du dock.")));
             Recorder.Replay.Mute = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uF781", "Red"), "Micro non enregistré", "Autorise les applications de bureau dans Paramètres › Confidentialité › Microphone.")));
-            Recorder.Replay.Sync(S.Replay, S.ReplaySeconds, S.ReplayMic); Hotkey(!hiddenForGame);
+            rewound = Playing.Near; Recorder.Replay.Sync(S.Replay && (!S.ReplayGames || rewound), S.ReplaySeconds, S.ReplayMic); Hotkey(!hiddenForGame);
         }
         public async void KeepLast()
         {
-            if (!Recorder.Replay.On || Recorder.Replay.Busy) return; if (InPlay) System.Media.SystemSounds.Asterisk.Play(); // un jeu peut tout recouvrir : un son dit que c'est noté
+            if (!Recorder.Replay.On) { if (S.Replay) Notify(() => Toast.Badge("\uE7FC", "Orange"), "Rien à garder", "L'enregistrement attend un jeu."); return; }
+            if (Recorder.Replay.Busy) return; if (InPlay) System.Media.SystemSounds.Asterisk.Play(); // un jeu peut tout recouvrir : un son dit que c'est noté
             try
             {
-                var got = await Recorder.Replay.Keep(); if (got.Count == 0) { Notify(() => Toast.Badge("\uE783", "Red"), "Rien à garder pour l'instant", "L'enregistrement vient de commencer. Réessaie dans quelques secondes."); return; }
+                var got = await Recorder.Replay.Keep(Reels.Folder(Playing.Now())); if (got.Count == 0) { Notify(() => Toast.Badge("\uE783", "Red"), "Rien à garder pour l'instant", "L'enregistrement vient de commencer. Réessaie dans quelques secondes."); return; }
                 foreach (var film in got) Shelf.Add(film.Path, film.Poster, $"{RecordBar.Length(film.Length)}  ·  {Math.Max(.1, new System.IO.FileInfo(film.Path).Length / 1e6):0.0} Mo", S.ReplayShow && hiddenForGame);
             }
             catch (Exception e) { Log.Write("Dernières secondes", e); }

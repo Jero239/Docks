@@ -47,7 +47,7 @@ namespace Docks
 
         static string Name()
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Enregistrements"); Directory.CreateDirectory(dir);
+            var dir = Reels.Folder(null);
             var n = Path.Combine(dir, "Vidéo " + DateTime.Now.ToString("yyyy-MM-dd à HH.mm.ss")); var p = n + ".mp4"; for (int i = 2; File.Exists(p); i++) p = $"{n} ({i}).mp4"; return p;
         }
 

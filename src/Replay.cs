@@ -64,7 +64,8 @@ namespace Docks
             }
 
             /// <summary>Écrit les dernières secondes : une vidéo par écran. Vide si rien n'a pu l'être.</summary>
-            public static Task<List<Movie>> Keep()
+            /// <param name="dir">Le dossier où elles vont.</param>
+            public static Task<List<Movie>> Keep(string dir)
             {
                 var got = new List<Movie>(); if (!On || Interlocked.CompareExchange(ref saving, 1, 0) != 0) return Task.FromResult(got); long now = Now(); var all = eyes.ToList(); var pcm = new[] { (track: sound, gain: Settings.Current.ReplayPc), (track: voice, gain: Settings.Current.ReplayVoice) }.Where(t => t.track != null).ToList(); // réglés ici : le volume vaut aussi pour ce qui est déjà en réserve
                 return Task.Run(() =>
@@ -73,7 +74,7 @@ namespace Docks
                     {
                         Thread.Sleep(300); // les dernières images sortent de l'encodeur
                         var name = DateTime.Now.ToString("yyyy-MM-dd à HH.mm.ss");
-                        foreach (var e in all) try { var m = e.Save(now, pcm, all.Count > 1 ? $"Écran {e.What.Item3}, {name}" : "Dernières secondes " + name); if (m != null) got.Add(m); } catch (Exception x) { Log.Write("Dernières secondes de l'écran " + e.What.Item3, x); }
+                        foreach (var e in all) try { var m = e.Save(now, pcm, dir, all.Count > 1 ? $"Écran {e.What.Item3}, {name}" : "Dernières secondes " + name); if (m != null) got.Add(m); } catch (Exception x) { Log.Write("Dernières secondes de l'écran " + e.What.Item3, x); }
                     }
                     finally { saving = 0; }
                     return got;
@@ -213,10 +214,10 @@ namespace Docks
                     return key;
                 }
 
-                public Movie Save(long now, List<(Track track, double gain)> pcm, string name)
+                public Movie Save(long now, List<(Track track, double gain)> pcm, string dir, string name)
                 {
                     var parts = film.Since(now - Seconds * Second); if (parts.Count == 0 || head == null) return null; long from = parts[0].From, to = Math.Min(now, parts[parts.Count - 1].To); var noise = pcm.Select(t => (chunks: t.track.Since(from), t.gain)).Where(c => c.chunks.Count > 0).ToList();
-                    var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Enregistrements"); Directory.CreateDirectory(dir); var path = Path.Combine(dir, name + ".mp4");
+                    var path = Path.Combine(dir, name + ".mp4");
                     Check(MFStartup(0x00020070, 0)); IntPtr a = IntPtr.Zero, writer = IntPtr.Zero, t = IntPtr.Zero; bool done = false;
                     try
                     {
