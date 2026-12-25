@@ -231,7 +231,7 @@ namespace Docks
                 double part = (p - V.At) / Math.Max(.1, V.End - V.At) * 3, last = V.End - Early - p;
                 for (int k = 0; k < 3; k++)
                 {
-                    double lit = Math.Max(0, Math.Min(1, part - k)); Dots[k].Opacity = .3 + .7 * lit; if (!alive) continue; if (!(Dots[k].RenderTransform is ScaleTransform s) || s.IsFrozen) { Dots[k].RenderTransformOrigin = new Point(.5, .5); Dots[k].RenderTransform = s = new ScaleTransform(); }
+                    double lit = Math.Max(0, Math.Min(1, part - k)); double o = .3 + .7 * lit; if (!alive) { o = Math.Round(o, 1); if (Dots[k].Opacity != o) Dots[k].Opacity = o; continue; } Dots[k].Opacity = o; if (!(Dots[k].RenderTransform is ScaleTransform s) || s.IsFrozen) { Dots[k].RenderTransformOrigin = new Point(.5, .5); Dots[k].RenderTransform = s = new ScaleTransform(); }
                     double size = 1 + .16 * lit + .07 * Math.Sin((p - V.At) * 2.6 - k * .7); if (last < .6) size *= last > .3 ? 1 + (.6 - last) * .9 : Math.Max(0, last / .3) * 1.27; s.ScaleX = s.ScaleY = size; // gonflent, puis s'effacent juste avant la voix
                 }
             }
@@ -267,8 +267,18 @@ namespace Docks
         readonly TextBlock title = Ui.Text("", 17, true), artist = Ui.Text("", 13, false, "Fg2"), gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"), late = Ui.Text("", 12, false, "Fg2"); readonly Slider seek; readonly FrameworkElement times, tune; readonly ScaleTransform held = new ScaleTransform(1, 1);
         readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) }, let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; readonly Playhead head = new Playhead();
         Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; TimeSpan turned; bool drawing;
-        /// <summary>Sans vraie carte graphique, tout est dessiné par le processeur, et la fenêtre entière à chaque image : le fond ne bouge pas, et les mots avancent un peu moins finement.</summary>
-        static bool Strong => RenderCapability.Tier >> 16 >= 2 || forced; static readonly bool forced = Environment.GetEnvironmentVariable("DOCKS_CARTE") == "1"; // pendant les essais
+        /// <summary>
+        /// Windows redessine toute la fenêtre à chaque image. 0 : tout, le fond coule sans arrêt. 1 : les mots s'animent, le fond ne tourne qu'avec les lignes, s'il s'avère que le processeur peine.
+        /// 2 : pas de vraie carte graphique, la ligne s'allume d'un bloc.
+        /// </summary>
+        static int level = Environment.GetEnvironmentVariable("DOCKS_CARTE") is string v && int.TryParse(v, out var n) ? n : RenderCapability.Tier >> 16 >= 2 ? 0 : 2; static readonly bool chosen = Environment.GetEnvironmentVariable("DOCKS_CARTE") != null; // choisi par les essais
+        static bool Rich => Anim.On && level < 2; TimeSpan spent; DateTime since;
+        /// <summary>Plus d'un demi-cœur pendant cinq secondes, c'est trop pour des paroles.</summary>
+        void Watch()
+        {
+            if (level > 0 || chosen) return; var t = DateTime.UtcNow; double s = (t - since).TotalSeconds; if (s < 5) return; TimeSpan used; using (var me = System.Diagnostics.Process.GetCurrentProcess()) used = me.TotalProcessorTime;
+            if (s < 7 && (used - spent).TotalSeconds / s > .5) level = 1; spent = used; since = t;
+        }
 
         Lyrics(DockWindow dock) : base(dock, "Paroles", "lyrics", "lyrics-", Cover + 60)
         {
@@ -373,7 +383,7 @@ namespace Docks
         void Light(Row r, int ms, int wait)
         {
             int i = rows.IndexOf(r); if (i < 0) return; bool on = sync && i == now;
-            if (on && !r.Up && Anim.On) { r.Haze(0); r.Split(); foreach (var s in r.Sings) s.Show(flow); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } r.Lift(front); } // ses mots prennent la place du texte, aussi pâles que lui
+            if (on && !r.Up && Rich) { r.Haze(0); r.Split(); foreach (var s in r.Sings) s.Show(flow); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } r.Lift(front); } // ses mots prennent la place du texte, aussi pâles que lui
             bool sang = !on && r.Up; if (sang) { if (ms > 0 && Above(r) + y > stage.ActualHeight * .08 && Above(r) + y < stage.ActualHeight * .7) Later(ms + wait, () => Calm(r)); else Calm(r); }
             Anim.Glide(r.Shell, OpacityProperty, !sync ? .94 : on ? 1 : Free ? .6 : i < now ? .32 : Row.Dim, ms, wait, Soft); if (!sang && !r.Open) Mist(r); AutomationProperties.SetItemStatus(r.Body, i == now ? "chantée" : "");
         }
@@ -397,9 +407,9 @@ namespace Docks
             double p = at + Shift + Early; int i = rows.FindLastIndex(r => r.V.At <= p); bool back = rolled && !Free; rolled = Free;
             if (i != now || back)
             {
-                bool start = now == -2; now = i; Place(true, start ? 60 : 34);
+                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && Anim.On && level > 0) Anim.Glide(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
             }
-            behind.CacheMode = Strong ? null : behind.CacheMode ?? new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Anim.On && beat.IsEnabled && (Strong || r?.Dots != null || Singing));
+            Watch(); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Rich && beat.IsEnabled && (level == 0 || r?.Dots != null || Singing));
         }
         bool Singing => now >= 0 && now < rows.Count && rows[now].Open && flow < rows[now].Sings.Max(s => s.Rest);
 
@@ -408,15 +418,15 @@ namespace Docks
         void Live(bool on) { if (on == drawing) return; drawing = on; drawn = TimeSpan.Zero; if (on) CompositionTarget.Rendering += Frame; else CompositionTarget.Rendering -= Frame; }
         void Frame(object s, EventArgs e)
         {
-            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (!Strong ? 42 : Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
-            double by = Math.Min(.1, (t - turned).TotalSeconds); if (Strong && turnBack != null && by > .03) { turned = t; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
+            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (level == 0 && Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
+            double by = Math.Min(.1, (t - turned).TotalSeconds); if (level == 0 && turnBack != null && by > .03) { turned = t; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
             Draw(head.Read(track).at + Shift);
         }
         /// <summary>Remplit les mots de la ligne chantée. Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>
         void Draw(double p)
         {
             var t = DateTime.UtcNow; double dt = (t - flowAt).TotalSeconds, next = flow + (track?.Playing == true ? dt : 0); flowAt = t; flow = dt > .5 || Math.Abs(p - next) > .35 ? p : next + (p - next) * Math.Min(1, dt * 4);
-            foreach (var r in rows) if (r.Open) foreach (var s in r.Sings) s.Show(flow); if (now >= 0 && now < rows.Count && rows[now].Dots != null) rows[now].Breathe(flow, Anim.On);
+            foreach (var r in rows) if (r.Open) foreach (var s in r.Sings) s.Show(flow); if (now >= 0 && now < rows.Count && rows[now].Dots != null) rows[now].Breathe(flow, Rich);
         }
 
         // ------------------------------------------------------------------ Les couleurs de la pochette, floues, derrière tout
@@ -429,7 +439,7 @@ namespace Docks
             {
                 // Deux fois la même image, l'une à moitié transparente et de travers : en tournant à l'envers l'une de l'autre, les couleurs se mélangent.
                 turnBack = new RotateTransform(0, .5, .5); turnOver = new RotateTransform(130, .5, .5);
-                Layer(turnBack, 1.55, 0, .86); Layer(turnOver, 2.1, .28, .42);
+                Layer(turnBack, 1.55, 0, .86); if (level < 2) Layer(turnOver, 2.1, .28, .42);
                 void Layer(RotateTransform turning, double k, double off, double o)
                 {
                     var g = new TransformGroup(); g.Children.Add(new ScaleTransform(k, k, .5, .5)); g.Children.Add(new TranslateTransform(off, off * .6)); g.Children.Add(turning);
