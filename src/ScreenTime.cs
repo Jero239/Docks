@@ -123,10 +123,10 @@ namespace Docks
             {
                 int me = i; bool lit = chosen < 0 || chosen == i; var bar = Gray(new Border { CornerRadius = new CornerRadius(pick == null ? 2.5 : 4, pick == null ? 2.5 : 4, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Height = v[i] < 1 ? 0 : Math.Max(2, v[i] / top * (high - 1)), Margin = new Thickness(pick == null ? 2 : 0, 0, pick == null ? 2 : 0, 0) }, lit);
                 var name = Ui.Text(days[i].ToString(pick == null ? "ddd" : "ddd d", Day.French).Substring(0, pick == null ? 1 : days[i].ToString("ddd d", Day.French).Length).Replace(".", ""), pick == null ? 10 : 11, pick != null && chosen == i, pick != null && chosen == i ? "Fg" : "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, pick == null ? 3 : 6, 0, 0); Grid.SetRow(name, 1);
-                if (pick == null) { Grid.SetColumn(bar, i); Grid.SetColumn(name, i); g.Children.Add(bar); g.Children.Add(name); continue; }
-                bar.Width = 28; var inside = new Grid { Background = Brushes.Transparent }; inside.RowDefinitions.Add(new RowDefinition { Height = new GridLength(high) }); inside.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); inside.Children.Add(bar); inside.Children.Add(name);
-                var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = say };
-                AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, "time-day-" + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); Grid.SetRowSpan(b, 2); g.Children.Add(b);
+                Grid.SetColumn(name, i); g.Children.Add(name); if (pick == null) { Grid.SetColumn(bar, i); g.Children.Add(bar); continue; }
+                bar.Width = 28; var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
+                var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
+                AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, "time-day-" + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); g.Children.Add(b);
             }
             return g;
         }
