@@ -27,17 +27,17 @@ La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde l
 
 **Mémoire** : *Libérer* demande à Windows de reprendre ce que les programmes gardent sans s'en servir ; rien n'est fermé, et l'application que tu utilises n'est pas touchée. En dessous, les dix applications les plus lourdes : la croix les ferme comme d'habitude (elles peuvent proposer d'enregistrer) ; celles qui restent cachées en mémoire peuvent être forcées.
 
-Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
+Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du Mac. Le **crayon**, en bas à gauche, permet de le modifier : glisser un bloc le déplace (les autres lui font de la place), le coin en bas à droite change sa taille (le tirer, ou un clic), le rond « − » l'enlève, et ceux qu'on peut ajouter sont en dessous. *Disposition de départ* remet tout comme au début. Tout est gardé, dans la sauvegarde des réglages aussi.
 
 | Partie | Ce qu'on y fait |
 | --- | --- |
 | Wi-Fi ou Ethernet, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils). Par câble, le rond ouvre aussi le détail |
-| Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
+| Petits blocs | Éveillé (clic droit : choisir une durée), Micro, Sombre ; et à ajouter avec le crayon : Verrouiller, Veille, Muet, Éclairage nocturne, Capture, Pipette, Performances |
 | Modes | Jeu, Travail, Nuit : règle d'un clic la sortie du son, le volume, la luminosité, Ne pas déranger, l'écran allumé et les animations des paroles (aucune en mode Jeu, au départ). Le mode Jeu vient tout seul quand un jeu est ouvert et s'en va quand il se ferme (un film ou un navigateur en plein écran ne compte pas) ; quitté à la main, il ne revient pas pendant cette partie. Un deuxième clic remet comme avant. Clic droit : choisir ce que fait le mode. *Réglages › Modes › Tous les jours* : un mode vient tout seul à une heure et s'en va à une autre (la nuit, de 22 h à 7 h par exemple) ; quitté à la main, il ne revient que le lendemain |
-| Écrans | La luminosité de chaque écran, même ceux que Windows ne sait pas régler (un voile les assombrit alors) ; éclairage nocturne |
-| Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |
-| Musique en cours | Titre, pochette, pause, précédent, suivant. N'apparaît que si quelque chose joue |
-| Volume par appli | Un curseur par application qui utilise le son ; clic sur son icône : muet |
+| Luminosité | La barre debout règle tous les écrans ensemble ; agrandie, une barre par écran, même ceux que Windows ne sait pas régler (un voile les assombrit alors). Le soleil ouvre le détail |
+| Son | La barre debout règle le volume, le haut-parleur en bas le coupe. *Sortie du son* ouvre le choix de la sortie, le micro et la musique en cours |
+| Musique | Pochette, titre, pause, précédent, suivant |
+| Volume par appli | Une barre par application qui utilise le son ; clic sur son icône : muet. Le titre ouvre la liste entière |
 | Voicemeeter | S'il est ouvert, le volume, la sourdine et le micro du dock agissent directement sur lui : la liste des sorties montre A1, A2… et le curseur règle celle choisie. Titre *Son* : niveau du micro, choix du micro, et *Régler Voicemeeter* pour revenir au son de Windows |
 | Bulle du volume | Quand le son change (touches, molette du casque, autre application, Voicemeeter), une bulle montre le niveau, avec un casque ou un haut-parleur selon la sortie. Sa barre se règle à la souris. *Réglages › Raccourcis et captures › Son* : la couper, ou choisir son symbole |
 | Bulle de la luminosité | `Maj` avec les touches du volume, ou `Maj` avec la molette sur *Paramètres*, règle l'écran où est la souris et montre la même bulle, avec un soleil |

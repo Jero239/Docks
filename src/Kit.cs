@@ -17,6 +17,8 @@ namespace Docks
         // Rayons concentriques : celui du dedans est celui du dehors moins la marge.
         public const double Window = 20, Side = 14, Edge = 6;
         public const double Panel = 22, Gap = 10, Card = 12;
+        /// <summary>Le panneau Paramètres et ses blocs, plus ronds.</summary>
+        public const double Board = 28, Tile = 18; public const string IsBoard = "board";
         public const double Menu = 13, MenuGap = 5, Row = 8;
         /// <summary>Marque un contenu qui est un menu : marges et coins plus petits.</summary>
         public const string IsMenu = "menu";
@@ -90,5 +92,77 @@ namespace Docks
             if (!smooth || !Anim.On || double.IsNaN(plate.Width)) { to.BeginAnimation(TranslateTransform.XProperty, null); plate.BeginAnimation(WidthProperty, null); to.X = x; plate.Width = w; return; }
             to.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(x, TimeSpan.FromMilliseconds(280)) { EasingFunction = Anim.Out }); plate.BeginAnimation(WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(280)) { EasingFunction = Anim.Out });
         }
+    }
+
+    /// <summary>Un bouton du panneau Paramètres : tout le bloc est coloré quand il est actif. En large, le rond est coloré, avec le titre et l'état à droite.</summary>
+    class Slab : Button
+    {
+        readonly TextBlock glyph, label, state; readonly bool wide; string was;
+        public Slab(string sign, string name, string text, string id, Action click, bool wide = false, double round = Metric.Tile)
+        {
+            this.wide = wide; Style = (Style)Application.Current.Resources["Slab"]; Tag = new CornerRadius(round); glyph = Ui.Glyph(sign, wide ? 16 : 20); label = Ui.Text(text, wide ? 13 : 11, wide);
+            if (wide)
+            {
+                state = Ui.Text("", 12, false, "Fg2"); var dot = Rond = new System.Windows.Controls.Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Child = glyph, Margin = new Thickness(12, 0, 10, 0) };
+                var texts = Ui.Stack(label, state); texts.VerticalAlignment = VerticalAlignment.Center; texts.Margin = new Thickness(0, 0, 8, 0); HorizontalContentAlignment = HorizontalAlignment.Stretch; Content = new DockPanel { Children = { dot, texts } };
+            }
+            else { label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(4, 6, 4, 0); Content = Ui.Stack(glyph, label); }
+            AutomationProperties.SetName(this, name); if (id != null) AutomationProperties.SetAutomationId(this, id); Click += (s, e) => click(); was = "?"; Active(null);
+        }
+        readonly System.Windows.Controls.Border Rond;
+        public string Sign { set => glyph.Text = value; }
+        public string Label { set => label.Text = value; }
+        public string State { set { if (state != null) state.Text = value; } }
+        public void Active(string color)
+        {
+            if (color == was) return; if (IsLoaded) Anim.Pop(glyph); was = color;
+            if (wide) Rond.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, color ?? "Fill"); else SetResourceReference(BackgroundProperty, color ?? "Card");
+            if (wide) SetResourceReference(BackgroundProperty, "Card");
+            foreach (var t in wide ? new[] { glyph } : new[] { glyph, label }) if (color == null) t.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else t.Foreground = Brushes.White;
+            AutomationProperties.SetItemStatus(this, color == null ? "désactivé" : "activé");
+        }
+    }
+
+    /// <summary>Le curseur debout du panneau Paramètres : tout le bloc se remplit de blanc. Un clic sur le symbole du bas fait autre chose, comme couper le son.</summary>
+    class Pillar : Grid
+    {
+        public readonly Slider Level; readonly System.Windows.Controls.Border fill = new System.Windows.Controls.Border { Background = Brushes.White, VerticalAlignment = VerticalAlignment.Bottom }; readonly TextBlock sign, percent = Ui.Text("", 11, true); readonly Action press; readonly double round, foot; bool on, asked; Point from; bool? above;
+        /// <param name="mark">Le symbole du bas, ou l'image d'une application.</param>
+        public Pillar(string name, string id, double value, Action<double> set, FrameworkElement mark, string pressName, string pressId, Action press, double round = Metric.Tile, string caption = null)
+        {
+            this.press = press; this.round = round; foot = round > 14 ? 30 : 22; sign = mark as TextBlock; Background = Brushes.Transparent;
+            var back = new System.Windows.Controls.Border { CornerRadius = new CornerRadius(round) }; back.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Fill");
+            Level = new Slider { Orientation = Orientation.Vertical, Minimum = 0, Maximum = 1, Value = value, SmallChange = .02, LargeChange = .1, Style = null, Template = new ControlTemplate(typeof(Slider)) { VisualTree = new FrameworkElementFactory(typeof(System.Windows.Controls.Border)) }, FocusVisualStyle = (Style)Application.Current.Resources["Focus"] };
+            AutomationProperties.SetName(Level, name); if (id != null) AutomationProperties.SetAutomationId(Level, id);
+            var key = new Button { Style = (Style)Application.Current.Resources["Bare"], Content = mark, Width = 36, Height = 36, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, foot - 18) }; AutomationProperties.SetName(key, pressName); if (pressId != null) AutomationProperties.SetAutomationId(key, pressId); key.Click += (s, e) => press();
+            percent.HorizontalAlignment = HorizontalAlignment.Center; percent.VerticalAlignment = VerticalAlignment.Top; percent.Margin = new Thickness(0, 9, 0, 0); percent.Opacity = 0; percent.IsHitTestVisible = false;
+            foreach (var e in new UIElement[] { back, fill, Level, percent, key }) Children.Add(e);
+            if (caption != null) { var t = Ui.Text(caption, 11); t.VerticalAlignment = VerticalAlignment.Top; t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(6, 26, 6, 0); t.IsHitTestVisible = false; t.Name = "Cap"; Children.Add(t); title = t; }
+            Level.ValueChanged += (s, e) => { Show(); if (!Quiet) set(e.NewValue); }; SizeChanged += (s, e) => { Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), round, round); Show(); };
+            MouseEnter += (s, e) => Say(true); MouseLeave += (s, e) => { if (!on) Say(false); }; MouseWheel += (s, e) => { e.Handled = true; if (Level.IsEnabled) Level.Value = Math.Round(Level.Value * 50 + Math.Sign(e.Delta)) / 50; };
+            PreviewMouseLeftButtonDown += (s, e) => { e.Handled = true; from = e.GetPosition(this); asked = Math.Abs(from.X - ActualWidth / 2) < 18 && Math.Abs(ActualHeight - foot - from.Y) < 18; on = CaptureMouse(); if (!asked) To(from); };
+            PreviewMouseMove += (s, e) => { if (!on) return; var p = e.GetPosition(this); if (asked && Math.Abs(p.Y - from.Y) < 5) return; asked = false; To(p); };
+            PreviewMouseLeftButtonUp += (s, e) => { if (!on) return; e.Handled = true; bool tap = asked; ReleaseMouseCapture(); if (tap) { Anim.Pop(mark); press(); } };
+            LostMouseCapture += (s, e) => { on = false; if (!IsMouseOver) Say(false); };
+        }
+        readonly TextBlock title;
+        /// <summary>Vrai pendant qu'on le remet à jour : rien n'est réglé.</summary>
+        public bool Quiet; public bool Held => on;
+        /// <summary>Le met à cette valeur sans rien régler, sauf si on le tient.</summary>
+        public void Tell(double v) { if (on) return; Quiet = true; Level.Value = v; Quiet = false; }
+        public string Sign { set { if (sign != null) sign.Text = value; } }
+        public bool Off { set { Level.IsEnabled = !value; Opacity = value ? .45 : 1; } }
+        /// <summary>Coupé : il se vide sans perdre sa valeur.</summary>
+        public bool Empty { set { if (empty == value) return; empty = value; Show(); } } bool empty;
+        void To(Point p) { if (Level.IsEnabled) Level.Value = Math.Max(0, Math.Min(1, (ActualHeight - p.Y) / Math.Max(1, ActualHeight))); }
+        void Say(bool yes) { if (Anim.On) percent.BeginAnimation(OpacityProperty, new DoubleAnimation(yes ? 1 : 0, TimeSpan.FromMilliseconds(140))); else percent.Opacity = yes ? 1 : 0; }
+        void Show()
+        {
+            double v = Level.IsEnabled ? Level.Value : 0, h = empty ? 0 : v * ActualHeight; fill.Height = Math.Max(0, h); percent.Text = Math.Round(Level.Value * 100) + " %"; AutomationProperties.SetItemStatus(Level, percent.Text);
+            // Sur le blanc, le symbole et les mots sont noirs.
+            void Ink(TextBlock t, bool over) { if (t == null) return; if (over) t.Foreground = Black; else t.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); }
+            Ink(sign, h > foot); bool top = h > ActualHeight - 18; if (above != top) { above = top; Ink(percent, top); } Ink(title, h > ActualHeight - 34);
+        }
+        static readonly Brush Black = new SolidColorBrush(Color.FromRgb(0x1D, 0x1D, 0x1F));
     }
 }

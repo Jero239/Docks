@@ -67,6 +67,8 @@ namespace Docks
         [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
+        /// <summary>Les blocs du panneau Paramètres et leur place ; null : la disposition de départ.</summary>
+        [DataMember] public List<Block> Panel;
         [DataMember] public List<Favorite> Favorites;
         /// <summary>La fenêtre Fichiers : en liste ou en icônes, son tri (nom, date, taille, type), les dossiers ajoutés à gauche ; et si les dossiers et Win + E l'ouvrent.</summary>
         [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;

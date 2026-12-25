@@ -489,7 +489,7 @@ namespace Docks
                 CheckGame();
             }
             Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
-            if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
+            if (half && (!hiddenForGame && ControlCenter.Has("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);
             if (hiddenForGame) { MainDocks.Scan(null); return; }

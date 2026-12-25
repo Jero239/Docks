@@ -17,6 +17,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 | Fenêtre (Réglages, Fichiers, Notes, éditeur, Coup d'œil) | 20 | 6 autour de la colonne de gauche |
 | Colonne de gauche | 14 | 6 |
 | Panneau, notification, étagère, widget | 22 | 10 |
+| Panneau *Paramètres* (`Metric.Board`), ses blocs (`Metric.Tile`) | 28, 18 | 10 |
 | Groupe dans un panneau ou une page | 12 | 4 |
 | Menu | 13 | 5 |
 | Ligne, case survolée | 8 | |
@@ -67,3 +68,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 1. Prendre les briques ci-dessus. S'il en manque une, l'ajouter au socle, pas à l'écran.
 2. Regarder l'image en clair et en sombre.
 3. Une information à un seul endroit.
+
+## Le panneau Paramètres
+
+Un quadrillage de 4 cases de 78, espacées de 8 (`Board`). Un petit bloc est un `Slab` : symbole, nom, et tout le bloc coloré quand il est actif. En large : rond coloré, titre, état. Le son et la luminosité sont des barres debout (`Pillar`) qui se remplissent de blanc ; c'est le seul endroit où un curseur n'est pas bleu. Clic droit : le détail.

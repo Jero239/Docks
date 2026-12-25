@@ -162,8 +162,8 @@ namespace Docks
 
         UIElement Items()
         {
-            UIElement List(string head, (string id, string name)[] all) => Group(head, all.Select(x => (UIElement)Toggle(x.name, !S.Hidden.Contains(x.id), v => { S.Hidden.Remove(x.id); if (!v) S.Hidden.Add(x.id); dock.SettingsChanged(); })).ToArray());
-            return Twin(List("Dans le dock", DockWindow.Optional.Where(x => x.id != "clock" || !MainDocks.Wanted).ToArray()), List("Dans Paramètres", ControlCenter.Optional));
+            UIElement List(string head, (string id, string name)[] all, Func<string, bool> has, Action<string, bool> set) => Group(head, all.Select(x => (UIElement)Toggle(x.name, has(x.id), v => set(x.id, v))).ToArray());
+            return Twin(List("Dans le dock", DockWindow.Optional.Where(x => x.id != "clock" || !MainDocks.Wanted).ToArray(), id => !S.Hidden.Contains(id), (id, on) => { S.Hidden.Remove(id); if (!on) S.Hidden.Add(id); dock.SettingsChanged(); }), List("Dans Paramètres", ControlCenter.Optional, ControlCenter.Has, ControlCenter.Set));
         }
 
         UIElement Town()

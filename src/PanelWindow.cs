@@ -109,7 +109,7 @@ namespace Docks
         /// <summary>Un menu a des marges et des coins plus petits qu'un panneau.</summary>
         void Shape()
         {
-            bool menu = (card.Child as FrameworkElement)?.Tag as string == Metric.IsMenu; round = menu ? Metric.Menu : Metric.Panel;
+            var tag = (card.Child as FrameworkElement)?.Tag as string; bool menu = tag == Metric.IsMenu; round = menu ? Metric.Menu : tag == Metric.IsBoard ? Metric.Board : Metric.Panel;
             card.CornerRadius = new CornerRadius(round); rim.CornerRadius = new CornerRadius(round + 1); card.Padding = new Thickness(menu ? Metric.MenuGap : Metric.Gap);
         }
         public virtual void Replace(UIElement content) { card.Child = content; Shape(); Anim.Grow(content as FrameworkElement, .95, 260); }

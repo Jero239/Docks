@@ -189,23 +189,16 @@ namespace Docks
         /// <summary>La rangée de boutons du panneau Paramètres.</summary>
         public static UIElement Row(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
         {
-            var list = Settings.Current.Modes; var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 }; var all = new List<(Mode m, Button b)>();
+            var list = Settings.Current.Modes; var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 }; var all = new List<(Mode m, Slab b)>();
             foreach (var m in list)
             {
-                var c = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }; c.Children.Add(Ui.Glyph(m.Glyph, 14)); c.Children.Add(Ui.Text(m.Name, 12).With(t => t.Margin = new Thickness(7, 0, 0, 0)));
-                var b = Ui.Pill("", async () => { var done = Use(Active == m ? null : m); Show(); await done; Show(); }); b.Content = c; b.Padding = new Thickness(6, 4, 6, 4); b.Margin = new Thickness(row.Children.Count == 0 ? 0 : 3, 0, row.Children.Count == list.Count - 1 ? 0 : 3, 0);
-                AutomationProperties.SetName(b, "Mode " + m.Name); AutomationProperties.SetAutomationId(b, "cc-mode-" + row.Children.Count); b.MouseRightButtonUp += (s, e) => { e.Handled = true; go(x => Edit(x, m)); };
+                int at = row.Children.Count; Slab b = null;
+                b = new Slab(m.Glyph, "Mode " + m.Name, m.Name, "cc-mode-" + at, Pick, false, Metric.Tile - 6) { Margin = new Thickness(at == 0 ? 0 : 3, 0, at == list.Count - 1 ? 0 : 3, 0) }; async void Pick() { var done = Use(Active == m ? null : m); Show(); await done; Show(); }
+                b.MouseRightButtonUp += (s, e) => { e.Handled = true; go(x => Edit(x, m)); };
                 all.Add((m, b)); row.Children.Add(b);
             }
-            void Show()
-            {
-                foreach (var (m, b) in all)
-                {
-                    bool on = Active == m; b.SetResourceReference(Control.BackgroundProperty, on ? "Accent" : "Fill"); AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé");
-                    foreach (TextBlock t in ((StackPanel)b.Content).Children) if (on) t.Foreground = Brushes.White; else t.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
-                }
-            }
-            Show(); return row;
+            void Show() { foreach (var (m, b) in all) b.Active(Active == m ? "Accent" : null); }
+            Show(); w.Refresh += Show; return row;
         }
 
         static UIElement Edit(PanelWindow w, Mode m)

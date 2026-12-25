@@ -10,40 +10,116 @@ using RadioKind = global::Windows.Devices.Radios.RadioKind;
 
 namespace Docks
 {
-    /// <summary>« Paramètres » : tout en un seul panneau, comme le Centre de contrôle du Mac. Un clic sur un titre ouvre le détail.</summary>
+    /// <summary>« Paramètres » : des blocs sur un quadrillage, comme le Centre de contrôle du Mac. Le crayon permet de les déplacer, les agrandir, en ajouter et en enlever.</summary>
     static class ControlCenter
     {
-        const double Width = 340;
+        static Settings S => Docks.Settings.Current;
 
-        /// <summary>Éléments qu'on peut masquer dans les réglages.</summary>
-        public static readonly (string id, string name)[] Optional =
+        // ------------------------------------------------------------------ Les blocs
+
+        static readonly (int, int)[] one = { (1, 1) }, tall = { (1, 2), (2, 2) }, line = { (2, 1), (1, 1) }, half = { (2, 1), (4, 1) };
+        /// <summary>Tous les blocs possibles, dans l'ordre où ils sont proposés.</summary>
+        static readonly (string id, string name, string glyph, (int, int)[] sizes)[] all =
         {
-            ("modes", "Modes"), ("net", "Internet"), ("bt", "Bluetooth"), ("dnd", "Ne pas déranger"), ("awake", "Garder l'écran allumé"), ("screen", "Écran"),
-            ("sound", "Son"), ("mixer", "Volume par appli"), ("perf", "Performances"), ("power", "Veille et arrêt"),
+            ("net", "Internet", "\uE701", line), ("bt", "Bluetooth", "\uE702", line), ("dnd", "Ne pas déranger", "\uE708", new[] { (1, 1), (2, 1) }), ("music", "Musique", "\uE8D6", new[] { (2, 2), (4, 1) }),
+            ("screen", "Luminosité", "\uE706", tall), ("sound", "Son", "\uE767", new[] { (1, 2) }), ("outs", "Sortie du son", "\uE7F5", line), ("mixer", "Volume par appli", "\uE9E9", new[] { (4, 2), (2, 2) }), ("modes", "Modes", "\uE7FC", half),
+            ("mic", "Micro", "\uE720", one), ("dark", "Mode sombre", "\uE793", one), ("awake", "Garder l'écran allumé", "\uEC32", one), ("lock", "Verrouiller", "\uE72E", one), ("sleep", "Mettre en veille", "\uE708", one),
+            ("mute", "Couper le son", "\uE74F", one), ("night", "Éclairage nocturne", "\uE7A1", one), ("shot", "Capture d'écran", "\uE722", one), ("pick", "Pipette", "\uEF3C", one), ("perf", "Performances", "\uE9D9", new[] { (4, 1), (2, 1) }),
+        };
+        static List<Block> Fresh() => new List<Block>
+        {
+            new Block("net", 0, 0, 2, 1), new Block("music", 2, 0, 2, 2), new Block("screen", 0, 1, 1, 2), new Block("sound", 1, 1, 1, 2), new Block("bt", 2, 2, 2, 1),
+            new Block("dnd", 0, 3, 1, 1), new Block("mic", 1, 3, 1, 1), new Block("dark", 2, 3, 1, 1), new Block("awake", 3, 3, 1, 1), new Block("modes", 0, 4, 2, 1), new Block("outs", 2, 4, 2, 1), new Block("mixer", 0, 5, 4, 2),
         };
 
+        /// <summary>Ce qui s'affiche, rangé. La première fois : la disposition de départ, sans ce qui avait été masqué.</summary>
+        static List<Block> Blocks
+        {
+            get
+            {
+                bool born = S.Panel == null;
+                if (born) { S.Panel = Fresh(); S.Panel.RemoveAll(b => S.Hidden.Contains(b.Id)); if (S.Music == Docks.Music.InDock) S.Music = Docks.Music.Both; }
+                S.Panel.RemoveAll(b => b == null || !all.Any(a => a.id == b.Id && a.sizes.Contains((b.W, b.H))) || b.X < 0 || b.Y < 0 || b.X + b.W > Board.Columns || S.Panel.Find(x => x?.Id == b.Id) != b);
+                // La musique a son propre réglage : le bloc le suit.
+                if (!Docks.Music.Paneled) S.Panel.RemoveAll(b => b.Id == "music"); else if (!S.Panel.Any(b => b.Id == "music")) Board.Add(S.Panel, new Piece { Id = "music", Sizes = all.First(a => a.id == "music").sizes });
+                Board.Settle(S.Panel, null); Board.Tighten(S.Panel); if (born) Docks.Settings.Save(); return S.Panel;
+            }
+        }
+
+        /// <summary>Éléments qu'on peut masquer dans les réglages.</summary>
+        public static (string id, string name)[] Optional => all.Where(a => a.id != "music").Select(a => (a.id, a.name)).Concat(new[] { ("power", "Veille et arrêt") }).ToArray();
+        public static bool Has(string id) => id == "power" ? !S.Hidden.Contains(id) : Blocks.Any(b => b.Id == id);
+        public static void Set(string id, bool on)
+        {
+            if (id == "power") { S.Hidden.Remove(id); if (!on) S.Hidden.Add(id); }
+            else if (!on) { Blocks.RemoveAll(b => b.Id == id); Board.Tighten(S.Panel); }
+            else if (!Has(id)) Board.Add(S.Panel, new Piece { Id = id, Sizes = all.First(a => a.id == id).sizes });
+            Docks.Settings.Save();
+        }
+
         // Derniers états connus : le panneau s'ouvre rempli, puis se met à jour.
-        static bool? wifi, bt; static bool mixerOpen; static List<Screen_> screens;
+        static bool? wifi, bt; static List<Screen_> screens;
+
+        /// <summary>Ce que les blocs ouverts partagent : le panneau, la page de détail, et l'état du réseau, lu une fois pour tous.</summary>
+        class Here
+        {
+            public PanelWindow W; public Action<Func<PanelWindow, UIElement>> Go; public Action Show;
+            public async Task Read()
+            {
+                var s = await Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (wifi: await Radio.Get(RadioKind.WiFi), bt: await Radio.Get(RadioKind.Bluetooth)); });
+                wifi = s.wifi; bt = s.bt; Show?.Invoke();
+            }
+            /// <summary>Montre l'état tout de suite, puis à chaque lecture.</summary>
+            public void Live(Action a) { Show += a; a(); }
+        }
+
+        // ------------------------------------------------------------------ Le panneau
 
         public static UIElement Build(PanelWindow w, DockWindow dock)
         {
-            bool Has(string id) => !Docks.Settings.Current.Hidden.Contains(id);
-            void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => Page(x, "Paramètres", () => x.Navigate(y => Build(y, dock)), page));
-            var root = new StackPanel { Width = Width };
+            var h = new Here { W = w }; h.Go = page => w.Navigate(x => Page(x, "Paramètres", () => x.Navigate(y => Build(y, dock)), page));
+            Piece Find(string id) { var a = all.First(x => x.id == id); return new Piece { Id = id, Name = a.name, Glyph = a.glyph, Sizes = a.sizes, Make = (x, y) => Make(h, a.id, a.name, a.glyph, x, y) }; }
+            Board board = null; var more = new StackPanel { Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed }; var foot = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            board = new Board(Blocks, Find, () => Keep(board, more));
 
-            root.Children.Add(Top(w, Has, Go));
-            if (Has("modes")) root.Children.Add(Card(Modes.Row(w, Go), 8));
-            if (Has("screen")) root.Children.Add(Screens(w, Go));
-            if (Has("sound")) root.Children.Add(Sound(w, Go));
-            if (Docks.Music.Paneled) root.Children.Add(Music(w));
-            if (Has("mixer")) root.Children.Add(Mixer(w));
-            if (Has("perf")) root.Children.Add(Performance(w));
+            var line = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top }; line.SetResourceReference(Border.BackgroundProperty, "Sep");
+            void Foot()
+            {
+                foot.Children.Clear(); foot.Children.Add(line); var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 9, 0, 0) }; foot.Children.Add(bar);
+                void Put(Button b, string id, Dock side) { AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, side); bar.Children.Add(b); }
+                if (board.Editing)
+                {
+                    Put(Ui.Pill("Terminé", () => w.Navigate(y => Build(y, dock)), "Accent"), "cc-done", Dock.Right);
+                    Put(Ui.Pill("Disposition de départ", () => { S.Panel = null; w.Navigate(y => { var p = Build(y, dock); Edit_(p); return p; }); }), "cc-reset", Dock.Left); return;
+                }
+                Put(Ui.Icon("\uE70F", "Modifier", () => { board.Editing = true; Foot(); More(board, more); }, 16), "cc-edit", Dock.Left);
+                if (Has("power")) Put(Ui.Icon("\uE7E8", "Veille et arrêt", () => h.Go(x => Panels.PowerMenu(x, dock.Handle)), 16), "cc-power", Dock.Right);
+                Put(Ui.Icon("\uE713", "Réglages", () => { w.Dismiss(); Prefs.Open(dock); }, 16), "cc-settings", Dock.Right);
+            }
+            Foot(); _ = h.Read(); int n = 0; w.Refresh += () => { if (++n % 4 == 0) _ = h.Read(); else h.Show?.Invoke(); };
+            // Un peu de place autour, pour les ronds qui dépassent des blocs pendant qu'on modifie.
+            var root = Ui.Stack(board, more, foot); root.Margin = new Thickness(7); var view = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-7), Tag = Metric.IsBoard };
+            starts.Remove(view); starts.Add(view, () => { board.Editing = true; Foot(); More(board, more); }); return view;
+        }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action> starts = new System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action>();
+        static void Edit_(UIElement panel) { if (starts.TryGetValue(panel, out var go)) go(); }
 
-            var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 2, 0, 0) };
-            var set = Foot("\uE713", "Réglages", "cc-settings", () => { w.Dismiss(); Prefs.Open(dock); }); DockPanel.SetDock(set, Dock.Right); foot.Children.Add(set);
-            if (Has("power")) foot.Children.Add(Foot("\uE7E8", "Veille et arrêt", "cc-power", () => Go(x => Panels.PowerMenu(x, dock.Handle))));
-            root.Children.Add(foot);
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        /// <summary>Garde la disposition, et la présence de la musique.</summary>
+        static void Keep(Board board, StackPanel more)
+        {
+            S.Panel = board.Blocks; bool music = board.Has("music"); if (music != Docks.Music.Paneled) S.Music = music ? (Docks.Music.Docked ? Docks.Music.Both : Docks.Music.InSettings) : Docks.Music.Docked ? Docks.Music.InDock : Docks.Music.Nowhere;
+            Docks.Settings.Save(); if (board.Editing) More(board, more);
+        }
+        /// <summary>Sous les blocs : ceux qu'on peut ajouter.</summary>
+        static void More(Board board, StackPanel more)
+        {
+            more.Children.Clear(); var left = all.Where(a => !board.Has(a.id)).ToList(); more.Visibility = left.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (left.Count == 0) return;
+            more.Children.Add(Ui.Text("Ajouter", 13, true).With(t => t.Margin = new Thickness(2, 0, 0, 8))); var list = new WrapPanel { Width = Board.Wide + 6, HorizontalAlignment = HorizontalAlignment.Left }; more.Children.Add(list);
+            foreach (var a in left)
+            {
+                var b = Ui.Pill("", () => board.Add(a.id)); b.Padding = new Thickness(10, 3, 12, 4); b.Margin = new Thickness(0, 0, 6, 6); b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(a.glyph, 13).With(g => g.Margin = new Thickness(0, 0, 7, 0)), Ui.Text(a.name, 12) } };
+                AutomationProperties.SetName(b, "Ajouter " + a.name); AutomationProperties.SetAutomationId(b, "cc-add-" + a.id); list.Children.Add(b);
+            }
         }
 
         public static UIElement Page(PanelWindow w, string from, Action goBack, Func<PanelWindow, UIElement> build)
@@ -57,8 +133,7 @@ namespace Docks
 
         static Border Card(UIElement c, double pad = 10)
         {
-            var b = new Border { CornerRadius = new CornerRadius(Metric.Card), Padding = new Thickness(pad), Margin = new Thickness(0, 0, 0, 8), Child = c };
-            b.SetResourceReference(Border.BackgroundProperty, "Card"); return b;
+            var b = new Border { CornerRadius = new CornerRadius(Metric.Tile), Padding = new Thickness(pad), Child = c }; b.SetResourceReference(Border.BackgroundProperty, "Card"); return b;
         }
 
         /// <summary>Bouton rond : coloré quand la fonction est active.</summary>
@@ -79,106 +154,82 @@ namespace Docks
             }
         }
 
-        static Button Link(string glyph, string text, string id, Action click) => Plain(Ui.Text(text, 12, false, "Fg2"), text, id, click);
-        /// <summary>Les boutons du bas, en gélule.</summary>
-        static Button Foot(string glyph, string text, string id, Action click)
-        {
-            var b = Ui.Pill("", click); b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(glyph, 13).With(x => x.Margin = new Thickness(0, 0, 7, 0)), Ui.Text(text, 12) } }; AutomationProperties.SetName(b, text); AutomationProperties.SetAutomationId(b, id); return b;
-        }
         static Button Plain(UIElement content, string name, string id, Action click)
         {
             var b = new Button { Content = content, Style = (Style)Application.Current.Resources["Row"], MinHeight = 28, Padding = new Thickness(6, 3, 6, 3) };
             AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, id); b.Click += (s, e) => click(); return b;
         }
 
-        /// <summary>Titre de carte cliquable, avec un élément à droite.</summary>
-        static DockPanel Header(string title, string id, Action open, UIElement tail)
+        // ------------------------------------------------------------------ Chaque bloc
+
+        static FrameworkElement Make(Here h, string id, string name, string glyph, int x, int y)
         {
-            var t = new StackPanel { Orientation = Orientation.Horizontal };
-            t.Children.Add(Ui.Text(title, 13, true)); t.Children.Add(Ui.Glyph("\uE76C", 9, "Fg2").With(g => g.Margin = new Thickness(5, 1, 0, 0)));
-            var d = new DockPanel { LastChildFill = false, Margin = new Thickness(-6, -4, 0, 4) }; d.Children.Add(Plain(t, title, id, open));
-            if (tail != null) { DockPanel.SetDock(tail, Dock.Right); d.Children.Add(tail); }
-            return d;
+            var w = h.W; Slab b = null; void Then(Func<PanelWindow, UIElement> page) => b.MouseRightButtonUp += (s, e) => { e.Handled = true; h.Go(page); };
+            switch (id)
+            {
+                case "net": return Link(h, id, "Wi-Fi", glyph, x > 1, Panels.Network);
+                case "bt": return Link(h, id, name, glyph, x > 1, Panels.Bluetooth);
+                case "dnd": return Link(h, id, name, glyph, x > 1, null);
+                case "music": return Music(w, x, y);
+                case "screen": return Light(h, x);
+                case "sound": return Sound(h);
+                case "outs": return Outs(h, x > 1);
+                case "mixer": return Mixer(h, x);
+                case "modes": return Card(Modes.Row(w, h.Go), 6);
+                case "perf": return Performance(w, x);
+                case "mic": b = Key("Micro", () => { Audio.MicMuted = !Audio.MicMuted; h.Show(); }); h.Live(() => { b.IsEnabled = Audio.HasMic; bool on = Audio.HasMic && !Audio.MicMuted; b.Sign = on || !Audio.HasMic ? "\uE720" : "\uF781"; b.Active(on ? "Accent" : null); }); Then(Panels.Sound); return b;
+                case "dark": b = Key("Sombre", () => { bool on = !Theme.Dark; Task.Run(() => Theme.SetDark(on)); }); h.Live(() => b.Active(Theme.Dark ? "Accent" : null)); return b;
+                case "awake": b = Key("Éveillé", () => { Awake.Set(!Awake.Active); h.Show(); }); h.Live(() => b.Active(Awake.Active ? "Orange" : null)); Then(Durations); return b;
+                case "mute": b = Key("Muet", () => { Audio.Muted = !Audio.Muted; h.Show(); }); h.Live(() => { b.IsEnabled = Audio.Volume >= 0; b.Active(Audio.Volume >= 0 && Audio.Muted ? "Red" : null); }); return b;
+                case "lock": return Key("Verrouiller", () => { w.Dismiss(); Power.Lock(); });
+                case "sleep": return Key("Veille", () => { w.Dismiss(); Power.Sleep(); });
+                case "night": return Key("Nocturne", () => { w.Dismiss(); Shell.Open("ms-settings:nightlight"); });
+                case "shot": return Key("Capture", () => { w.Dismiss(); DockWindow.Here.TakeShot(); });
+                case "pick": return Key("Pipette", () => { w.Dismiss(); DockWindow.Here.PickColor(); });
+            }
+            return new Border();
+            Slab Key(string text, Action click) => new Slab(glyph, name, text, "cc-" + id, click);
         }
 
-        // ------------------------------------------------------------------ Connexions et boutons
-
-        static UIElement Top(PanelWindow w, Func<string, bool> has, Action<Func<PanelWindow, UIElement>> go)
+        /// <summary>Internet, Bluetooth et Ne pas déranger. En large, le rond allume et le texte ouvre le détail ; en petit, c'est le clic droit.</summary>
+        static FrameworkElement Link(Here h, string id, string title, string glyph, bool wide, Func<PanelWindow, UIElement> page)
         {
-            Round rNet = null, rBt = null, rDnd = null, rMic = null, rAwake = null, rDark = null; TextBlock tNet = null, sNet = null, sBt = null, sDnd = null;
-            var left = new StackPanel();
-            Round Line(string glyph, string title, string id, Action toggle, Action open, out TextBlock head, out TextBlock sub)
+            Round dot = null; Slab key = null; TextBlock head = Ui.Text(title, 13, true), sub = Ui.Text("", 12, false, "Fg2"); bool busy = false; FrameworkElement root = null;
+            void Open() { if (page != null) h.Go(page); else Toggle(); }
+            if (wide)
             {
-                var r = new Round(glyph, title, "cc-" + id, toggle); head = Ui.Text(title, 13, true); sub = Ui.Text("", 11, false, "Fg2");
-                var b = Plain(Ui.Stack(head, sub), title + ", détails", "cc-" + id + "-open", open);
-                left.Children.Add(new DockPanel { Margin = new Thickness(0, left.Children.Count > 0 ? 6 : 0, 0, 0) }.With(d => { d.Children.Add(r); d.Children.Add(b); }));
-                return r;
+                dot = new Round(glyph, title, "cc-" + id, Toggle) { Width = 40, Height = 40 }; var text = Plain(Ui.Stack(head, sub), title + ", détails", "cc-" + id + "-open", Open); text.Margin = new Thickness(4, 0, 0, 0); text.MinHeight = 44;
+                root = Card(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { dot, text } });
             }
-            void Net_() => go(Panels.Network);
-            void Bt_() => go(Panels.Bluetooth);
-            if (has("net")) rNet = Line("\uE701", "Wi-Fi", "net", () => { if (wifi == null || Net.Type == Net.Kind.Ethernet) Net_(); else Radio_(RadioKind.WiFi, wifi != true, rNet, sNet); }, Net_, out tNet, out sNet);
-            if (has("bt")) rBt = Line("\uE702", "Bluetooth", "bt", () => { if (bt == null) Bt_(); else Radio_(RadioKind.Bluetooth, bt != true, rBt, sBt); }, Bt_, out _, out sBt);
-            if (has("dnd")) rDnd = Line("\uE708", "Ne pas déranger", "dnd", Dnd_, Dnd_, out _, out sDnd);
+            else root = key = new Slab(glyph, title, id == "dnd" ? "Déranger" : title, "cc-" + id, Toggle);
+            root.MouseRightButtonUp += (s, e) => { if (page == null) return; e.Handled = true; h.Go(page); };
 
-            async void Radio_(RadioKind k, bool on, Round r, TextBlock sub)
+            void Toggle()
             {
-                r.IsEnabled = false; sub.Text = on ? "Activation…" : "Désactivation…";
-                bool ok = await Radio.Set(k, on);
-                r.IsEnabled = true;
-                if (ok) await Read(); else sub.Text = "Refusé par Windows";
+                if (id == "dnd") { Quiet(); return; } bool? now = id == "net" ? wifi : bt; if (now == null || id == "net" && Net.Type == Net.Kind.Ethernet) { Open(); return; }
+                Switch(id == "net" ? RadioKind.WiFi : RadioKind.Bluetooth, now != true);
             }
-            async void Dnd_()
+            async void Quiet() { bool want = !Dnd.Now; if (await Task.Run(() => Dnd.Set(want))) h.Show(); else { h.W.Dismiss(); Shell.Open("ms-settings:notifications"); } }
+            async void Switch(RadioKind k, bool on)
             {
-                bool want = !Dnd.Now;
-                if (await Task.Run(() => Dnd.Set(want))) Show();
-                else { w.Dismiss(); Shell.Open("ms-settings:notifications"); }
+                busy = true; root.IsEnabled = false; sub.Text = on ? "Activation…" : "Désactivation…"; bool ok = await Radio.Set(k, on); busy = false; root.IsEnabled = true; if (ok) await h.Read(); else sub.Text = "Refusé par Windows";
             }
-
-            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Center };
-            Round Small(string glyph, string label, string name, string id, Action click)
+            void Say(string name, string sign, string state, string color)
             {
-                var r = new Round(glyph, name, "cc-" + id, click) { HorizontalAlignment = HorizontalAlignment.Center };
-                var t = Ui.Text(label, 11); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 4, 0, 4);
-                grid.Children.Add(Ui.Stack(r, t)); return r;
+                if (busy) return; sub.Text = state; if (wide) { head.Text = name; dot.Glyph = sign; dot.Active(color); AutomationProperties.SetName(dot, name); } else { if (id == "net") key.Label = name; key.Sign = sign; key.Active(color); AutomationProperties.SetName(key, name); }
             }
-            if (has("awake"))
+            h.Live(() =>
             {
-                rAwake = Small("\uEC32", "Éveillé", "Garder l'écran allumé", "awake", () => { Awake.Set(!Awake.Active); Show(); });
-                rAwake.MouseRightButtonUp += (s, e) => { e.Handled = true; go(Durations); };
-            }
-            rMic = Small("\uE720", "Micro", "Micro", "mic", () => { Audio.MicMuted = !Audio.MicMuted; Show(); });
-            rDark = Small("\uE793", "Sombre", "Mode sombre", "dark", () => { bool on = !Theme.Dark; Task.Run(() => Theme.SetDark(on)); });
-            Small("\uE72E", "Verrouiller", "Verrouiller", "lock", () => { w.Dismiss(); Power.Lock(); });
-
-            void Show()
-            {
-                if (rNet != null)
+                if (id == "net")
                 {
-                    bool cable = Net.Type == Net.Kind.Ethernet, air = Net.Type == Net.Kind.Wifi;
                     // Par câble, on annonce Ethernet ; l'interrupteur du Wi-Fi reste dans le détail.
-                    tNet.Text = cable ? "Ethernet" : wifi == null && !air ? "Internet" : "Wi-Fi"; rNet.Glyph = cable || wifi == null && !air ? "\uE839" : "\uE701";
-                    AutomationProperties.SetName(rNet, tNet.Text);
-                    if (rNet.IsEnabled) sNet.Text = air ? Net.Name : cable ? (Net.Internet ? "Connecté" : "Sans internet") : wifi == false ? "Désactivé" : "Non connecté";
-                    rNet.Active(air || cable ? "Accent" : null);
+                    bool cable = Net.Type == Net.Kind.Ethernet, air = Net.Type == Net.Kind.Wifi, wired = cable || wifi == null && !air;
+                    Say(cable ? "Ethernet" : wired ? "Internet" : "Wi-Fi", wired ? "\uE839" : glyph, air ? Net.Name : cable ? (Net.Internet ? "Connecté" : "Sans internet") : wifi == false ? "Désactivé" : "Non connecté", air || cable ? "Accent" : null);
                 }
-                if (rBt != null) { if (rBt.IsEnabled) sBt.Text = bt == null ? "Absent" : bt == true ? "Activé" : "Désactivé"; rBt.Active(bt == true ? "Accent" : null); }
-                if (rDnd != null) { sDnd.Text = Dnd.Now ? "Activé" : "Désactivé"; rDnd.Active(Dnd.Now ? "Indigo" : null); }
-                rAwake?.Active(Awake.Active ? "Orange" : null);
-                rMic.IsEnabled = Audio.HasMic; bool mic = rMic.IsEnabled && !Audio.MicMuted; rMic.Glyph = mic || !rMic.IsEnabled ? "\uE720" : "\uF781"; rMic.Active(mic ? "Accent" : null);
-                rDark.Active(Theme.Dark ? "Accent" : null);
-            }
-            async Task Read()
-            {
-                var s = await Task.Run(async () => { Net.Refresh(); Dnd.Get(); return (wifi: await Radio.Get(RadioKind.WiFi), bt: await Radio.Get(RadioKind.Bluetooth)); });
-                wifi = s.wifi; bt = s.bt; Show();
-            }
-            Show(); _ = Read(); int n = 0; w.Refresh += () => { if (++n % 4 == 0) _ = Read(); else Show(); };
-
-            var g = new Grid();
-            var a = Card(left); var z = Card(grid, 8);
-            if (left.Children.Count == 0) { grid.Columns = 4; g.Children.Add(z); return g; }
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) }); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) }); g.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(z, 2); g.Children.Add(a); g.Children.Add(z); return g;
+                else if (id == "bt") Say(title, glyph, bt == null ? "Absent" : bt == true ? "Activé" : "Désactivé", bt == true ? "Accent" : null);
+                else Say(title, glyph, Dnd.Now ? "Activé" : "Désactivé", Dnd.Now ? "Indigo" : null);
+            });
+            return root;
         }
 
         static UIElement Durations(PanelWindow w)
@@ -188,111 +239,122 @@ namespace Docks
                 Ui.Line(), Ui.Row(null, "Désactiver", () => { Awake.Set(false); w.Dismiss(); })).With(s => s.Width = 240);
         }
 
-        // ------------------------------------------------------------------ Écrans
+        // ------------------------------------------------------------------ Luminosité
 
-        static UIElement Screens(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
+        /// <summary>En étroit, tous les écrans ensemble ; en large, un curseur par écran. Le soleil ouvre le détail.</summary>
+        static FrameworkElement Light(Here h, int x)
         {
-            var list = new StackPanel();
+            var host = new Grid(); int stamp = Brightness.Stamp; var bars = new List<(Pillar bar, List<Screen_> of)>(); string key = null;
+            double Of(Screen_ s) => (double)(s.Value - s.Min) / Math.Max(1, s.Max - s.Min);
             void Show()
             {
-                list.Children.Clear();
-                if (screens == null) { list.Children.Add(Ui.Text("Lecture de la luminosité…", 12, false, "Fg2")); return; }
-                if (screens.Count == 0) list.Children.Add(Ui.Wrap("Luminosité non réglable. Active « DDC/CI » dans le menu de l'écran.").With(t => t.Margin = new Thickness(0)));
-                foreach (var s in screens)
+                var l = screens ?? new List<Screen_>(); var k = string.Join("|", l.Select(s => s.Name));
+                if (k != key)
                 {
-                    var pct = Ui.Text("", 12, false, "Fg"); void P() => pct.Text = Math.Round(100.0 * (s.Value - s.Min) / (s.Max - s.Min)) + " %"; P();
-                    var h = new DockPanel { Margin = new Thickness(0, list.Children.Count > 0 ? 8 : 0, 0, 4) }; DockPanel.SetDock(pct, Dock.Right); h.Children.Add(pct); h.Children.Add(Ui.Text(s.Name, 12));
-                    list.Children.Add(h);
-                    list.Children.Add(Ui.Before(Ui.Glyph("\uE706", 15).With(g => g.TextAlignment = TextAlignment.Center), Ui.Level("Luminosité " + s.Name, s.Min, s.Max, s.Value, v => { s.Value = (int)Math.Round(v); P(); Brightness.Set(s, s.Value); })));
+                    key = k; host.Children.Clear(); host.ColumnDefinitions.Clear(); bars.Clear(); var groups = x == 1 || l.Count < 2 ? new[] { l }.ToList() : l.Take(4).Select(s => new List<Screen_> { s }).ToList();
+                    foreach (var g in groups)
+                    {
+                        var of = g; bool each = groups.Count > 1; Pillar bar = null;
+                        bar = new Pillar(each ? "Luminosité " + g[0].Name : "Luminosité", null, 0, v => { foreach (var s in of) { s.Value = s.Min + (int)Math.Round((s.Max - s.Min) * v); Brightness.Set(s, s.Value); } }, Ui.Glyph("\uE706", 20), "Écrans", each && bars.Count > 0 ? null : "cc-screen", () => h.Go(Panels.Screen), caption: each ? g[0].Name : null);
+                        host.ColumnDefinitions.Add(new ColumnDefinition()); if (bars.Count > 0) bar.Margin = new Thickness(Board.Gap, 0, 0, 0); Grid.SetColumn(bar, bars.Count); host.Children.Add(bar); bars.Add((bar, of));
+                    }
                 }
+                else for (int i = 0; i < bars.Count; i++) { var names = bars[i].of.Select(s => s.Name).ToList(); bars[i].of.Clear(); bars[i].of.AddRange(l.Where(s => names.Contains(s.Name))); }
+                foreach (var (bar, of) in bars) { bar.Off = of.Count == 0; if (of.Count > 0) bar.Tell(of.Average(Of)); }
             }
             async void Load()
             {
                 List<Screen_> l;
                 try { l = await Brightness.Read(); } catch (Exception e) { Log.Write("Lecture de la luminosité", e); l = new List<Screen_>(); }
-                if (list.IsMouseCaptureWithin) return; // un curseur est en train de bouger
-                screens = l; Show();
+                if (bars.Any(b => b.bar.Held)) return; screens = l; Show();
             }
-            int stamp = Brightness.Stamp; w.Refresh += () => { if (stamp == Brightness.Stamp) return; stamp = Brightness.Stamp; Load(); };
-            Show(); Load();
-            return Card(Ui.Stack(Header("Écrans", "cc-screen", () => go(Panels.Screen), Link(null, "Éclairage nocturne", "cc-night", () => { w.Dismiss(); Shell.Open("ms-settings:nightlight"); })), list));
+            h.W.Refresh += () => { if (stamp == Brightness.Stamp) return; stamp = Brightness.Stamp; Load(); };
+            Show(); Load(); return host;
         }
 
         // ------------------------------------------------------------------ Son
 
-        static UIElement Sound(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
+        static string Speaker(double v, bool cut) => cut ? "\uE74F" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995";
+        static FrameworkElement Sound(Here h)
         {
-            var pct = Ui.Text("", 12); var outs = new StackPanel { Margin = new Thickness(-6, 6, -6, -4) }; string key = null; bool self = false, open = false; Slider vol = null; Button mute = null; var sign = Ui.Glyph("", 15);
-            vol = Ui.Level("Volume", 0, 1, Math.Max(0, Audio.Volume), v => { if (self) return; Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); });
-            mute = new Button { Content = sign, Style = (Style)Application.Current.Resources["Row"], MinHeight = 24, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
-            AutomationProperties.SetName(mute, "Couper le son"); AutomationProperties.SetAutomationId(mute, "cc-mute"); mute.Click += (s, e) => { Audio.Muted = !Audio.Muted; Update(); };
-            void Update()
-            {
-                float v = Audio.Volume; bool cut = v < 0 || Audio.Muted;
-                self = true; if (v >= 0 && !vol.IsMouseCaptureWithin) vol.Value = v; self = false;
-                vol.IsEnabled = mute.IsEnabled = v >= 0; sign.Text = cut ? "\uE74F" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995";
-                pct.Text = v < 0 ? "Aucune sortie" : cut ? "Coupé" : Math.Round(v * 100) + " %";
-                var l = Audio.Outputs(); var k = string.Join("|", l.Select(o => o.Id + o.Name + o.Default)); if (k == key) return;
-                key = k; outs.Children.Clear();
-                outs.Visibility = l.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (l.Count == 0) return;
-                // Repliée, la liste ne montre que la sortie utilisée ; en choisir une la replie.
-                var list = new StackPanel(); var arrow = Ui.Glyph("", 10, "Fg2"); var cur = l.Find(o => o.Default) ?? l[0];
-                Button head = null; head = Ui.Row(cur.Glyph, cur.Name, () => { open = !open; Fold(); }, arrow);
-                AutomationProperties.SetName(head, "Sortie du son : " + cur.Name); AutomationProperties.SetAutomationId(head, "cc-outs");
-                foreach (var o in l) list.Children.Add(Ui.Row(o.Glyph, o.Name, () => { open = false; Fold(); if (!o.Default) { Audio.SetOutput(o.Id); Update(); } }, Ui.Tick(o.Default)));
-                outs.Children.Add(head); outs.Children.Add(list); Fold();
-                void Fold()
-                {
-                    list.Visibility = open ? Visibility.Visible : Visibility.Collapsed; arrow.Text = open ? "\uE70E" : "\uE70D";
-                    ((TextBlock)((Grid)head.Content).Children[1]).Text = open ? "Choisir la sortie" : cur.Name;
-                }
-            }
-            Update(); w.Refresh += Update;
-            return Card(Ui.Stack(Header("Son", "cc-sound", () => go(Panels.Sound), pct), Ui.Before(mute, vol), outs));
+            Pillar bar = null; bar = new Pillar("Volume", "cc-sound", Math.Max(0, Audio.Volume), v => { Audio.Volume = (float)v; if (Audio.Muted && v > 0) Audio.Muted = false; Update(); }, Ui.Glyph("", 20), "Couper le son", "cc-mute", () => { if (Audio.Volume >= 0) Audio.Muted = !Audio.Muted; h.Show(); });
+            bar.MouseRightButtonUp += (s, e) => { e.Handled = true; h.Go(Panels.Sound); };
+            void Update() { float v = Audio.Volume; bool cut = v < 0 || Audio.Muted; bar.Off = v < 0; if (v >= 0) bar.Tell(v); bar.Empty = cut; bar.Sign = Speaker(v, cut); }
+            h.Live(Update); return bar;
+        }
+        /// <summary>Où sort le son ; un clic ouvre la liste.</summary>
+        static FrameworkElement Outs(Here h, bool wide)
+        {
+            var b = new Slab("\uE7F5", "Sortie du son", wide ? "Sortie du son" : "Sortie", "cc-outs", () => h.Go(Panels.Sound), wide);
+            h.Live(() => { var l = Audio.Outputs(); var o = l.Find(d => d.Default) ?? l.FirstOrDefault(); b.State = o?.Name ?? "Aucune sortie"; b.Sign = o?.Glyph ?? "\uE7F5"; AutomationProperties.SetName(b, "Sortie du son : " + (o?.Name ?? "aucune")); }); return b;
         }
 
-        static UIElement Music(PanelWindow w)
+        static FrameworkElement Music(PanelWindow w, int x, int y)
         {
-            var host = new StackPanel(); var card = Card(host); card.Visibility = Visibility.Collapsed; Panels.NowPlaying(w, host, card); return card;
+            var host = new Grid(); Track shown = null; bool first = true;
+            async void Update()
+            {
+                var t = await Docks.Music.Read(); if (t == shown && !first) return; first = false; shown = t; host.Children.Clear();
+                var pic = Docks.Music.Picture(t, y > 1 ? 52 : 50, 10); if (t != null) pic = Docks.Music.Keys(pic, t); var texts = Ui.Stack(Ui.Text(t?.Title ?? "Musique", 13, true), Ui.Text(t?.Artist ?? "Rien en lecture", 12, false, "Fg2")); var bar = t == null ? null : Docks.Music.Buttons(t);
+                if (y > 1)
+                {
+                    pic.HorizontalAlignment = HorizontalAlignment.Left; pic.VerticalAlignment = VerticalAlignment.Top; texts.VerticalAlignment = VerticalAlignment.Top; texts.Margin = new Thickness(0, 60, 0, 0); host.Children.Add(pic); host.Children.Add(texts);
+                    if (bar != null) { bar.VerticalAlignment = VerticalAlignment.Bottom; bar.Margin = new Thickness(0, 0, 0, -4); foreach (Button b in bar.Children) b.Margin = new Thickness(5, 0, 5, 0); host.Children.Add(bar); }
+                    return;
+                }
+                var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center }; pic.Margin = new Thickness(0, 0, 10, 0); if (bar != null) { DockPanel.SetDock(bar, Dock.Right); row.Children.Add(bar); } texts.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(pic); row.Children.Add(texts); host.Children.Add(row);
+            }
+            Update(); w.Refresh += Update; return Card(host, 12);
         }
 
         // ------------------------------------------------------------------ Volume par appli
 
-        static UIElement Mixer(PanelWindow w)
+        static string Called(string exe) => Apps.Describe(exe) ?? System.IO.Path.GetFileNameWithoutExtension(exe);
+        /// <summary>Un curseur debout par application, avec son icône ; un clic sur l'icône la coupe. Le titre ouvre la liste entière.</summary>
+        static FrameworkElement Mixer(Here h, int x)
         {
-            var icons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; var list = new StackPanel(); var arrow = Ui.Glyph("\uE70D", 10, "Fg2"); arrow.Margin = new Thickness(6, 0, 0, 0);
-            var head = new DockPanel(); foreach (var e in new FrameworkElement[] { arrow, icons }) { DockPanel.SetDock(e, Dock.Right); head.Children.Add(e); }
-            head.Children.Add(Ui.Text("Volume par appli", 13, true));
-            var open = Plain(head, "Volume par appli", "cc-mixer", () => { mixerOpen = !mixerOpen; Fold(); }); open.Margin = new Thickness(-6, -4, -6, -4);
-            var card = Card(Ui.Stack(open, list)); string key = null; bool self = false; var rows = new List<(string exe, Slider s, Button b)>(); int n = 0;
-            void Fold() { list.Visibility = mixerOpen ? Visibility.Visible : Visibility.Collapsed; arrow.Text = mixerOpen ? "\uE70E" : "\uE70D"; }
+            int room = x > 2 ? 6 : 3; double pad = 10, wide = (x * Board.Step - Board.Gap - 2 * pad - (room - 1) * 8) / room; var row = new StackPanel { Orientation = Orientation.Horizontal }; var none = Ui.Text("Aucune appli ne fait de son", 12, false, "Fg2"); none.TextWrapping = TextWrapping.Wrap; none.TextAlignment = TextAlignment.Center; none.HorizontalAlignment = HorizontalAlignment.Center;
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Text("Volume par appli", 12, true), Ui.Glyph("\uE76C", 9, "Fg2").With(g => g.Margin = new Thickness(5, 1, 0, 0)) } }; var open = Plain(head, "Volume par appli", "cc-mixer", () => h.Go(AppVolumes)); open.MinHeight = 22; open.Padding = new Thickness(6, 0, 6, 0); open.Margin = new Thickness(-4, -4, -4, 5); open.HorizontalAlignment = HorizontalAlignment.Left; DockPanel.SetDock(open, Dock.Top);
+            var bars = new List<(string exe, Pillar bar, Image pic)>(); string key = null; int n = 0;
             void Update()
             {
                 var apps = Audio.Apps(); var k = string.Join("|", apps.Select(a => a.Exe));
                 if (k != key)
                 {
-                    key = k; icons.Children.Clear(); list.Children.Clear(); rows.Clear(); int i = 0;
+                    key = k; row.Children.Clear(); bars.Clear(); none.Visibility = apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                    foreach (var a in apps.Take(apps.Count > room ? room - 1 : room))
+                    {
+                        var exe = a.Exe; var name = Called(exe); var pic = AppIcon(exe, 24);
+                        var bar = new Pillar("Volume de " + name, null, a.Volume, v => Audio.SetApp(exe, (float)v, false), pic, "Couper " + name, null, () => { var c = Audio.Apps().FirstOrDefault(z => z.Exe == exe); if (c != null) Audio.SetApp(exe, c.Volume, !c.Muted); Update(); }, 13) { Width = wide, ToolTip = name, Margin = new Thickness(row.Children.Count > 0 ? 8 : 0, 0, 0, 0) };
+                        row.Children.Add(bar); bars.Add((exe, bar, pic));
+                    }
+                    if (apps.Count > room) row.Children.Add(new Slab("\uE712", "Toutes les applis", "+ " + (apps.Count - room + 1), "cc-mixer-more", () => h.Go(AppVolumes), false, 13) { Width = wide, Margin = new Thickness(8, 0, 0, 0) });
+                }
+                foreach (var (exe, bar, pic) in bars) { var a = apps.First(z => z.Exe == exe); bar.Tell(a.Volume); bar.Empty = a.Muted; pic.Opacity = a.Muted ? .4 : 1; }
+            }
+            Audio.ForgetApps(); Update(); h.W.Refresh += () => { if (++n % 2 == 0) Update(); }; return Card(new DockPanel { Children = { open, new Grid { Children = { row, none } } } }, pad);
+        }
+        /// <summary>La liste entière, avec les noms.</summary>
+        static UIElement AppVolumes(PanelWindow w)
+        {
+            var list = new StackPanel { Margin = new Thickness(8, 0, 8, 6) }; string key = null; bool self = false; var rows = new List<(string exe, Slider s, Button b)>(); int n = 0;
+            void Update()
+            {
+                var apps = Audio.Apps(); var k = string.Join("|", apps.Select(a => a.Exe));
+                if (k != key)
+                {
+                    key = k; list.Children.Clear(); rows.Clear(); if (apps.Count == 0) list.Children.Add(Ui.Text("Aucune appli ne fait de son", 12, false, "Fg2"));
                     foreach (var a in apps)
                     {
-                        if (i++ < 5) icons.Children.Add(AppIcon(a.Exe, 18).With(x => x.Margin = new Thickness(5, 0, 0, 0)));
-                        var name = Apps.Describe(a.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(a.Exe);
-                        var s = Ui.Level("Volume de " + name, 0, 1, a.Volume, v => { if (!self) Audio.SetApp(a.Exe, (float)v, false); });
+                        var name = Called(a.Exe); var s = Ui.Level("Volume de " + name, 0, 1, a.Volume, v => { if (!self) Audio.SetApp(a.Exe, (float)v, false); });
                         var b = new Button { Content = AppIcon(a.Exe, 24), Style = (Style)Application.Current.Resources["Row"], Width = 34, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(-4, 0, 8, 0) };
                         AutomationProperties.SetName(b, "Couper " + name); b.Click += (o, e) => { var c = Audio.Apps().FirstOrDefault(x => x.Exe == a.Exe); if (c != null) Audio.SetApp(a.Exe, c.Volume, !c.Muted); Update(); };
-                        list.Children.Add(new DockPanel { Margin = new Thickness(0, 10, 0, 0) }.With(d => { d.Children.Add(b); d.Children.Add(Ui.Stack(Ui.Text(name, 12).With(t => t.Margin = new Thickness(0, 0, 0, 4)), s)); }));
-                        rows.Add((a.Exe, s, b));
+                        list.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 12) }.With(d => { d.Children.Add(b); d.Children.Add(Ui.Stack(Ui.Text(name, 12).With(t => t.Margin = new Thickness(0, 0, 0, 4)), s)); })); rows.Add((a.Exe, s, b));
                     }
-                    card.Visibility = apps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 }
-                self = true;
-                foreach (var (exe, s, b) in rows)
-                {
-                    var a = apps.First(x => x.Exe == exe); if (!s.IsMouseCaptureWithin) s.Value = a.Volume;
-                    b.Opacity = a.Muted ? .4 : 1;
-                }
-                self = false;
+                self = true; foreach (var (exe, s, b) in rows) { var a = apps.First(x => x.Exe == exe); if (!s.IsMouseCaptureWithin) s.Value = a.Volume; b.Opacity = a.Muted ? .4 : 1; } self = false;
             }
-            Audio.ForgetApps(); Update(); Fold(); w.Refresh += () => { if (++n % 2 == 0) Update(); }; return card;
+            Audio.ForgetApps(); Update(); w.Refresh += () => { if (++n % 2 == 0) Update(); }; return new ScrollViewer { Content = Ui.Stack(Ui.Title("Volume par appli"), list).With(s => s.Width = Ui.Wide), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
         static Image AppIcon(string exe, double size)
         {
@@ -303,26 +365,25 @@ namespace Docks
 
         // ------------------------------------------------------------------ Performances
 
-        static UIElement Performance(PanelWindow w)
+        static FrameworkElement Performance(PanelWindow w, int x)
         {
-            var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+            var g = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 }; bool all = x > 2;
             (TextBlock, Graph) Col(string label)
             {
-                var v = Ui.Text("–", 15, true); var gr = new Graph { Height = 24, Margin = new Thickness(0, 6, 0, 0) };
-                g.Children.Add(Ui.Stack(v, Ui.Text(label, 11, false, "Fg2"), gr).With(s => s.Margin = new Thickness(0, 0, g.Children.Count < 2 ? 10 : 0, 0))); return (v, gr);
+                var v = Ui.Text("–", 13, true); var gr = new Graph { Height = 14, Margin = new Thickness(0, 3, 0, 0) };
+                g.Children.Add(Ui.Stack(v, Ui.Text(label, 11, false, "Fg2"), gr).With(s => s.Margin = new Thickness(g.Children.Count > 0 ? 10 : 0, 0, 0, 0))); return (v, gr);
             }
-            var (tc, gc) = Col("Processeur"); var (tg, gg) = Col("Graphique"); var (tm, gm) = Col("Mémoire"); int seen = -1;
+            var (tc, gc) = Col("Processeur"); var (tg, gg) = all ? Col("Graphique") : (null, null); var (tm, gm) = Col("Mémoire"); int seen = -1;
             void Update()
             {
                 if (seen == Perf.Version) return; seen = Perf.Version;
                 string Last(float[] a) => a.Length == 0 ? "–" : Math.Round(a[a.Length - 1] * 100) + " %";
-                tc.Text = Last(Perf.Cpu); tg.Text = Last(Perf.Gpu) + (Perf.GpuTemp > 0 ? $"  {Perf.GpuTemp}°" : "");
+                tc.Text = Last(Perf.Cpu); if (all) tg.Text = Last(Perf.Gpu) + (Perf.GpuTemp > 0 ? $"  {Perf.GpuTemp}°" : "");
                 if (Perf.RamTotal > 0) tm.Text = $"{Math.Round(Perf.RamUsed)} / {Math.Round(Perf.RamTotal)} Go";
-                gc.Values = Perf.Cpu; gg.Values = Perf.Gpu; gm.Values = Perf.Ram;
+                gc.Values = Perf.Cpu; gm.Values = Perf.Ram; if (all) gg.Values = Perf.Gpu;
             }
-            Update(); w.Refresh += Update;
-            var b = Plain(g, "Performances, ouvrir le Gestionnaire des tâches", "cc-perf", () => { w.Dismiss(); Shell.Open("taskmgr.exe"); }); b.Margin = new Thickness(-6, -3, -6, -3);
-            return Card(b);
+            Update(); w.Refresh += Update; g.Margin = new Thickness(12, 0, 12, 0);
+            var b = new Button { Style = (Style)Application.Current.Resources["Slab"], Tag = new CornerRadius(Metric.Tile), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = g }; AutomationProperties.SetName(b, "Performances, ouvrir le Gestionnaire des tâches"); AutomationProperties.SetAutomationId(b, "cc-perf"); b.Click += (s, e) => { w.Dismiss(); Shell.Open("taskmgr.exe"); }; return b;
         }
 
         /// <summary>Petite courbe remplie : verte, orange au-delà de 70 %, rouge au-delà de 85 %.</summary>

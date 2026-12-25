@@ -176,6 +176,23 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- Bloc du panneau Paramètres ; son rayon est dans Tag -->
+    <Style x:Key="Slab" TargetType="Button">
+      <Setter Property="d:Anim.Press" Value="0.95"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Background" Value="{DynamicResource Card}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid x:Name="B">
+          <Border CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Background="{TemplateBinding Background}"/>
+          <Border CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Background="{DynamicResource Fill}" Opacity="0" d:Anim.Hover="1"/>
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+        </Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- Barre de défilement : un rail fin et un rond à attraper. ViewportSize=NaN garde le rond à sa taille. -->
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="18"/><Setter Property="MinWidth" Value="18"/>
