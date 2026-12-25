@@ -113,6 +113,8 @@ while ($true) {
   if ($u -like '/api/get*track_name=Un titre&artist_name=Une artiste&duration=70*') { $r = @{ duration = 70.0; instrumental = $false; plainLyrics = 'x'; syncedLyrics = $lrc } }
   if ($u -like '/api/search*') { $r = @(); if ($u -like '*track_name=La vidéo&artist_name=Une artiste*') { $r = @(@{ duration = 200.0; syncedLyrics = "[00:01.00] Trop longue" }, @{ duration = 66.0; syncedLyrics = "[00:01.00] La bonne version`n[00:20.00] La suite" }) }; if ($u -like '*Sans rythme*') { $r = @(@{ duration = 70.0; instrumental = $false; plainLyrics = ($vers -join "`n"); syncedLyrics = $null }) }; if ($u -like '*Muette*') { $r = @(@{ duration = 70.0; instrumental = $true; plainLyrics = $null; syncedLyrics = $null }) } }
   if ($u -like '/api/get*track_name=Mot à mot*') { $r = @{ duration = 70.0; syncedLyrics = "[00:02.00] <00:02.00> Je <00:02.60> tiens <00:03.20> longtemps <00:06.20>`n[00:09.00] La suite" } }
+  if ($u -like '/api/get*track_name=Points*') { $r = @{ duration = 300.0; syncedLyrics = "[00:01.00] Un`n[00:02.00] Deux mots`n[00:03.00]`n" + ((1..12 | % { "[04:{0:00}.00] Une ligne assez longue numéro $_" -f $_ }) -join "`n") } }
+  if ($u -like '/api/get*track_name=Mots*') { $r = @{ duration = 300.0; syncedLyrics = '[00:01.00]' + ((1..60 | % { '<00:{0:00}.00> mot' -f $_ }) -join ' ') + "`n" + ((1..12 | % { "[04:{0:00}.00] Une ligne assez longue numéro $_" -f $_ }) -join "`n") } }
   $c.Response.StatusCode = if (Test-Path "$env:TEMP\panne.txt") { 500 } elseif ($null -eq $r) { 404 } else { 200 }
   $b = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $r -Depth 4)); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
 }
@@ -1572,6 +1574,10 @@ function Remplie($id) {
   $b.Dispose(); $cols = @($clair.Keys | Sort-Object); $n = [int]($cols.Count / 4); $g1 = ($cols | Select-Object -First $n | % { $clair[$_] } | Measure-Object -Average).Average; $d1 = ($cols | Select-Object -Last $n | % { $clair[$_] } | Measure-Object -Average).Average
   "Début de la ligne : $([int]$g1), fin : $([int]$d1) ($($cols.Count) colonnes)" | Out-Host; $g1, $d1
 }
+foreach ($quel in 'Points', 'Mots') {
+  Titre "$quel|Une artiste|300"; Start-Sleep 6; foreach ($x in 'tout', 'rien', 'sansfond', 'unfond', 'sansliste', 'sansmasque', 'sansligne', 'sansfond sansliste', 'sansflou') { Set-Content "$env:TEMP\essai.txt" $x; Start-Sleep 1; Shot "E-$quel-$x"; $p.Refresh(); $u0 = $p.TotalProcessorTime; $d0 = Get-Date; Start-Sleep 4; $p.Refresh(); "ESSAI $quel, $x : {0:0} %" -f (($p.TotalProcessorTime - $u0).TotalSeconds / ((Get-Date) - $d0).TotalSeconds * 100) }; Set-Content "$env:TEMP\essai.txt" 'tout'
+}
+throw 'fin de la mesure'
 # La ligne allumée est celle qu'on chante, à un tiers de seconde près
 function Depense($quoi, $jusqua) { $p.Refresh(); $u0 = $p.TotalProcessorTime; $d0 = Get-Date; while ((Position) -lt $jusqua) { Start-Sleep -Milliseconds 200 }; $p.Refresh(); "Processeur, $quoi : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $u0).TotalSeconds / ((Get-Date) - $d0).TotalSeconds * 100), ($p.WorkingSet64 / 1MB) }
 $bon = 0; $total = 0; $vues = @(); while ((Position) -lt 32) { $avant = Position; $n = Chantee; $apres = Position; $ok = @((Attendue ($avant - .12)), (Attendue ($apres + .34))); $total++; if ("$n" -in $ok -or ("$n" -eq '' -and '' -in $ok)) { $bon++ } else { "  $avant : « $n » au lieu de « $($ok -join ' / ') »" }; if ($n -and $n -ne $vues[-1]) { $vues += $n; if ($vues.Count -eq 2) { Start-Sleep -Milliseconds 120; Shot 'S95C-glisse' }; if ($vues.Count -eq 3) { while ((Position) -lt 13.7) { Start-Sleep -Milliseconds 20 }; $mots = Remplie 'lyrics-line-3' }; if ($vues.Count -eq 4) { foreach ($i in 1..3) { Start-Sleep -Milliseconds 350; Shot "S95O-mots-$i" } }; if ($vues.Count -eq 5) { Start-Sleep 1; Shot 'S95D-longue' } }; Start-Sleep -Milliseconds 150 }
