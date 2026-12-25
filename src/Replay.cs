@@ -185,7 +185,7 @@ namespace Docks
 
                 public Movie Save(long now, Track pcm, string name)
                 {
-                    var parts = film.Since(now - Seconds * Second); if (parts.Count == 0 || head == null) return null; long from = parts[0].From, to = parts[parts.Count - 1].To; var noise = pcm?.Since(from) ?? new List<Chunk>();
+                    var parts = film.Since(now - Seconds * Second); if (parts.Count == 0 || head == null) return null; long from = parts[0].From, to = Math.Min(now, parts[parts.Count - 1].To); var noise = pcm?.Since(from) ?? new List<Chunk>();
                     var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Enregistrements"); Directory.CreateDirectory(dir); var path = Path.Combine(dir, name + ".mp4");
                     Check(MFStartup(0x00020070, 0)); IntPtr a = IntPtr.Zero, writer = IntPtr.Zero, t = IntPtr.Zero; bool done = false;
                     try
@@ -196,7 +196,7 @@ namespace Docks
                         using (var heard = Track.Read(noise).GetEnumerator())
                         {
                             bool more = heard.MoveNext();
-                            foreach (var (all, piece) in Track.Read(parts)) { Listen(piece.At + Second / 2); fixed (byte* p = all) Write(writer, video, (IntPtr)(p + piece.From), piece.Size, piece.At - from, piece.Length, piece.Key); }
+                            foreach (var (all, piece) in Track.Read(parts)) { if (piece.At >= to) break; /* arrivée après l'appui, pendant qu'un autre écran s'écrivait */ Listen(piece.At + Second / 2); fixed (byte* p = all) Write(writer, video, (IntPtr)(p + piece.From), piece.Size, piece.At - from, piece.Length, piece.Key); }
                             Listen(to);
                             void Listen(long until)
                             {
