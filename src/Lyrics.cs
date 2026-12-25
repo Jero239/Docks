@@ -217,6 +217,14 @@ namespace Docks
             }
             public void Join() { if (words == null) return; Shell.Children.Remove(words); words = null; Sings.Clear(); Body.Opacity = 1; }
             public bool Open => words != null;
+            Grid aloft; public bool Up => aloft != null;
+            /// <summary>La ligne chantée passe sur une couche à elle : seul ce petit bout d'écran est redessiné à chaque image. Sa place reste vide dans la liste.</summary>
+            public void Lift(Canvas over)
+            {
+                if (Up || ActualHeight <= 0) return; aloft = new Grid { Width = ActualWidth, Height = ActualHeight, RenderTransform = RenderTransform, RenderTransformOrigin = RenderTransformOrigin, IsHitTestVisible = false }; Canvas.SetTop(aloft, VisualTreeHelper.GetOffset(this).Y);
+                Height = ActualHeight; Children.Remove(Shell); aloft.Children.Add(Shell); over.Children.Add(aloft);
+            }
+            public void Land() { Join(); if (!Up) return; ((Canvas)aloft.Parent).Children.Remove(aloft); aloft.Children.Remove(Shell); aloft = null; Children.Add(Shell); Height = double.NaN; }
             /// <summary>Les trois points d'un passage sans paroles : ils s'allument l'un après l'autre, et respirent.</summary>
             public void Breathe(double p, bool alive)
             {
@@ -255,10 +263,10 @@ namespace Docks
             }
         }
 
-        readonly Grid behind = new Grid { IsHitTestVisible = false }, stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent }, art = new Grid { Width = Cover, Height = Cover }, bar = new Grid(); readonly StackPanel stack = new StackPanel(), note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        readonly Grid behind = new Grid { IsHitTestVisible = false }, stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent }, art = new Grid { Width = Cover, Height = Cover }, bar = new Grid(); readonly Canvas front = new Canvas { IsHitTestVisible = false }; readonly StackPanel stack = new StackPanel(), note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock title = Ui.Text("", 17, true), artist = Ui.Text("", 13, false, "Fg2"), gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"), late = Ui.Text("", 12, false, "Fg2"); readonly Slider seek; readonly FrameworkElement times, tune; readonly ScaleTransform held = new ScaleTransform(1, 1);
         readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) }, let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; readonly Playhead head = new Playhead();
-        Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; bool drawing;
+        Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; bool drawing, even;
         /// <summary>Sans vraie carte graphique, tout est dessiné par le processeur : le fond ne tourne qu'avec les lignes, et les mots avancent un peu moins finement.</summary>
         static bool Strong => RenderCapability.Tier >> 16 >= 2;
 
@@ -272,7 +280,7 @@ namespace Docks
             var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { Step("\uE738", "Retarder les paroles", -.5), late, Step("\uE710", "Avancer les paroles", .5) } }; tune = new Capsule { Child = both, Padding = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center }; ((Border)tune).SetResourceReference(Border.BackgroundProperty, "Fill"); DockPanel.SetDock(tune, Dock.Bottom);
             title.Margin = new Thickness(0, 16, 0, 0); artist.Margin = new Thickness(0, 2, 0, 0); bar.Margin = new Thickness(0, 8, 0, 0); var column = new DockPanel { LastChildFill = false, Margin = new Thickness(24, 46, 24, 18) }; column.Children.Add(tune); var top = Ui.Stack(art, title, artist, times, bar); DockPanel.SetDock(top, Dock.Top); column.Children.Add(top);
 
-            var sheet = new Canvas { Margin = new Thickness(44, 0, 40, 0) }; sheet.Children.Add(stack); stage.Children.Add(sheet); stage.Children.Add(note);
+            var sheet = new Canvas { Margin = new Thickness(44, 0, 40, 0) }; sheet.Children.Add(stack); stage.Children.Add(sheet); front.Margin = sheet.Margin; stage.Children.Add(front); stage.Children.Add(note);
             var fade = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, .02), new GradientStop(Colors.Black, .16), new GradientStop(Colors.Black, .74), new GradientStop(Colors.Transparent, .99) }, 90) { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0) }; stage.OpacityMask = fade; stage.SizeChanged += (s, e) => fade.EndPoint = new Point(0, stage.ActualHeight); // en absolu : les lignes hors de vue ne comptent pas
             sheet.SizeChanged += (s, e) => { stack.Width = sheet.ActualWidth; Fonts(); }; stage.MouseWheel += (s, e) => { Roll(e.Delta * .8); e.Handled = true; };
             Frame(column, stage, behind);
@@ -331,7 +339,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Les lignes
 
-        void Clear() { rows.Clear(); stack.Children.Clear(); now = -2; hand = 0; handAt = DateTime.MinValue; }
+        void Clear() { rows.Clear(); stack.Children.Clear(); front.Children.Clear(); now = -2; hand = 0; handAt = DateTime.MinValue; }
         void Fill()
         {
             Clear(); sync = song.Timed && head.Read(track).end > 0; int n = 0;
@@ -345,7 +353,7 @@ namespace Docks
         }
         void Fonts()
         {
-            if (rows.Count == 0) return; double size = Math.Round(Math.Max(24, Math.Min(46, stack.Width / 20))) * (song.Timed ? 1 : .72); foreach (var r in rows) r.Font(Math.Round(size)); stack.UpdateLayout(); foreach (var r in rows) if (r.Open) { r.Split(); foreach (var s in r.Sings) s.Show(flow); } if (now > -2 || !sync) Place(false);
+            if (rows.Count == 0) return; double size = Math.Round(Math.Max(24, Math.Min(46, stack.Width / 20))) * (song.Timed ? 1 : .72); foreach (var r in rows) { r.Land(); r.Font(Math.Round(size)); } stack.UpdateLayout(); if (now > -2 || !sync) Place(false);
         }
         bool Free => (DateTime.UtcNow - handAt).TotalSeconds < 4;
         double Above(Row r) => VisualTreeHelper.GetOffset(r).Y;
@@ -365,12 +373,12 @@ namespace Docks
         void Light(Row r, int ms, int wait)
         {
             int i = rows.IndexOf(r); if (i < 0) return; bool on = sync && i == now;
-            if (on && !r.Open && Anim.On) { r.Split(); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } } // ses mots prennent la place du texte, aussi pâles que lui
-            bool sang = !on && (r.Open || r.Dots?[2].Opacity > .31); if (sang) { if (ms > 0) Later(ms + wait, () => Calm(r)); else Calm(r); }
+            if (on && !r.Up && Anim.On) { r.Haze(0); r.Split(); foreach (var s in r.Sings) s.Show(flow); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } r.Lift(front); } // ses mots prennent la place du texte, aussi pâles que lui
+            bool sang = !on && r.Up; if (sang) { if (ms > 0 && Above(r) + y > stage.ActualHeight * .08 && Above(r) + y < stage.ActualHeight * .7) Later(ms + wait, () => Calm(r)); else Calm(r); }
             Anim.Glide(r.Shell, OpacityProperty, !sync ? .94 : on ? 1 : Free ? .6 : i < now ? .32 : Row.Dim, ms, wait, Soft); if (!sang && !r.Open) Mist(r); AutomationProperties.SetItemStatus(r.Body, i == now ? "chantée" : "");
         }
         async void Later(int ms, Action then) { await Task.Delay(ms); if (open == this) then(); }
-        void Calm(Row r) { if (rows.IndexOf(r) == now) return; if (r.Dots != null) r.Breathe(r.V.At, true); r.Join(); Mist(r); }
+        void Calm(Row r) { int i = rows.IndexOf(r); if (i < 0 || i == now) return; if (r.Dots != null) r.Breathe(r.V.At, true); r.Land(); Mist(r); }
         /// <summary>De plus en plus flou en s'éloignant de la ligne chantée ; net dès qu'on parcourt les paroles.</summary>
         void Mist(Row r)
         {
@@ -400,7 +408,7 @@ namespace Docks
         void Frame(object s, EventArgs e)
         {
             var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (Strong ? 15 : 30)) return; bool started = drawn != TimeSpan.Zero; drawn = t; if (track == null) return;
-            if (Strong && started && turnBack != null) { double by = Math.Min(100, gap) / 1000; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
+            if (Strong && started && turnBack != null && (even = !even)) { double by = Math.Min(100, gap) / 500; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
             Draw(head.Read(track).at + Shift);
         }
         /// <summary>Remplit les mots de la ligne chantée. Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>
@@ -414,7 +422,7 @@ namespace Docks
 
         async void Paint(ImageSource a)
         {
-            shownArt = a; dark = Theme.Dark; bool d = dark; foreach (var r in rows) if (r.Open) { r.Split(); foreach (var s in r.Sings) s.Show(flow); }  var b = a as BitmapSource; var soft = b == null ? null : await Task.Run(() => { try { return Blur(b, d); } catch (Exception e) { Log.Write("Fond des paroles", e); return null; } }); if (a != shownArt || d != dark || open != this) return;
+            shownArt = a; dark = Theme.Dark; bool d = dark; foreach (var r in rows) if (r.Open) { r.Split(); foreach (var s in r.Sings) s.Show(flow); } var b = a as BitmapSource; var soft = b == null ? null : await Task.Run(() => { try { return Blur(b, d); } catch (Exception e) { Log.Write("Fond des paroles", e); return null; } }); if (a != shownArt || d != dark || open != this) return;
             var old = behind.Children.Cast<Border>().ToList(); turnBack = turnOver = null;
             if (soft != null)
             {
