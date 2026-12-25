@@ -272,8 +272,8 @@ namespace Docks
         /// 2 : pas de vraie carte graphique, la ligne s'allume d'un bloc.
         /// </summary>
         static int level = Environment.GetEnvironmentVariable("DOCKS_CARTE") is string v && int.TryParse(v, out var n) ? n : RenderCapability.Tier >> 16 >= 2 ? 0 : 2; static readonly bool chosen = Environment.GetEnvironmentVariable("DOCKS_CARTE") != null; // choisi par les essais
-        /// <summary>En mode Jeu, plus rien ne bouge : la ligne change d'un coup, et tout le reste du PC est pour le jeu.</summary>
-        static bool Still => !Anim.On || Modes.Gaming; bool still; static bool Rich => !Still && level < 2;
+        /// <summary>Selon les réglages ou le mode en cours. « Aucune », comme en mode Jeu au départ : la ligne change d'un coup, et tout le reste du PC est pour le jeu.</summary>
+        static bool Still => !Anim.On || Modes.LyricsStyle == 2; static int Depth => Modes.LyricsStyle > 0 ? 2 : level; static bool Rich => !Still && Depth < 2; bool still, rich;
         static void Go(IAnimatable x, DependencyProperty p, double goal, int ms, int delay = 0, IEasingFunction f = null) => Anim.Glide(x, p, goal, Still ? 0 : ms, delay, f);
         TimeSpan spent; DateTime since;
         /// <summary>Plus d'un demi-cœur pendant cinq secondes, c'est trop pour des paroles.</summary>
@@ -355,7 +355,7 @@ namespace Docks
         void Clear() { rows.Clear(); stack.Children.Clear(); front.Children.Clear(); now = -2; hand = 0; handAt = DateTime.MinValue; }
         void Fill()
         {
-            Clear(); sync = song.Timed && head.Read(track).end > 0; int n = 0;
+            Clear(); still = Still; rich = Rich; sync = song.Timed && head.Read(track).end > 0; int n = 0;
             foreach (var v in song.Lines)
             {
                 var r = new Row(v, n++); rows.Add(r); stack.Children.Add(r); if (!song.Timed) { r.Size.ScaleX = r.Size.ScaleY = 1; continue; }
@@ -409,13 +409,13 @@ namespace Docks
         void Tick()
         {
             if (song?.Timed != true || track == null || rows.Count == 0) return; var (at, end) = head.Read(track); if (end > 0 != sync) { sync = end > 0; now = -2; Place(true); } if (!sync) return;
-            if (still != Still) { still = Still; foreach (var x in rows) if (x.Up) x.Land(); Place(false); }
+            if (still != Still || rich != Rich) { still = Still; rich = Rich; foreach (var x in rows) if (x.Up) x.Land(); Place(false); }
             double p = at + Shift + Early; int i = rows.FindLastIndex(r => r.V.At <= p); bool back = rolled && !Free; rolled = Free;
             if (i != now || back)
             {
-                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && !Still && level > 0) Go(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
+                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && !Still && Depth > 0) Go(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
             }
-            Watch(); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Rich && beat.IsEnabled && (level == 0 || r?.Dots != null || Singing));
+            Watch(); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Rich && beat.IsEnabled && (Depth == 0 || r?.Dots != null || Singing));
         }
         bool Singing => now >= 0 && now < rows.Count && rows[now].Open && flow < rows[now].Sings.Max(s => s.Rest);
 
@@ -424,8 +424,8 @@ namespace Docks
         void Live(bool on) { if (on == drawing) return; drawing = on; drawn = TimeSpan.Zero; if (on) CompositionTarget.Rendering += Frame; else CompositionTarget.Rendering -= Frame; }
         void Frame(object s, EventArgs e)
         {
-            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (level == 0 && Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
-            double by = Math.Min(.1, (t - turned).TotalSeconds); if (level == 0 && turnBack != null && by > .03) { turned = t; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
+            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (Depth == 0 && Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
+            double by = Math.Min(.1, (t - turned).TotalSeconds); if (Depth == 0 && turnBack != null && by > .03) { turned = t; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
             Draw(head.Read(track).at + Shift);
         }
         /// <summary>Remplit les mots de la ligne chantée. Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>

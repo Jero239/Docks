@@ -169,7 +169,8 @@ namespace Docks
             return Ui.Stack(S.City == null ? null : Group("Ma ville", Line3(S.City.Name, null, now), Way("\uE711", "Ne plus afficher la météo", () => { S.City = null; Settings.Save(); _ = Weather.Refresh(); Go("weather"); })), Group(S.City == null ? null : "Changer", c));
         }
 
-        UIElement Tune() => Choose("Musique en cours", new[] { (Music.InDock, "\uE90D", "Dans le dock"), (Music.InSettings, "\uE9E9", "Dans Paramètres"), (Music.Both, "\uE8D6", "Les deux"), (Music.Nowhere, "\uE711", "Nulle part") }, () => S.Music, v => { S.Music = v; Settings.Save(); dock.MusicChanged(); });
+        UIElement Tune() => Ui.Stack(Choose("Musique en cours", new[] { (Music.InDock, "\uE90D", "Dans le dock"), (Music.InSettings, "\uE9E9", "Dans Paramètres"), (Music.Both, "\uE8D6", "Les deux"), (Music.Nowhere, "\uE711", "Nulle part") }, () => S.Music, v => { S.Music = v; Settings.Save(); dock.MusicChanged(); }),
+            Group("Paroles", Among("Animations", Modes.LyricsStyles, () => S.LyricsStyle, v => { S.LyricsStyle = v; Settings.Save(); })));
 
         UIElement Notices()
         {
@@ -199,7 +200,8 @@ namespace Docks
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Width = 240, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(name, "Nom du mode"); name.TextChanged += (s, e) => { if (name.Text.Trim() == "") return; m.Name = name.Text.Trim(); Settings.Save(); renamed(); };
             var yes = new (bool?, string)[] { (null, "Ne pas changer"), (true, "Oui"), (false, "Non") };
             var outs = Audio.Devices().Select(o => (o.Id, o.Glyph, o.Name)).ToList(); if (m.Output != null && outs.All(o => o.Id != m.Output)) outs.Add((m.Output, "\uE767", m.OutputName + " (débranché)")); outs.Insert(0, (null, "\uE711", "Ne pas changer"));
-            return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v)),
+            return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v),
+                    Among("Animations des paroles", new[] { (-1, "Ne pas changer") }.Concat(Modes.LyricsStyles).ToArray(), () => m.LyricsNow, v => { m.Lyrics = v; Settings.Save(); })),
                 Choose("Sortie du son", outs, () => m.Output, v => { m.Output = v; m.OutputName = outs.First(o => o.Id == v).Item3; Settings.Save(); }));
             UIElement Amount(string text, Func<int?> get, Action<int?> set)
             {

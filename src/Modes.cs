@@ -20,6 +20,9 @@ namespace Docks
         /// <summary>En pourcentage.</summary>
         [DataMember] public int? Volume, Light;
         [DataMember] public bool? Dnd, Awake;
+        /// <summary>Animations des paroles pendant ce mode, comme « LyricsStyle » ; -1 : ne pas changer. Absent, le mode Jeu n'en a aucune.</summary>
+        [DataMember(EmitDefaultValue = false)] public int? Lyrics;
+        public int LyricsNow => Lyrics ?? (Glyph == "\uE7FC" ? 2 : -1);
     }
 
     static class Modes
@@ -32,8 +35,9 @@ namespace Docks
         };
 
         public static Mode Active { get; private set; }
-        /// <summary>Le mode à la manette, même renommé.</summary>
-        public static bool Gaming => Active?.Glyph == "\uE7FC";
+        /// <summary>Les animations des paroles : celles du mode en cours s'il en décide, sinon celles des réglages.</summary>
+        public static int LyricsStyle => Active?.LyricsNow is int v && v >= 0 ? v : Settings.Current.LyricsStyle;
+        public static readonly (int value, string name)[] LyricsStyles = { (0, "Mot par mot"), (1, "Simples"), (2, "Aucune") };
         // Pour revenir comme avant ; ce que l'utilisateur a changé entre-temps n'est pas défait.
         static readonly List<Func<Task>> undo = new List<Func<Task>>(); static bool busy;
         // La luminosité d'avant le mode, écran par écran : elle revient toujours, même baissée à la main entre-temps.
@@ -121,6 +125,7 @@ namespace Docks
             name.TextChanged += (s, e) => { if (name.Text.Trim() != "") { m.Name = name.Text.Trim(); Settings.Save(); } }; root.Children.Add(name);
             Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v);
             Amount("Volume", () => m.Volume, v => m.Volume = v); Amount("Luminosité", () => m.Light, v => m.Light = v);
+            root.Children.Add(Ui.Head("Animations des paroles")); var moves = new StackPanel(); root.Children.Add(moves); Moves();
             root.Children.Add(Ui.Head("Sortie du son")); var outs = new StackPanel(); root.Children.Add(outs); Outs();
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
@@ -135,6 +140,10 @@ namespace Docks
                 c = Ui.Switch(Label(), get() != null, on => { set(on ? (int)Math.Round(s.Value) : (int?)null); Settings.Save(); Show(); }); s = Ui.Slider(text, 0, 100, get() ?? 50, v => { if (get() == null) return; set((int)Math.Round(v)); Settings.Save(); Show(); });
                 root.Children.Add(c); root.Children.Add(s); Show();
                 void Show() { ((TextBlock)c.Content).Text = Label(); s.Visibility = get() == null ? Visibility.Collapsed : Visibility.Visible; }
+            }
+            void Moves()
+            {
+                moves.Children.Clear(); foreach (var (v, text) in new[] { (-1, "Ne pas changer") }.Concat(LyricsStyles)) moves.Children.Add(Ui.Row(v < 0 ? "\uE711" : "\uE8D6", text, () => { m.Lyrics = v; Settings.Save(); Moves(); }, Ui.Tick(v == m.LyricsNow)));
             }
             void Outs()
             {
