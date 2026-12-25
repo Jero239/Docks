@@ -866,6 +866,10 @@ if ($carte) {
   $mi = Get-ChildItem $tmp -Filter 'micro-*' | Sort-Object LastWriteTime | Select-Object -Last 3 | Select-Object -First 1; $o = if ($mi) { [IO.File]::ReadAllBytes($mi.FullName) } else { @() }; $haut = 0; for ($i = 0; $i + 1 -lt $o.Count; $i += 400) { $haut = [math]::Max($haut, [math]::Abs([int][BitConverter]::ToInt16($o, $i))) }; "Micro : $($mi.Name), niveau $haut"; Check 'le micro est écouté' ($haut -gt 1500)
   $n0 = (Movies).Count; Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Movies).Count -lt $n0 + 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; Start-Sleep 3; $son = [Ecoute]::Lire((Movies)[-1].FullName); "Son et micro (secondes, % de temps audible, Hz) : $son, niveau $([Ecoute]::Haut) contre $seul sans micro ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }
   Check 'les deux sont dans la vidéo' ($q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12 -and [math]::Abs([Ecoute]::Haut - $seul) -gt 300); Check 'mélangés sans accroc' ([Ecoute]::Accrocs.Count -eq 0)
+  # Les volumes valent aussi pour les secondes déjà passées
+  Ouvrir 'keys'; (Named 'Avec mon micro').SetFocus(); Start-Sleep 1; Shot 'S9C-volumes'; Regler 'Volume du micro' 0; Regler 'Volume du PC' .5; Shot 'S9D-volumes-regles'; Fermer
+  $n0 = (Movies).Count; Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Movies).Count -lt $n0 + 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; Start-Sleep 3; $son = [Ecoute]::Lire((Movies)[-1].FullName); "Micro à 0, PC à moitié : $son, niveau $([Ecoute]::Haut) contre $seul"
+  Check 'le volume de chacun se règle' ([math]::Abs([Ecoute]::Haut - $seul / 2) -lt $seul * .08); Ouvrir 'keys'; Regler 'Volume du micro' 1; Regler 'Volume du PC' 1; Fermer
   Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Start-Sleep 2; Fermer; Check 'coupé : plus de micro' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Check 'et l''image continue' (@(Get-ChildItem $tmp -Filter 'image-1-*').Count -ge 20); Stop-Process $la
 }
 # En jeu : la vidéo se montre par-dessus, s'en va toute seule, et revient après

@@ -61,7 +61,7 @@ namespace Docks
         /// <summary>Raccourci de la recherche (Alt + Espace au départ) ; touche 0 : aucun.</summary>
         [DataMember] public int SearchMods = 1, SearchKey = 0x20;
         /// <summary>Garder les dernières secondes des écrans : en marche, combien, et le raccourci (Ctrl + Alt + R au départ).</summary>
-        [DataMember] public bool Replay, ReplayMic, ReplayShow = true; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
+        [DataMember] public bool Replay, ReplayMic, ReplayShow = true; [DataMember] public double ReplayPc = 1, ReplayVoice = 1; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
         [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();

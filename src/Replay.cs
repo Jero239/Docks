@@ -66,7 +66,7 @@ namespace Docks
             /// <summary>Écrit les dernières secondes : une vidéo par écran. Vide si rien n'a pu l'être.</summary>
             public static Task<List<Movie>> Keep()
             {
-                var got = new List<Movie>(); if (!On || Interlocked.CompareExchange(ref saving, 1, 0) != 0) return Task.FromResult(got); long now = Now(); var all = eyes.ToList(); var pcm = new[] { sound, voice }.Where(t => t != null).ToList();
+                var got = new List<Movie>(); if (!On || Interlocked.CompareExchange(ref saving, 1, 0) != 0) return Task.FromResult(got); long now = Now(); var all = eyes.ToList(); var pcm = new[] { (track: sound, gain: Settings.Current.ReplayPc), (track: voice, gain: Settings.Current.ReplayVoice) }.Where(t => t.track != null).ToList(); // réglés ici : le volume vaut aussi pour ce qui est déjà en réserve
                 return Task.Run(() =>
                 {
                     try
@@ -138,15 +138,15 @@ namespace Docks
             /// <summary>Relit une piste de son dans l'ordre, et l'ajoute au mélange.</summary>
             class Ear
             {
-                readonly IEnumerator<(byte[] all, Piece piece)> it; readonly long from; bool more; long next = long.MinValue;
-                public Ear(List<Chunk> chunks, long from) { it = Track.Read(chunks).GetEnumerator(); this.from = from; more = it.MoveNext(); }
+                readonly IEnumerator<(byte[] all, Piece piece)> it; readonly long from; readonly double gain; bool more; long next = long.MinValue;
+                public Ear(List<Chunk> chunks, long from, double gain) { this.gain = gain; it = Track.Read(chunks).GetEnumerator(); this.from = from; more = it.MoveNext(); }
                 public void Add(int[] mix, long first, int n)
                 {
                     for (; more; more = it.MoveNext())
                     {
                         var (all, piece) = it.Current; long at = (long)Math.Round((piece.At - from) * (double)Rate / Second), len = piece.Size / Block; if (Math.Abs(at - next) <= 2) at = next; // l'arrondi des heures ne doit pas décaler le son
                         if (at >= first + n) return;
-                        for (long f = Math.Max(at, first), end = Math.Min(at + len, first + n); f < end; f++) { int x = piece.From + (int)(f - at) * Block, o = (int)(f - first) * 2; mix[o] += (short)(all[x] | all[x + 1] << 8); mix[o + 1] += (short)(all[x + 2] | all[x + 3] << 8); }
+                        for (long f = Math.Max(at, first), end = Math.Min(at + len, first + n); f < end; f++) { int x = piece.From + (int)(f - at) * Block, o = (int)(f - first) * 2; mix[o] += (int)((short)(all[x] | all[x + 1] << 8) * gain); mix[o + 1] += (int)((short)(all[x + 2] | all[x + 3] << 8) * gain); }
                         if (at + len > first + n) return; next = at + len;
                     }
                 }
@@ -213,9 +213,9 @@ namespace Docks
                     return key;
                 }
 
-                public Movie Save(long now, List<Track> pcm, string name)
+                public Movie Save(long now, List<(Track track, double gain)> pcm, string name)
                 {
-                    var parts = film.Since(now - Seconds * Second); if (parts.Count == 0 || head == null) return null; long from = parts[0].From, to = Math.Min(now, parts[parts.Count - 1].To); var noise = pcm.Select(t => t.Since(from)).Where(c => c.Count > 0).ToList();
+                    var parts = film.Since(now - Seconds * Second); if (parts.Count == 0 || head == null) return null; long from = parts[0].From, to = Math.Min(now, parts[parts.Count - 1].To); var noise = pcm.Select(t => (chunks: t.track.Since(from), t.gain)).Where(c => c.chunks.Count > 0).ToList();
                     var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Enregistrements"); Directory.CreateDirectory(dir); var path = Path.Combine(dir, name + ".mp4");
                     Check(MFStartup(0x00020070, 0)); IntPtr a = IntPtr.Zero, writer = IntPtr.Zero, t = IntPtr.Zero; bool done = false;
                     try
@@ -224,7 +224,7 @@ namespace Docks
                         t = Film(w, h, fps); fixed (byte* p = head) { var k = new Guid("3c036de7-3ad0-4c9e-9216-ee6d6ac21cb3"); Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, byte*, uint, int>)Slot(t, 26))(t, &k, p, (uint)head.Length)); } // l'en-tête
                         int video = Plug(writer, t, t), audio = noise.Count > 0 ? Voice(writer) : -1; Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 5))(writer));
                         // Le son du PC et le micro, mélangés par dixièmes de seconde, en même temps que les images.
-                        var ears = noise.Select(c => new Ear(c, from)).ToList(); long ended = noise.Select(c => c[c.Count - 1].To).Where(x => x > to - Second).DefaultIfEmpty(to).Min(), heard = 0, last = (Math.Min(to, ended) - from) * Rate / Second; var mix = new int[Rate / 10 * 2]; var wave = new short[mix.Length];
+                        var ears = noise.Select(c => new Ear(c.chunks, from, c.gain)).ToList(); long ended = noise.Select(c => c.chunks[c.chunks.Count - 1].To).Where(x => x > to - Second).DefaultIfEmpty(to).Min(), heard = 0, last = (Math.Min(to, ended) - from) * Rate / Second; var mix = new int[Rate / 10 * 2]; var wave = new short[mix.Length];
                         foreach (var (all, piece) in Track.Read(parts)) { if (piece.At >= to) break; /* arrivée après l'appui, pendant qu'un autre écran s'écrivait */ Listen((piece.At - from) * Rate / Second + Rate / 2); fixed (byte* p = all) Write(writer, video, (IntPtr)(p + piece.From), piece.Size, piece.At - from, piece.Length, piece.Key); }
                         Listen(last); if (audio >= 0) Write(writer, audio, IntPtr.Zero, 4096 * Block, heard * Second / Rate, 4096L * Second / Rate); // un peu de silence vide l'encodeur
                         void Listen(long until)
