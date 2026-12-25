@@ -195,12 +195,17 @@ namespace Docks
             return Ui.Stack(head, Month(today, first, 30, 28, 13).With(g => g.Margin = new Thickness(-4, 0, -4, -4)));
         }
 
+        /// <summary>Le premier jour de la semaine de cette date, selon les réglages.</summary>
+        public static DateTime WeekStart(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek - Settings.Current.FirstDay + 7) % 7));
+        /// <summary>Les initiales des jours, dans l'ordre choisi.</summary>
+        public static string Initials => "DLMMJVS".Substring(Settings.Current.FirstDay) + "DLMMJVS".Substring(0, Settings.Current.FirstDay);
+
         /// <summary>Un mois, le jour d'aujourd'hui entouré.</summary>
         public static FrameworkElement Month(DateTime today, DateTime first, double w, double h, double font)
         {
             var g = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7, Rows = 7 };
-            foreach (var d in "LMMJVSD") g.Children.Add(Ui.Text(d.ToString(), font - 2, true, "Fg2").With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, w / 15, 0, w / 7.5); }));
-            var from = first.AddDays(-(((int)first.DayOfWeek + 6) % 7)); // la semaine commence le lundi
+            foreach (var d in Initials) g.Children.Add(Ui.Text(d.ToString(), font - 2, true, "Fg2").With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, w / 15, 0, w / 7.5); }));
+            var from = WeekStart(first);
             for (int i = 0; i < 42; i++)
             {
                 var d = from.AddDays(i); bool cur = d == today; var t = Ui.Text(d.Day.ToString(), font, cur, d.Month == first.Month ? "Fg" : "Fg2"); t.HorizontalAlignment = HorizontalAlignment.Center; if (d.Month != first.Month) t.Opacity = .5; if (cur) t.Foreground = Brushes.White;

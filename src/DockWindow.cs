@@ -460,7 +460,7 @@ namespace Docks
         // ------------------------------------------------------------------ Actualisation
 
         /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si la souris est dessus.</summary>
-        bool called; public bool InPlay => hiddenForGame || called;
+        bool called, starting; public bool InPlay => hiddenForGame || called;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
         Follow follow;
         /// <summary>Windows signale qu'une application passe en plein écran, ou en sort : les docks suivent aussitôt.</summary>
@@ -468,7 +468,8 @@ namespace Docks
         void CheckGame()
         {
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
-            if (hiddenForGame && Running.InStart(fg)) called = true;
+            bool start = Running.InStart(fg); if (start != starting) { starting = start; if (start) Reveal(); else if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
+            if (hiddenForGame && start) called = true;
             else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); }
             bool full = !called && InGame(); (follow = follow ?? new Follow(FullScreen)).On(full ? fg : IntPtr.Zero); if (full == hiddenForGame) return;
             hiddenForGame = full; Shade.Playing(full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
@@ -927,6 +928,8 @@ namespace Docks
             await CloseStart(); panel?.Dismiss(); var a = WinForms.Screen.FromRectangle(at).WorkingArea; var p = Show(null); p.Open(page, at.Left - (int)(8 * k), at.Top + at.Height / 2, a, k); p.Turn(at.Right + (int)(8 * k));
         }
         public bool PanelOn => panel != null;
+        /// <summary>Masqué, il se montre avec le menu Démarrer ; il repart quand le menu se ferme.</summary>
+        public void Reveal() { if (hiddenForGame) return; slideGoal = 0; Wake(); }
         public void ClosePanel() => panel?.Dismiss();
         /// <summary>Ouvre un panneau au-dessus d'une case d'un dock du bas ; un second clic le referme.</summary>
         public async void OpenAbove(Tile t, Func<PanelWindow, UIElement> page, int x, int bottom, System.Drawing.Rectangle area, double k)

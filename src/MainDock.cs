@@ -372,11 +372,12 @@ namespace Docks
         {
             if (!placed) return; var fg = Native.GetForegroundWindow(); if (calling.Remove(fg)) Dots(); var b = Screen.Bounds;
             var by = Running.InStart(fg) ? IntPtr.Zero : Running.Covers(fg, b) ? fg : hidden && Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2) is IntPtr under && Running.Covers(under, b) ? under : IntPtr.Zero; bool full = by != IntPtr.Zero;
+            bool start = Running.InStart(fg); if (start != starting) { starting = start; Rest(); } // masqué, il vient avec le menu Démarrer de Windows
             (follow = follow ?? new Follow(dock.FullScreen)).On(by); if (full == hidden) return;
             hidden = full; if (full) EndPeek(); Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); drop.Show(!full);
             if (!full) { Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Rest(); }
         }
-        Follow follow;
+        Follow follow; bool starting;
         public void Glass() { drop.Show(!hidden); }
         public void Raise() { if (hidden) return; EndPeek(); foreach (var h in new[] { drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); }
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
@@ -452,7 +453,7 @@ namespace Docks
         UIElement Start(PanelWindow w) => Launcher.Panel(w, dock);
         public void StartMenu()
         {
-            if (S.AppleStart && !startWas) { if (dock.InPlay || Snip.Open || Scroller.On) return; EndPeek(); Hush(); var t = tiles.First(x => x.Id == "main-start"); var b = Screen.Bounds; dock.OpenAbove(t, Start, b.Left + b.Width / 2, Over(t).y, b, px); return; }
+            if (S.AppleStart && !startWas) { if (dock.InPlay || Snip.Open || Scroller.On) return; EndPeek(); Hush(); slideGoal = 0; Wake(); dock.Reveal(); var t = tiles.First(x => x.Id == "main-start"); var b = Screen.Bounds; dock.OpenAbove(t, Start, b.Left + b.Width / 2, Over(t).y, b, px); return; }
             dock.ClosePanel(); if (!startWas) Native.Press(0x5B); else if (Running.InStart(Native.GetForegroundWindow())) Native.Press(0x1B);
         }
         static void Combo(byte key) { keybd_event(0x5B, 0, 0, IntPtr.Zero); Native.Press(key); keybd_event(0x5B, 0, 2, IntPtr.Zero); }
@@ -489,7 +490,7 @@ namespace Docks
         }
         void Leave() { zoomGoal = 0; hover = null; if (notice == null) Hush(); Rest(); }
         /// <summary>Rangé en bas s'il doit se masquer et que rien ne le retient.</summary>
-        public void Rest() { slideGoal = WindowsBar.Lent && Screen.Primary || S.MainHide && !IsMouseOver && !dock.PanelOn && peek == null ? 1 : 0; Wake(); }
+        public void Rest() { slideGoal = WindowsBar.Lent && Screen.Primary || S.MainHide && !IsMouseOver && !dock.PanelOn && !starting && peek == null ? 1 : 0; Wake(); }
         void Up(Point p)
         {
             var t = pressed; bool drag = dragging, tear = tearing; EndDrag(); ReleaseMouseCapture(); if (t == null) return;

@@ -133,6 +133,7 @@ namespace Docks
                 Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
                 Slide("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(S.Blur * 100) + " %" : "–", Theme.CanBlur),
                 Theme.CanBlur ? null : Theme.Transparency ? (UIElement)Ui.Text("Flou indisponible avec cette carte graphique", 13, false, "Fg2").With(t => t.Margin = new Thickness(12, 14, 12, 14)) : Way("\uE790", "Le flou demande les « Effets de transparence » de Windows", () => Shell.Open("ms-settings:colors"), Arrow())),
+            Group("Calendrier", Among("Premier jour de la semaine", new[] { (1, "Lun"), (2, "Mar"), (3, "Mer"), (4, "Jeu"), (5, "Ven"), (6, "Sam"), (0, "Dim") }, () => S.FirstDay, v => { S.FirstDay = v; Settings.Save(); Widgets.Tick(); })),
             Group("Style",
                 Toggle("Mode sombre", Theme.Dark, v => Theme.SetDark(v)),
                 Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }),
@@ -204,6 +205,7 @@ namespace Docks
             var outs = Audio.Devices().Select(o => (o.Id, o.Glyph, o.Name)).ToList(); if (m.Output != null && outs.All(o => o.Id != m.Output)) outs.Add((m.Output, "\uE767", m.OutputName + " (débranché)")); outs.Insert(0, (null, "\uE711", "Ne pas changer"));
             return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Among("Mode sombre", yes, () => m.Dark, v => { m.Dark = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v),
                     Among("Animations des paroles", new[] { (-1, "Ne pas changer") }.Concat(Modes.LyricsStyles).ToArray(), () => m.LyricsNow, v => { m.Lyrics = v; Settings.Save(); })),
+                m.IsGame ? Group(null, Toggle("S'active dès qu'un jeu est ouvert", m.ForGames, v => { m.Games = v; Settings.Save(); })) : null,
                 Daily(),
                 Choose("Sortie du son", outs, () => m.Output, v => { m.Output = v; m.OutputName = outs.First(o => o.Id == v).Item3; Settings.Save(); }));
             UIElement Daily()

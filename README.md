@@ -33,7 +33,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | --- | --- |
 | Wi-Fi ou Ethernet, Bluetooth, Ne pas déranger | Le rond active ou désactive ; le nom ouvre le détail (réseaux, appareils). Par câble, le rond ouvre aussi le détail |
 | Éveillé, Micro, Sombre, Verrouiller | Un clic. Clic droit sur Éveillé : choisir une durée |
-| Modes | Jeu, Travail, Nuit : règle d'un clic la sortie du son, le volume, la luminosité, Ne pas déranger, l'écran allumé et les animations des paroles (aucune en mode Jeu, au départ). Un deuxième clic remet comme avant. Clic droit : choisir ce que fait le mode. *Réglages › Modes › Tous les jours* : un mode vient tout seul à une heure et s'en va à une autre (la nuit, de 22 h à 7 h par exemple) ; quitté à la main, il ne revient que le lendemain |
+| Modes | Jeu, Travail, Nuit : règle d'un clic la sortie du son, le volume, la luminosité, Ne pas déranger, l'écran allumé et les animations des paroles (aucune en mode Jeu, au départ). Le mode Jeu vient tout seul quand un jeu est ouvert et s'en va quand il se ferme (un film ou un navigateur en plein écran ne compte pas) ; quitté à la main, il ne revient pas pendant cette partie. Un deuxième clic remet comme avant. Clic droit : choisir ce que fait le mode. *Réglages › Modes › Tous les jours* : un mode vient tout seul à une heure et s'en va à une autre (la nuit, de 22 h à 7 h par exemple) ; quitté à la main, il ne revient que le lendemain |
 | Écrans | La luminosité de chaque écran, même ceux que Windows ne sait pas régler (un voile les assombrit alors) ; éclairage nocturne |
 | Son | Volume, muet (le haut-parleur), choix de la sortie (liste repliée, un clic la déplie). Le titre ouvre le détail : musique en cours, micro |
 | Musique en cours | Titre, pochette, pause, précédent, suivant. N'apparaît que si quelque chose joue |
@@ -59,7 +59,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 | Thème | Widgets |
 |---|---|
-| Temps | Heure, horloge à aiguilles, heures du monde, calendrier, date, minuteur, chronomètre, compte à rebours, temps écoulé, jour férié |
+| Temps | Heure, horloge à aiguilles, heures du monde, calendrier, date, minuteur, chronomètre, compte à rebours, temps écoulé, jour férié. Premier jour de la semaine : *Réglages › Apparence › Calendrier* |
 | Météo | Météo, heure par heure, vent et humidité, lever et coucher du soleil, lune |
 | Mon PC | Performances, processeur, carte graphique, mémoire, disques, débit internet, batteries, PC allumé depuis, temps d'écran |
 | Commandes | Musique, volume, luminosité, boutons rapides, modes, calculatrice |

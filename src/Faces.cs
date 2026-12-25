@@ -271,15 +271,16 @@ namespace Docks
             }
         }
 
-        static int Week(DateTime d) => System.Globalization.CultureInfo.InvariantCulture.Calendar.GetWeekOfYear(d.AddDays(3 - ((int)d.DayOfWeek + 6) % 7), System.Globalization.CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);
-        static (UIElement, Action) Date() => Live(() => DateTime.Today, () =>
+        /// <summary>Le numéro de la semaine : la première de l'année est celle qui y a au moins quatre jours.</summary>
+        static int Week(DateTime d) => (Day.WeekStart(d).AddDays(3).DayOfYear - 1) / 7 + 1;
+        static (UIElement, Action) Date() => Live(() => (DateTime.Today, S.FirstDay), () =>
         {
             var n = DateTime.Today; var s = Ui.Stack(Ui.Text(Day.Cap(n.ToString("dddd", Day.French)), 15, true, "Red"), Num(n.Day.ToString(), 62).With(t => t.Margin = new Thickness(0, -10, 0, -6)), Ui.Text(Day.Cap(n.ToString("MMMM", Day.French)), 13, true), Ui.Text("Semaine " + Week(n), 12, false, "Fg2")); foreach (FrameworkElement x in s.Children) x.HorizontalAlignment = HorizontalAlignment.Center; return Mid(s);
         });
 
-        static (UIElement, Action) Passed() => Live(() => DateTime.Now.ToString("d HH:mm"), () =>
+        static (UIElement, Action) Passed() => Live(() => (DateTime.Now.ToString("d HH:mm"), S.FirstDay), () =>
         {
-            var n = DateTime.Now; var t = n.Date; var week = t.AddDays(-(((int)t.DayOfWeek + 6) % 7)); var month = new DateTime(t.Year, t.Month, 1); var year = new DateTime(t.Year, 1, 1); var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var n = DateTime.Now; var t = n.Date; var week = Day.WeekStart(t); var month = new DateTime(t.Year, t.Month, 1); var year = new DateTime(t.Year, 1, 1); var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             foreach (var (name, from, to, color) in new[] { ("Jour", t, t.AddDays(1), "Accent"), ("Semaine", week, week.AddDays(7), "Green"), ("Mois", month, month.AddMonths(1), "Orange"), ("Année", year, year.AddYears(1), "Red") })
             { double p = (n - from).TotalSeconds / (to - from).TotalSeconds; s.Children.Add(Meter(name, Math.Floor(p * 100) + " %", p, color, 124, s.Children.Count > 0 ? 7 : 0)); }
             return s;
@@ -297,7 +298,7 @@ namespace Docks
             void Fill()
             {
                 var head = new DockPanel { Margin = new Thickness(8, 6, 0, 4) }; foreach (var (glyph, what, by) in new[] { ("\uE76C", "Mois suivant", 1), ("\uE76B", "Mois précédent", -1) }) head.Children.Add(Side(Ui.Icon(glyph, what, () => { first = first.AddMonths(by); Fill(); }, 12), Dock.Right)); head.Children.Add(Ui.Text(Day.Cap(first.ToString("MMMM yyyy", Day.French)), 13, true));
-                var g = new UniformGrid { Columns = 7 }; foreach (var d in "LMMJVSD") g.Children.Add(Mid(Ui.Text(d.ToString(), 11, true, "Fg2"))); var from = first.AddDays(-(((int)first.DayOfWeek + 6) % 7));
+                var g = new UniformGrid { Columns = 7 }; foreach (var d in Day.Initials) g.Children.Add(Mid(Ui.Text(d.ToString(), 11, true, "Fg2"))); var from = Day.WeekStart(first);
                 for (int i = 0; i < 42; i++)
                 {
                     var d = from.AddDays(i); bool on = d == When; var t = Mid(Ui.Text(d.Day.ToString(), 13, on, d.Month == first.Month ? "Fg" : "Fg2")); if (on) t.Foreground = Brushes.White; var b = Bare(t, d.ToString("d MMMM yyyy", Day.French), () => { S.GoalDate = d.ToString("yyyy-MM-dd"); if (S.GoalName == null) S.GoalName = "Mon événement"; Settings.Save(); Fill(); Widgets.Tick(); }); b.MinHeight = 32; if (on) b.SetResourceReference(Control.BackgroundProperty, "Accent"); g.Children.Add(b);

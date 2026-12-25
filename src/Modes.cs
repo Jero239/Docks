@@ -28,9 +28,12 @@ namespace Docks
         /// <summary>Le début de la plage où il a été quitté à la main : il ne revient pas avant la suivante.</summary>
         [DataMember(EmitDefaultValue = false)] public string Left;
         public int Start => From ?? 22 * 60; public int End => Until ?? 7 * 60; public static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
+        /// <summary>Vient tout seul quand un jeu est ouvert, et s'en va avec lui. Absent : le mode Jeu, oui.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool? Games;
+        public bool IsGame => Glyph == "\uE7FC"; public bool ForGames => Games ?? IsGame;
         /// <summary>Animations des paroles pendant ce mode, comme « LyricsStyle » ; -1 : ne pas changer. Absent, le mode Jeu n'en a aucune.</summary>
         [DataMember(EmitDefaultValue = false)] public int? Lyrics;
-        public int LyricsNow => Lyrics ?? (Glyph == "\uE7FC" ? 2 : -1);
+        public int LyricsNow => Lyrics ?? (IsGame ? 2 : -1);
     }
 
     /// <summary>Comment c'était avant le mode en cours : gardé sur le disque, pour que tout revienne même si le PC a été éteint pendant.</summary>
@@ -121,6 +124,7 @@ namespace Docks
             {
                 resumed = true; if (Active == null && Before.Load() is Before left) { before = left; undo.Add(Heard); undo.Add(Loud); undo.Add(Shade); _ = Use(null); return; }
             }
+            if (WithGame()) return;
             if ((DateTime.UtcNow - edited).TotalSeconds < 2.5) return; var now = DateTime.Now;
             foreach (var m in Settings.Current.Modes)
             {
@@ -136,6 +140,22 @@ namespace Docks
                 }
             }
             was = Active;
+        }
+
+        static Mode played; static uint skip;
+        /// <summary>Un jeu s'ouvre ou se ferme : vrai si le mode vient de changer.</summary>
+        static bool WithGame()
+        {
+            uint game = Playing.Game;
+            if (played != null)
+            {
+                if (Active != played) { played = null; skip = game; return false; } // changé à la main : pas de retour pendant ce jeu
+                if (game != 0 && played.ForGames) return false;
+                played = null; was = null; _ = Use(null); return true;
+            }
+            if (game == 0) { skip = 0; return false; }
+            if (Active != null || game == skip || !(Settings.Current.Modes.FirstOrDefault(m => m.ForGames) is Mode mine)) return false;
+            played = mine; _ = Use(mine); return true;
         }
 
         static Task quiet = Task.CompletedTask;

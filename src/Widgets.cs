@@ -328,7 +328,7 @@ namespace Docks
             }
         }
 
-        static (UIElement, Action) Month(bool big) => Live(() => (DateTime.Today, Theme.Dark), () =>
+        static (UIElement, Action) Month(bool big) => Live(() => (DateTime.Today, Settings.Current.FirstDay, Theme.Dark), () =>
         {
             var n = DateTime.Today; var first = new DateTime(n.Year, n.Month, 1); UIElement grid = Day.Month(n, first, 18, 15.5, 10.5);
             if (!big) return Ui.Stack(Ui.Text(Day.Cap(first.ToString("MMMM", Day.French)), 12, true, "Red").With(t => t.Margin = new Thickness(4, -3, 0, 1)), grid);
