@@ -188,7 +188,7 @@ function Click-Row($like) { $t0 = Get-Date; do { foreach ($w in $A::RootElement.
 # La grande fenêtre des réglages, sur une rubrique ; elle reste ouverte jusqu'à ce qu'on la ferme
 function Ouvrir($id) { if (-not (Tile 'cc-settings')) { Click-Tile 'settings'; Start-Sleep 1 }; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
 function Fermer { foreach ($i in 1..3) { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500; if (-not (Tile 'set-close')) { return } }; 'La fenêtre des réglages ne se ferme pas' | Out-Host }
-function Click-Named-Button($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { $c = Center $e; Click-At $c[0] $c[1]; return } }; throw "Bouton introuvable : $n" }
+function Click-Named-Button($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition $t1, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n))); if ($e) { if ($e.Current.IsOffscreen) { $e.SetFocus(); Start-Sleep -Milliseconds 700 }; $c = Center $e; Click-At $c[0] $c[1]; return } }; throw "Bouton introuvable : $n" }
 function Toast-On { [bool]$A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))) }
 function Toast-Text { $e = $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'notif'))); if ($e) { $e.Current.Name } }
 function Wait-Toast($like) { 1..60 | % { $x = Toast-Text; if ($x -like $like) { return $true }; Start-Sleep -Milliseconds 300 }; "Dernière notification : $(Toast-Text)" | Out-Host; $false }
@@ -856,7 +856,9 @@ foreach ($v in $m) {
 }
 # Avec le micro : le câble d'essai rend au micro ce que joue le PC, les deux doivent se mélanger proprement
 if ($carte) {
-  Check 'le micro n''est pas écouté au départ' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Start-Sleep 1; Shot 'S9B-micro'; Fermer; Start-Sleep 36
+  Check 'le micro n''est pas écouté au départ' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Check 'micro refusé par Windows : le dock le dit' (Wait-Toast '*Micro non enregistré*'); Shot 'S9B-micro'; Fermer
+  # Machine de test : le micro y est refusé au départ. Une fois permis, il vient tout seul.
+  foreach ($r in 'HKLM:', 'HKCU:') { $cs = "$r\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"; if (-not (Test-Path "$cs\NonPackaged")) { New-Item "$cs\NonPackaged" -Force | Out-Null }; Set-ItemProperty $cs Value Allow; Set-ItemProperty "$cs\NonPackaged" Value Allow }; Start-Sleep 38
   $mi = Get-ChildItem $tmp -Filter 'micro-*' | Sort-Object LastWriteTime | Select-Object -Last 3 | Select-Object -First 1; $o = if ($mi) { [IO.File]::ReadAllBytes($mi.FullName) } else { @() }; $haut = 0; for ($i = 0; $i + 1 -lt $o.Count; $i += 400) { $haut = [math]::Max($haut, [math]::Abs([int][BitConverter]::ToInt16($o, $i))) }; "Micro : $($mi.Name), niveau $haut"; Check 'le micro est écouté' ($haut -gt 1500)
   $n0 = (Movies).Count; Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Movies).Count -lt $n0 + 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; Start-Sleep 3; $son = [Ecoute]::Lire((Movies)[-1].FullName); "Son et micro (secondes, % de temps audible, Hz) : $son, niveau $([Ecoute]::Haut) contre $seul sans micro ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }
   Check 'les deux sont dans la vidéo' ($q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12 -and [math]::Abs([Ecoute]::Haut - $seul) -gt 300); Check 'mélangés sans accroc' ([Ecoute]::Accrocs.Count -eq 0)
@@ -1618,7 +1620,7 @@ function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
 function Attendre($quoi, $test) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; Check $quoi ([bool](& $test)) }
 function Position { foreach ($i in 1..20) { try { return [double]::Parse([IO.File]::ReadAllText("$env:TEMP\position.txt"), [Globalization.CultureInfo]::InvariantCulture) } catch { Start-Sleep -Milliseconds 5 } } }
 function Chantee { $w = Win 'lyrics'; if ($w) { $e = @($w)[0].FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ItemStatusProperty, 'chantée')); if ($e) { $e.Current.Name } } }
-function Titre($x) { Set-Content "$env:TEMP\titre.txt" $x -Encoding UTF8 }
+function Titre($x) { foreach ($i in 1..40) { try { Set-Content "$env:TEMP\titre.txt" $x -Encoding UTF8 -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 25 } }; throw 'titre.txt toujours occupé' } # le lecteur d'essai le relit sans arrêt
 $vers = @(Get-Content "$env:TEMP\paroles.ps1" -Encoding UTF8 | ? { $_ -like '$vers =*' })[0]; Invoke-Expression $vers; $heures = @(); $s = 6.5; foreach ($v in $vers) { $heures += $s; $s += $(if ($v) { 3 } else { 7 }) }
 function Attendue($x) { $r = ''; for ($i = 0; $i -lt $heures.Count; $i++) { if ($heures[$i] -le $x) { $r = $vers[$i] } }; $r }
 Check 'la case Paroles est dans le dock' ([bool](Tile 'lyrics')); Click-Tile 'lyrics'; Attendre 'sans musique, elle le dit' { (Texte 'lyrics-note') -eq 'Rien en lecture' }; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S95A-rien'; Check 'et rien n''est demandé' (-not (Test-Path "$env:TEMP\demandes.txt"))
@@ -1677,5 +1679,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') -and -not ($Partie -eq 23 -and $_ -match 'Dernières secondes, écran \d( : (carte|copie|processeur)|, sans «)') } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') -and -not ($Partie -eq 23 -and $_ -match 'Dernières secondes, écran \d( : (carte|copie|processeur)|, sans «)|Dernières secondes, micro System.UnauthorizedAccessException') } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)

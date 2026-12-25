@@ -93,7 +93,7 @@ namespace Docks
                         long start = Now(); loop.Out = (data, n, at) => to.Add(data, n * Block, start + at * Second / Rate, n * Second / Rate, true);
                         var device = Audio.DefaultId(talk); loop.Start(start); told = null; for (int i = 1; !Over() && !loop.Lost; i++) { loop.Pump(IntPtr.Zero, 0, Now() - start); if (i % 100 == 0 && Audio.DefaultId(talk) != device) break; Thread.Sleep(20); }
                     }
-                    catch (Exception e) { if (told != e.Message) { told = e.Message; Log.Write(talk ? "Dernières secondes, micro" : "Dernières secondes, son", e); if (talk) Mute?.Invoke(); } Wait(3000); }
+                    catch (Exception e) { if (told != e.Message) { told = e.Message; Log.Write(talk ? "Dernières secondes, micro" : "Dernières secondes, son", e); if (e is UnauthorizedAccessException) Mute?.Invoke(); } Wait(3000); }
                     finally { loop?.Dispose(); }
                 }
                 void Wait(int ms) { for (int i = 0; i < ms && !Over(); i += 50) Thread.Sleep(50); }
