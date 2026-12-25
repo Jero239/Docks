@@ -164,8 +164,9 @@ namespace Docks
         {
             quiet = quiet.ContinueWith(_ =>
             {
-                var had = before.Dnd; if (had is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); before.Dnd = null; }
+                var time = System.Diagnostics.Stopwatch.StartNew(); var had = before.Dnd; if (had is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); before.Dnd = null; }
                 if (want is bool on && Docks.Dnd.Get() != on && Docks.Dnd.Set(on)) before.Dnd = on;
+                if (time.Elapsed.TotalSeconds > 5) Log.Write($"Ne pas déranger : Windows a mis {time.Elapsed.TotalSeconds:0} s à répondre");
                 if (before.Dnd != had) Application.Current?.Dispatcher.BeginInvoke(new Action(before.Save));
             }, TaskScheduler.Default);
             return Task.WhenAny(quiet, Task.Delay(2500));
