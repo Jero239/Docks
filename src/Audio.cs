@@ -112,9 +112,11 @@ namespace Docks
         }
         /// <summary>Un numéro de processus peut resservir : les chemins ne sont gardés que le temps d'une ouverture du panneau.</summary>
         public static void ForgetApps() => exes.Clear();
+        /// <summary>Un fichier « programme;volume;coupé » à la place des vraies applications, pour les essais.</summary>
+        static readonly string Fake = Environment.GetEnvironmentVariable("DOCKS_APPLIS");
         public static List<AppSound> Apps()
         {
-            var r = new List<AppSound>();
+            var r = new List<AppSound>(); if (Fake != null) { foreach (var l in System.IO.File.ReadAllLines(Fake)) { var p = l.Split(';'); if (p.Length == 3) r.Add(new AppSound { Exe = p[0], Volume = float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), Muted = p[2] == "1" }); } return r; }
             foreach (var (exe, v) in Sessions())
                 if (!r.Exists(a => a.Exe == exe)) Try(() => { v.GetMasterVolume(out var x); v.GetMute(out var m); r.Add(new AppSound { Exe = exe, Volume = x, Muted = m }); return 0; }, 0);
             r.Sort((a, b) => string.Compare(System.IO.Path.GetFileName(a.Exe), System.IO.Path.GetFileName(b.Exe), StringComparison.OrdinalIgnoreCase));
@@ -122,6 +124,7 @@ namespace Docks
         }
         public static void SetApp(string exe, float volume, bool muted)
         {
+            if (Fake != null) { System.IO.File.WriteAllLines(Fake, Apps().ConvertAll(a => a.Exe == exe ? FormattableString.Invariant($"{exe};{volume:0.##};{(muted ? 1 : 0)}") : FormattableString.Invariant($"{a.Exe};{a.Volume};{(a.Muted ? 1 : 0)}"))); return; }
             var g = Guid.Empty;
             foreach (var (e, v) in Sessions()) if (e == exe) Try(() => { v.SetMasterVolume(Math.Max(0, Math.Min(1, volume)), ref g); v.SetMute(muted, ref g); return 0; }, 0);
         }

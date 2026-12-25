@@ -91,6 +91,7 @@ Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
 if ($Partie -ne 16) { $env:DOCKS_DOSSIERS = "1" } # sans la notification qui propose les dossiers façon Mac
 if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
+if ($Partie -in 1, 3) { $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; $l = "$env:WINDIR\explorer.exe;0.8;0", "$env:ProgramFiles\Google\Chrome\Application\chrome.exe;0.45;0", "$env:ProgramFiles\Mozilla Firefox\firefox.exe;1;1"; if ($Partie -eq 3) { $l += 'notepad', 'taskmgr', 'write', 'calc', 'mspaint' | % { "$env:WINDIR\System32\$_.exe;0.6;0" } }; Set-Content $env:DOCKS_APPLIS $l -Encoding UTF8 } # des applis qui font du son
 if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
 if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai installe un pilote
   $env:DOCKS_VOICEMEETER = "$env:TEMP\vm"; New-Item -ItemType Directory -Force $env:DOCKS_VOICEMEETER | Out-Null; Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0
@@ -299,16 +300,19 @@ foreach ($id in 'pick', 'tray') {
   Check "$id rangé dans Outils" (-not (Tile $id)); Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id dans le dock" ([bool](Tile $id))
   Click-Named $names[$id]; Start-Sleep -Milliseconds 700; Check "$id de nouveau rangé" (-not (Tile $id))
 }
-foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'power') { Click-Named $names[$id] }
+foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'power') { Click-Reglage $names[$id] }
 Fermer; Click-Tile 'settings'; Start-Sleep 1; Shot '12-tout-masque'
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id masqué dans Paramètres" (-not (Tile "cc-$id")) }
-Ouvrir 'items'; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Named $names[$id] }
+Ouvrir 'items'; foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Click-Reglage $names[$id] }
 Fermer; Click-Tile 'settings'; Start-Sleep 1
 foreach ($id in 'net', 'bt', 'dnd', 'awake', 'screen', 'sound', 'perf', 'power') { Check "$id de retour dans Paramètres" ([bool](Tile "cc-$id")) }
 
 # Le crayon : déplacer, changer de taille, enlever, ajouter. Les cases font 78 points, avec 8 entre elles.
 function Bloc($id) { @(((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Panel | ? { $_.Id -eq $id }) | % { "$($_.X),$($_.Y) $($_.W)x$($_.H)" }) -join ' ' }
 function Coin($id) { $r = (Tile "cc-less-$id").Current.BoundingRectangle; @([int]($r.X + 6), [int]($r.Y + 6)) }
+function Appli($nom) { "$(@(Get-Content $env:DOCKS_APPLIS -Encoding UTF8 | ? { $_ -like "*$nom*" }) -replace '^.*?;', '')" }
+function Nomme($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { return $e.Current.BoundingRectangle } } } }
+$r = Nomme 'Couper *Chrome*'; Drag ([int]($r.X + 18)) ([int]($r.Y - 6)) ([int]($r.X + 18)) ([int]($r.Y - 46)) '1P-son-appli'; "Chrome : $(Appli 'chrome')"; Check 'le son d''une appli se règle' ([double]::Parse((Appli 'chrome').Split(';')[0], [Globalization.CultureInfo]::InvariantCulture) -gt .55); Click-At ([int]($r.X + 18)) ([int]($r.Y + 18)); Start-Sleep 1; Check 'un clic sur son icône la coupe' ((Appli 'chrome') -like '*;1'); Click-At ([int]($r.X + 18)) ([int]($r.Y + 18)); Start-Sleep 1; Check 'un autre la remet' ((Appli 'chrome') -like '*;0')
 Click-Tile 'cc-edit'; Start-Sleep 1; Click-Tile 'cc-reset'; Start-Sleep 1; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '1F-modifier'; Check 'le crayon permet de modifier' ((Tile 'cc-less-net') -and (Tile 'cc-done') -and (Tile 'cc-add-perf')); "Au départ : dnd $(Bloc 'dnd'), awake $(Bloc 'awake'), mixer $(Bloc 'mixer')"
 $c = Coin 'dnd'; Drag ($c[0] + 30) ($c[1] + 40) ($c[0] + 30 + 3 * 86) ($c[1] + 40) '1G-deplacer'; "Déplacé : dnd $(Bloc 'dnd'), awake $(Bloc 'awake')"; Check 'un bloc se déplace' ((Bloc 'dnd') -eq '3,3 1x1'); Check 'celui qu''il recouvre se pousse' ((Bloc 'awake') -ne '3,3 1x1' -and [bool](Bloc 'awake'))
 $c = Coin 'net'; Drag ($c[0] + 60) ($c[1] + 40) ($c[0] + 60) ($c[1] + 40 + 3 * 86) '1H-pousser'; "Internet : $(Bloc 'net')"; Shot '1I-pousses'; $l = (Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Panel; $cases = @($l | % { $b = $_; foreach ($x in $b.X..($b.X + $b.W - 1)) { foreach ($y in $b.Y..($b.Y + $b.H - 1)) { "$x,$y" } } }); Check 'rien ne se chevauche ni ne sort' ($cases.Count -eq @($cases | Select-Object -Unique).Count -and -not ($cases | ? { [int]$_.Split(',')[0] -gt 3 }))
@@ -725,7 +729,7 @@ function Attendre-Lum($quoi, $voulu) { $t0 = Get-Date; while ((Lum) -ne $voulu -
 function Curseur($n) { $q1 = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)); foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $q1); if ($e) { return $e } }; throw "pas de curseur $n" }
 function Heures($de, $a_) { $q = [math]::Floor((Get-Date).TimeOfDay.TotalMinutes / 15); foreach ($x in @(('À partir de', $de), ('Jusqu''à', $a_))) { (Curseur $x[0]).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue(($q + $x[1] + 96) % 96) } }
 Ouvrir 'modes'; Click-Tile 'set-mode-2'; Start-Sleep 1; Click-Row 'Mode sombre : Non'; Click-Reglage 'S''active tout seul'; Heures 8 40; Start-Sleep 5; Shot 'S85-tous-les-jours'; Check 'avant l''heure, rien' ((Lum) -eq 80 -and (Conf).Modes[2].From -ne $null); Heures -1 2; Attendre-Lum 'à l''heure, le mode Nuit vient' 20; Shot 'S85-nuit-venue'; Fermer
-Click-Tile 'settings'; Start-Sleep 2; Check 'il est allumé' ((State 'cc-mode-2') -eq 'activé'); Check 'et passe en clair' ((State 'cc-dark') -eq 'désactivé'); Mode-Clic 2 'quitté à la main : la luminosité remonte' 80; Check 'et le sombre revient' ((State 'cc-dark') -eq 'activé'); Start-Sleep 5; Check 'il ne revient pas de lui-même' ((Lum) -eq 80 -and (State 'cc-mode-2') -eq 'désactivé'); Outside
+Click-Tile 'settings'; $t0 = Get-Date; while ((State 'cc-mode-2') -ne 'activé' -and ((Get-Date) - $t0).TotalSeconds -lt 8) { Start-Sleep -Milliseconds 100 }; "  Panneau prêt après $([int]((Get-Date) - $t0).TotalMilliseconds) ms"; Start-Sleep 1; Check 'il est allumé' ((State 'cc-mode-2') -eq 'activé'); Check 'et passe en clair' ((State 'cc-dark') -eq 'désactivé'); Mode-Clic 2 'quitté à la main : la luminosité remonte' 80; Check 'et le sombre revient' ((State 'cc-dark') -eq 'activé'); Start-Sleep 5; Check 'il ne revient pas de lui-même' ((Lum) -eq 80 -and (State 'cc-mode-2') -eq 'désactivé'); Outside
 # (jamais l'heure de début où il vient d'être quitté à la main : là, il ne doit pas revenir)
 Ouvrir 'modes'; Click-Tile 'set-mode-2'; Start-Sleep 1; Heures -3 2; Attendre-Lum 'une autre heure : il revient' 20; Heures -5 -3; Attendre-Lum 'l''heure passée : il s''en va' 80; Heures -3 2; Attendre-Lum 'le revoilà' 20; Fermer
 Check 'ce qu''il y avait avant est gardé' (Test-Path "$env:APPDATA\Docks\mode.json"); Stop-Process -Id $p.Id -Force; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 14; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
@@ -1202,7 +1206,7 @@ $lect = Lecteur
 Start-Sleep 6; Click-Tile 'settings'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '23-musique'
 $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'
 function Titre { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { return $e.Current.BoundingRectangle } } }
-$r = Titre; Presse ($r.X - 30) ($r.Y + 14) 'milieu'; Check 'clic molette sur la pochette des Paramètres : pause' ((Boutons) -eq 'Pause'); Start-Sleep 2; $r = Titre; Presse ($r.X - 30) ($r.Y + 14) 'milieu'; Check 'encore : lecture' ((Boutons) -eq 'Play'); $r = Titre; Presse ($r.X - 30) ($r.Y + 14) 2; Check 'bouton de côté : titre suivant' ((Boutons) -eq 'Next'); Presse ($r.X - 30) ($r.Y + 14) 1; Check 'l''autre : titre précédent' ((Boutons) -eq 'Previous')
+$r = Titre; Presse ($r.X + 20) ($r.Y - 30) 'milieu'; Check 'clic molette sur la pochette des Paramètres : pause' ((Boutons) -eq 'Pause'); Start-Sleep 2; $r = Titre; Presse ($r.X + 20) ($r.Y - 30) 'milieu'; Check 'encore : lecture' ((Boutons) -eq 'Play'); $r = Titre; Presse ($r.X + 20) ($r.Y - 30) 2; Check 'bouton de côté : titre suivant' ((Boutons) -eq 'Next'); Presse ($r.X + 20) ($r.Y - 30) 1; Check 'l''autre : titre précédent' ((Boutons) -eq 'Previous')
 Check 'le titre en cours est dans le panneau' ([bool]($A::RootElement.FindAll($T::Children, $c1) | ? { $_.FindFirst($T::Descendants, $c2) }))
 Outside; Check 'pas dans le dock au départ' (-not (Tile 'music'))
 Ouvrir 'music'; Click-Row 'Dans le dock'; Start-Sleep 1; Shot 'S53-musique-choix'; Fermer; Start-Sleep 2
@@ -1484,7 +1488,7 @@ $r = (Bulle-Son).Current.BoundingRectangle; $y = [int]($r.Bottom - 26); [U]::Set
 Ouvrir 'keys'; Click-Named-Button 'Son symbole : Haut-parleur' -montrer; Shot 'VA6-reglage'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Vite 0xAF; Start-Sleep -Milliseconds 400; Check 'symbole choisi à la main' ((Bulle-Son).Current.Name -eq 'Volume'); Ouvrir 'keys'; Click-Named-Button 'Son symbole : Auto' -montrer; Fermer
 # La molette sur la pochette
 $lect = Lecteur; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 3; $c2 = New-Object Windows.Automation.PropertyCondition $A::NameProperty, 'Un titre de chanson assez long'; $r = $null; foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $c2); if ($e) { $r = $e.Current.BoundingRectangle } }
-$g0 = Vm 'Bus[0].Gain'; Presse ($r.X - 30) ($r.Y + 14) 'cran+'; $e = Bulle-Son; "Molette sur la pochette : $g0 puis $(Vm 'Bus[0].Gain') dB, $($e.Current.ItemStatus)"; Check 'la molette sur la pochette monte le son' ((Vm 'Bus[0].Gain') -gt $g0); Check 'et la bulle le montre' ([bool]$e); Shot 'VA7-pochette'; Outside; Stop-Process $lect; Start-Sleep 2
+$g0 = Vm 'Bus[0].Gain'; Presse ($r.X + 20) ($r.Y - 30) 'cran+'; $e = Bulle-Son; "Molette sur la pochette : $g0 puis $(Vm 'Bus[0].Gain') dB, $($e.Current.ItemStatus)"; Check 'la molette sur la pochette monte le son' ((Vm 'Bus[0].Gain') -gt $g0); Check 'et la bulle le montre' ([bool]$e); Shot 'VA7-pochette'; Outside; Stop-Process $lect; Start-Sleep 2
 Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0; Start-Sleep 5; Click-Tile 'settings'; Start-Sleep 1; Shot 'V4-ferme'; Outside
 
 # Une vraie sortie de son : cette machine n'en a pas, on y branche un câble virtuel. S'il ne s'installe pas, le reste des essais ne compte pas dessus.

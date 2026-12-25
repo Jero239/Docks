@@ -201,7 +201,7 @@ namespace Docks
                 dot = new Round(glyph, title, "cc-" + id, Toggle) { Width = 40, Height = 40 }; var text = Plain(Ui.Stack(head, sub), title + ", détails", "cc-" + id + "-open", Open); text.Margin = new Thickness(4, 0, 0, 0); text.MinHeight = 44;
                 root = Card(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { dot, text } });
             }
-            else root = key = new Slab(glyph, title, id == "dnd" ? "Déranger" : title, "cc-" + id, Toggle);
+            else root = key = new Slab(glyph, title, id == "dnd" ? "Silence" : title, "cc-" + id, Toggle);
             root.MouseRightButtonUp += (s, e) => { if (page == null) return; e.Handled = true; h.Go(page); };
 
             void Toggle()
@@ -285,8 +285,8 @@ namespace Docks
         /// <summary>Où sort le son ; un clic ouvre la liste.</summary>
         static FrameworkElement Outs(Here h, bool wide)
         {
-            var b = new Slab("\uE7F5", "Sortie du son", wide ? "Sortie du son" : "Sortie", "cc-outs", () => h.Go(Panels.Sound), wide);
-            h.Live(() => { var l = Audio.Outputs(); var o = l.Find(d => d.Default) ?? l.FirstOrDefault(); b.State = o?.Name ?? "Aucune sortie"; b.Sign = o?.Glyph ?? "\uE7F5"; AutomationProperties.SetName(b, "Sortie du son : " + (o?.Name ?? "aucune")); }); return b;
+            var b = new Slab("\uE7F5", "Sortie du son", wide ? "Sortie du son" : "Sortie", "cc-outs", () => h.Go(Panels.Sound), wide); int n = 0;
+            h.Live(() => { if (n++ % 3 != 0) return; var l = Audio.Outputs(); var o = l.Find(d => d.Default) ?? l.FirstOrDefault(); b.State = o?.Name ?? "Aucune sortie"; b.Sign = o?.Glyph ?? "\uE7F5"; AutomationProperties.SetName(b, "Sortie du son : " + (o?.Name ?? "aucune")); }); return b;
         }
 
         static FrameworkElement Music(PanelWindow w, int x, int y)
