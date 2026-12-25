@@ -98,7 +98,9 @@ namespace Docks
             }
             Foot(); _ = h.Read(); int n = 0; w.Refresh += () => { if (++n % 4 == 0) _ = h.Read(); else h.Show?.Invoke(); };
             // Un peu de place autour, pour les ronds qui dépassent des blocs pendant qu'on modifie.
-            var root = Ui.Stack(board, more, foot); root.Margin = new Thickness(7); var view = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-7), Tag = Metric.IsBoard };
+            var root = Ui.Stack(board, more); root.Margin = new Thickness(7); var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-7) };
+            // La barre du bas reste toujours visible, même quand les blocs dépassent de l'écran.
+            DockPanel.SetDock(foot, Dock.Bottom); var view = new DockPanel { Tag = Metric.IsBoard, Children = { foot, scroll } };
             starts.Remove(view); starts.Add(view, () => { board.Editing = true; Foot(); More(board, more); }); return view;
         }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action> starts = new System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action>();

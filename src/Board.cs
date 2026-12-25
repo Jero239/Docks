@@ -132,12 +132,18 @@ namespace Docks
             c.Skin.MouseLeftButtonDown += (s, e) => { e.Handled = true; grab = e.GetPosition(this); grab.Offset(-c.Block.X * Step, -c.Block.Y * Step); before = cells.Select(o => (o.Block, o.Block.X, o.Block.Y)).ToList(); on = c.Skin.CaptureMouse(); SetZIndex(c.Host, 10); if (Anim.On) c.Host.Opacity = .85; };
             c.Skin.MouseMove += (s, e) =>
             {
-                if (!on) return; var p = e.GetPosition(this); double left = p.X - grab.X, top = p.Y - grab.Y; To(c.Host, LeftProperty, left, 0); To(c.Host, TopProperty, top, 0);
+                if (!on) return; Follow(e); var p = e.GetPosition(this); double left = p.X - grab.X, top = p.Y - grab.Y; To(c.Host, LeftProperty, left, 0); To(c.Host, TopProperty, top, 0);
                 int x = Math.Max(0, Math.Min(Columns - c.Block.W, (int)Math.Round(left / Step))), y = Math.Max(0, Math.Min((int)Math.Round((Height + Gap) / Step) - 1, (int)Math.Round(top / Step))); if (x == c.Block.X && y == c.Block.Y) return;
                 foreach (var (b, bx, by) in before) { b.X = bx; b.Y = by; } c.Block.X = x; c.Block.Y = y; Settle(before.Select(o => o.b).ToList(), c.Block); Move(240, c);
             };
             c.Skin.MouseLeftButtonUp += (s, e) => c.Skin.ReleaseMouseCapture();
             c.Skin.LostMouseCapture += (s, e) => { if (!on) return; on = false; SetZIndex(c.Host, 0); c.Host.Opacity = 1; Done(); };
+        }
+        /// <summary>Près du haut ou du bas, la page défile pour qu'on puisse aller plus loin.</summary>
+        void Follow(MouseEventArgs e)
+        {
+            DependencyObject o = this; while (o != null && !(o is ScrollViewer)) o = VisualTreeHelper.GetParent(o); if (!(o is ScrollViewer s) || s.ScrollableHeight <= 0) return;
+            double y = e.GetPosition(s).Y; if (y < 30) s.ScrollToVerticalOffset(s.VerticalOffset - 10); else if (y > s.ActualHeight - 30) s.ScrollToVerticalOffset(s.VerticalOffset + 10);
         }
         /// <summary>Changer de taille : on tire le coin, ou un simple clic passe à la suivante.</summary>
         void Stretch(Cell c)
