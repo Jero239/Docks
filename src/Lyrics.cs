@@ -266,9 +266,9 @@ namespace Docks
         readonly Grid behind = new Grid { IsHitTestVisible = false }, stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent }, art = new Grid { Width = Cover, Height = Cover }, bar = new Grid(); readonly Canvas front = new Canvas { IsHitTestVisible = false }; readonly StackPanel stack = new StackPanel(), note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock title = Ui.Text("", 17, true), artist = Ui.Text("", 13, false, "Fg2"), gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"), late = Ui.Text("", 12, false, "Fg2"); readonly Slider seek; readonly FrameworkElement times, tune; readonly ScaleTransform held = new ScaleTransform(1, 1);
         readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) }, let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; readonly Playhead head = new Playhead();
-        Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; bool drawing, even; Brush masque;
-        /// <summary>Sans vraie carte graphique, tout est dessiné par le processeur : le fond ne tourne qu'avec les lignes, et les mots avancent un peu moins finement.</summary>
-        static bool Strong => RenderCapability.Tier >> 16 >= 2;
+        Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; TimeSpan turned; bool drawing;
+        /// <summary>Sans vraie carte graphique, tout est dessiné par le processeur, et la fenêtre entière à chaque image : le fond ne bouge pas, et les mots avancent un peu moins finement.</summary>
+        static bool Strong => RenderCapability.Tier >> 16 >= 2 || forced; static readonly bool forced = Environment.GetEnvironmentVariable("DOCKS_CARTE") == "1"; // pendant les essais
 
         Lyrics(DockWindow dock) : base(dock, "Paroles", "lyrics", "lyrics-", Cover + 60)
         {
@@ -397,21 +397,19 @@ namespace Docks
             double p = at + Shift + Early; int i = rows.FindLastIndex(r => r.V.At <= p); bool back = rolled && !Free; rolled = Free;
             if (i != now || back)
             {
-                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && Anim.On && !Strong) Anim.Glide(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
+                bool start = now == -2; now = i; Place(true, start ? 60 : 34);
             }
-            Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Anim.On && beat.IsEnabled && (Strong || r?.Dots != null || r?.Open == true && flow < r.Sings.Max(s => s.Rest)));
+            behind.CacheMode = Strong ? null : behind.CacheMode ?? new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Anim.On && beat.IsEnabled && (Strong || r?.Dots != null || Singing));
         }
+        bool Singing => now >= 0 && now < rows.Count && rows[now].Open && flow < rows[now].Sings.Max(s => s.Rest);
 
         // ------------------------------------------------------------------ Image par image, seulement tant que quelque chose bouge
 
         void Live(bool on) { if (on == drawing) return; drawing = on; drawn = TimeSpan.Zero; if (on) CompositionTarget.Rendering += Frame; else CompositionTarget.Rendering -= Frame; }
-        string essai = ""; int tour; // ESSAI
         void Frame(object s, EventArgs e)
         {
-            if (++tour % 20 == 0) try { var x = File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "essai.txt")).Trim(); if (x != essai) { essai = x; behind.Visibility = x.Contains("sansfond") ? Visibility.Hidden : Visibility.Visible; if (behind.Children.Count > 1) behind.Children[1].Visibility = x.Contains("unfond") ? Visibility.Hidden : Visibility.Visible; ((UIElement)stage.Children[0]).Visibility = x.Contains("sansliste") ? Visibility.Hidden : Visibility.Visible; masque = masque ?? ((UIElement)stage.Children[0]).OpacityMask; ((UIElement)stage.Children[0]).OpacityMask = x.Contains("sansmasque") ? null : masque; if (x.Contains("sansflou")) foreach (var r in rows) r.Haze(0); front.Visibility = x.Contains("sansligne") ? Visibility.Hidden : Visibility.Visible; } } catch (IOException) { }
-            if (essai.Contains("rien")) return;
-            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (Strong ? 15 : 30)) return; bool started = drawn != TimeSpan.Zero; drawn = t; if (track == null) return;
-            if (Strong && started && turnBack != null && (even = !even)) { double by = Math.Min(100, gap) / 500; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
+            var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (!Strong ? 42 : Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
+            double by = Math.Min(.1, (t - turned).TotalSeconds); if (Strong && turnBack != null && by > .03) { turned = t; turnBack.Angle = (turnBack.Angle + by * 7) % 360; turnOver.Angle = (turnOver.Angle - by * 11) % 360; } // les couleurs coulent doucement
             Draw(head.Read(track).at + Shift);
         }
         /// <summary>Remplit les mots de la ligne chantée. Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>
