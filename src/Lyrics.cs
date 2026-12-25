@@ -231,7 +231,7 @@ namespace Docks
                 double part = (p - V.At) / Math.Max(.1, V.End - V.At) * 3, last = V.End - Early - p;
                 for (int k = 0; k < 3; k++)
                 {
-                    double lit = Math.Max(0, Math.Min(1, part - k)); double o = .3 + .7 * lit; if (!alive) { o = Math.Round(o, 1); if (Dots[k].Opacity != o) Dots[k].Opacity = o; continue; } Dots[k].Opacity = o; if (!(Dots[k].RenderTransform is ScaleTransform s) || s.IsFrozen) { Dots[k].RenderTransformOrigin = new Point(.5, .5); Dots[k].RenderTransform = s = new ScaleTransform(); }
+                    double lit = Math.Max(0, Math.Min(1, part - k)); double o = .3 + .7 * lit; if (!alive) { o = Math.Round(o, 1); if (Dots[k].Opacity != o) Dots[k].Opacity = o; if (Dots[k].RenderTransform != Transform.Identity) Dots[k].RenderTransform = Transform.Identity; continue; } Dots[k].Opacity = o; if (!(Dots[k].RenderTransform is ScaleTransform s) || s.IsFrozen) { Dots[k].RenderTransformOrigin = new Point(.5, .5); Dots[k].RenderTransform = s = new ScaleTransform(); }
                     double size = 1 + .16 * lit + .07 * Math.Sin((p - V.At) * 2.6 - k * .7); if (last < .6) size *= last > .3 ? 1 + (.6 - last) * .9 : Math.Max(0, last / .3) * 1.27; s.ScaleX = s.ScaleY = size; // gonflent, puis s'effacent juste avant la voix
                 }
             }
@@ -268,11 +268,14 @@ namespace Docks
         readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) }, let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; readonly Playhead head = new Playhead();
         Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; TimeSpan turned; bool drawing;
         /// <summary>
-        /// Windows redessine toute la fenêtre à chaque image. 0 : tout, le fond coule sans arrêt. 1 : les mots s'animent, le fond ne tourne qu'avec les lignes, s'il s'avère que le processeur peine.
+        /// 0 : tout, le fond coule sans arrêt, donc toute la fenêtre est redessinée. 1 : les mots s'animent, le fond ne tourne qu'avec les lignes ; s'il s'avère que le processeur peine.
         /// 2 : pas de vraie carte graphique, la ligne s'allume d'un bloc.
         /// </summary>
         static int level = Environment.GetEnvironmentVariable("DOCKS_CARTE") is string v && int.TryParse(v, out var n) ? n : RenderCapability.Tier >> 16 >= 2 ? 0 : 2; static readonly bool chosen = Environment.GetEnvironmentVariable("DOCKS_CARTE") != null; // choisi par les essais
-        static bool Rich => Anim.On && level < 2; TimeSpan spent; DateTime since;
+        /// <summary>En mode Jeu, plus rien ne bouge : la ligne change d'un coup, et tout le reste du PC est pour le jeu.</summary>
+        static bool Still => !Anim.On || Modes.Gaming; bool still; static bool Rich => !Still && level < 2;
+        static void Go(IAnimatable x, DependencyProperty p, double goal, int ms, int delay = 0, IEasingFunction f = null) => Anim.Glide(x, p, goal, Still ? 0 : ms, delay, f);
+        TimeSpan spent; DateTime since;
         /// <summary>Plus d'un demi-cœur pendant cinq secondes, c'est trop pour des paroles.</summary>
         void Watch()
         {
@@ -314,9 +317,9 @@ namespace Docks
             if (first || t != track)
             {
                 track = t; var k = t == null ? null : t.Artist + "\n" + t.Title; bool other = first || k != key; first = false; key = k; title.Text = t?.Title ?? ""; title.ToolTip = title.Text; artist.Text = t?.Artist ?? "";
-                if (other || t?.Art != shownArt) { art.Children.Clear(); var pic = Music.Picture(t, Cover, 14); if (t != null) Music.Keys(pic, t); art.Children.Add(pic); if (IsLoaded && other) Anim.Grow(pic, .86); }
+                if (other || t?.Art != shownArt) { art.Children.Clear(); var pic = Music.Picture(t, Cover, 14); if (t != null) Music.Keys(pic, t); art.Children.Add(pic); if (IsLoaded && other && !Still) Anim.Grow(pic, .86); }
                 bar.Children.Clear(); if (t != null) bar.Children.Add(Music.Buttons(t, 42)); tune.Visibility = times.Visibility = Visibility.Hidden;
-                double size = t == null || t.Playing ? 1 : .84; Anim.Glide(held, ScaleTransform.ScaleXProperty, size, 420, 0, Anim.Spring); Anim.Glide(held, ScaleTransform.ScaleYProperty, size, 420, 0, Anim.Spring); // en pause, la pochette recule
+                double size = t == null || t.Playing ? 1 : .84; Go(held, ScaleTransform.ScaleXProperty, size, 420, 0, Anim.Spring); Go(held, ScaleTransform.ScaleYProperty, size, 420, 0, Anim.Spring); // en pause, la pochette recule
                 if (other || t?.Art != shownArt || dark != Theme.Dark) Paint(t?.Art); if (other) Load();
             }
             else if (dark != Theme.Dark) Paint(shownArt);
@@ -357,7 +360,7 @@ namespace Docks
             {
                 var r = new Row(v, n++); rows.Add(r); stack.Children.Add(r); if (!song.Timed) { r.Size.ScaleX = r.Size.ScaleY = 1; continue; }
                 r.Cursor = Cursors.Hand; r.MouseLeftButtonUp += (s, e) => { if (!sync || track == null) return; handAt = DateTime.MinValue; head.Seek(track, Math.Max(0, v.At - Shift)); Tick(); };
-                r.MouseEnter += (s, e) => { if (sync && rows.IndexOf(r) != now) { r.Haze(0); Anim.Glide(r.Shell, OpacityProperty, .8, 160); } }; r.MouseLeave += (s, e) => Light(r, 220, 0);
+                r.MouseEnter += (s, e) => { if (sync && rows.IndexOf(r) != now) { r.Haze(0); Go(r.Shell, OpacityProperty, .8, 160); } }; r.MouseLeave += (s, e) => Light(r, 220, 0);
             }
             Fonts(); y = stage.ActualHeight * .5; foreach (var r in rows) r.At.Y = y; if (sync) Tick(); else Place(true, 60); // tout monte en place, une ligne après l'autre
         }
@@ -371,12 +374,13 @@ namespace Docks
         /// <summary>Toutes les lignes glissent à leur nouvelle place ; celles d'en dessous partent un peu après, comme tirées par la première.</summary>
         void Place(bool move, int lag = 34, int time = 640)
         {
+            if (Still) move = false;
             double high = stage.ActualHeight; if (high <= 0 || rows.Count == 0) return; int lead = Math.Max(0, now);
             double goal = !sync ? Math.Min(56, Math.Max(high - stack.ActualHeight - 60, hand == 0 ? 56 : hand)) : Free ? hand : high * Look - Above(rows[lead]), was = y; y = goal;
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i]; double a = Above(r), h = r.ActualHeight; bool seen = a + h + goal > -40 && a + goal < high + 40 || a + h + was > -40 && a + was < high + 40; int wait = move ? Math.Min(8, Math.Max(0, i - lead)) * lag : 0;
-                Anim.Glide(r.At, TranslateTransform.YProperty, goal, move && seen ? time : 0, wait, Soft); if (sync) { double k = i == now ? 1 : Row.Away; Anim.Glide(r.Size, ScaleTransform.ScaleXProperty, k, move && seen ? 420 : 0, 0, Soft); Anim.Glide(r.Size, ScaleTransform.ScaleYProperty, k, move && seen ? 420 : 0, 0, Soft); }
+                Go(r.At, TranslateTransform.YProperty, goal, move && seen ? time : 0, wait, Soft); if (sync) { double k = i == now ? 1 : Row.Away; Go(r.Size, ScaleTransform.ScaleXProperty, k, move && seen ? 420 : 0, 0, Soft); Go(r.Size, ScaleTransform.ScaleYProperty, k, move && seen ? 420 : 0, 0, Soft); }
                 Light(r, move && seen ? 420 : 0, move && lag > 34 ? wait : 0);
             }
         }
@@ -385,7 +389,7 @@ namespace Docks
             int i = rows.IndexOf(r); if (i < 0) return; bool on = sync && i == now;
             if (on && !r.Up && Rich) { r.Haze(0); r.Split(); foreach (var s in r.Sings) s.Show(flow); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } r.Lift(front); } // ses mots prennent la place du texte, aussi pâles que lui
             bool sang = !on && r.Up; if (sang) { if (ms > 0 && Above(r) + y > stage.ActualHeight * .08 && Above(r) + y < stage.ActualHeight * .7) Later(ms + wait, () => Calm(r)); else Calm(r); }
-            Anim.Glide(r.Shell, OpacityProperty, !sync ? .94 : on ? 1 : Free ? .6 : i < now ? .32 : Row.Dim, ms, wait, Soft); if (!sang && !r.Open) Mist(r); AutomationProperties.SetItemStatus(r.Body, i == now ? "chantée" : "");
+            Go(r.Shell, OpacityProperty, !sync ? .94 : on ? 1 : Free ? .6 : i < now ? .32 : Row.Dim, ms, wait, Soft); if (!sang && !r.Open) Mist(r); AutomationProperties.SetItemStatus(r.Body, i == now ? "chantée" : "");
         }
         async void Later(int ms, Action then) { await Task.Delay(ms); if (open == this) then(); }
         void Calm(Row r) { int i = rows.IndexOf(r); if (i < 0 || i == now) return; if (r.Dots != null) r.Breathe(r.V.At, true); r.Land(); Mist(r); }
@@ -404,10 +408,11 @@ namespace Docks
         void Tick()
         {
             if (song?.Timed != true || track == null || rows.Count == 0) return; var (at, end) = head.Read(track); if (end > 0 != sync) { sync = end > 0; now = -2; Place(true); } if (!sync) return;
+            if (still != Still) { still = Still; foreach (var x in rows) if (x.Up) x.Land(); Place(false); }
             double p = at + Shift + Early; int i = rows.FindLastIndex(r => r.V.At <= p); bool back = rolled && !Free; rolled = Free;
             if (i != now || back)
             {
-                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && Anim.On && level > 0) Anim.Glide(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
+                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && !Still && level > 0) Go(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
             }
             Watch(); Draw(at + Shift); var r = i < 0 ? null : rows[i]; Live(Rich && beat.IsEnabled && (level == 0 || r?.Dots != null || Singing));
         }
@@ -443,10 +448,10 @@ namespace Docks
                 void Layer(RotateTransform turning, double k, double off, double o)
                 {
                     var g = new TransformGroup(); g.Children.Add(new ScaleTransform(k, k, .5, .5)); g.Children.Add(new TranslateTransform(off, off * .6)); g.Children.Add(turning);
-                    var layer = new Border { Background = new ImageBrush(soft) { Stretch = Stretch.Fill, TileMode = TileMode.FlipXY, RelativeTransform = g }, Opacity = 0 }; Round(layer); behind.Children.Add(layer); Anim.Glide(layer, OpacityProperty, o, 700);
+                    var layer = new Border { Background = new ImageBrush(soft) { Stretch = Stretch.Fill, TileMode = TileMode.FlipXY, RelativeTransform = g }, Opacity = 0 }; Round(layer); behind.Children.Add(layer); Go(layer, OpacityProperty, o, 700);
                 }
             }
-            foreach (var x in old) Anim.Glide(x, OpacityProperty, 0, 700); if (old.Count > 0) { await Task.Delay(Anim.On ? 750 : 1); foreach (var x in old) behind.Children.Remove(x); }
+            foreach (var x in old) Go(x, OpacityProperty, 0, 700); if (old.Count > 0) { await Task.Delay(Still ? 1 : 750); foreach (var x in old) behind.Children.Remove(x); }
         }
         /// <summary>Une toute petite image très floue, étirée ensuite : bien plus léger qu'un vrai flou. Assez sombre, ou assez claire, pour qu'on lise dessus.</summary>
         static BitmapSource Blur(BitmapSource a, bool dark)

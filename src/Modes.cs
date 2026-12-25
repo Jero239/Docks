@@ -32,6 +32,8 @@ namespace Docks
         };
 
         public static Mode Active { get; private set; }
+        /// <summary>Le mode à la manette, même renommé.</summary>
+        public static bool Gaming => Active?.Glyph == "\uE7FC";
         // Pour revenir comme avant ; ce que l'utilisateur a changé entre-temps n'est pas défait.
         static readonly List<Func<Task>> undo = new List<Func<Task>>(); static bool busy;
         // La luminosité d'avant le mode, écran par écran : elle revient toujours, même baissée à la main entre-temps.
