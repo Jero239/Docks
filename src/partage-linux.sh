@@ -71,7 +71,7 @@ voit_gtk() { python3 -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require
 if ! voit_gtk && command -v apt-get >/dev/null 2>&1; then apt-get install -y -qq python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 || true; fi
 if voit_gtk; then
     mkdir -p /usr/local/bin /usr/local/share/applications
-    sed "s|@DOSSIER@|$point|" > "$appli" <<'FIN_APPLI'
+    sed "s|@DOSSIER@|$point|; s|@HOTE@|$hote|" > "$appli" <<'FIN_APPLI'
 @APPLI@
 FIN_APPLI
     chmod 755 "$appli"

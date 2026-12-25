@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Partage : le dossier commun avec le PC Windows. Un fichier glissé ici arrive là-bas."""
 import os
+import socket
 import sys
 import threading
 import time
@@ -13,6 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 DOSSIER = "@DOSSIER@"
 PC = "@PC@"
+HOTE = "@HOTE@"
 
 
 def libre(nom):
@@ -28,6 +30,7 @@ def libre(nom):
 def contenu():
     """Les fichiers du dossier, du plus récent au plus ancien ; None si le PC Windows ne répond pas."""
     try:
+        socket.create_connection((HOTE, 445), 3).close()  # Linux garde la liste en mémoire : elle ne prouve pas qu'il est là
         vus = []
         for f in os.scandir(DOSSIER):
             if f.name.startswith(".") or f.name.lower() in ("desktop.ini", "thumbs.db"):
