@@ -106,21 +106,26 @@ namespace Docks
     /// <summary>Où en est la lecture. Les lecteurs ne le disent que de temps en temps : entre deux, on compte.</summary>
     class Playhead
     {
-        TimeSpan pos; DateTimeOffset stamp; DateTime seen, jumped; double jump = -1;
+        TimeSpan pos; DateTimeOffset stamp; DateTime seen, jumped, asked; double jump = -1, start, end, rate; Track of;
         /// <summary>En secondes ; « end » vaut 0 si le lecteur ne dit rien.</summary>
         public (double at, double end) Read(Track t)
         {
             try
             {
-                var l = t.Session.GetTimelineProperties(); var i = t.Session.GetPlaybackInfo(); double end = (l.EndTime - l.StartTime).TotalSeconds; if (end <= 0) return (0, 0);
-                var now = DateTime.UtcNow; bool plays = i.PlaybackStatus == global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; double rate = plays ? i.PlaybackRate ?? 1 : 0; if (plays && rate <= 0) rate = 1;
-                if (l.Position != pos || l.LastUpdatedTime != stamp) { pos = l.Position; stamp = l.LastUpdatedTime; seen = now; }
+                var now = DateTime.UtcNow;
+                if (t != of || (now - asked).TotalMilliseconds > 300) // demander au lecteur coûte plus que compter
+                {
+                    of = t; asked = now; var l = t.Session.GetTimelineProperties(); var i = t.Session.GetPlaybackInfo(); start = l.StartTime.TotalSeconds; end = l.EndTime.TotalSeconds - start;
+                    bool plays = i.PlaybackStatus == global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; rate = plays ? i.PlaybackRate ?? 1 : 0; if (plays && rate <= 0) rate = 1;
+                    if (l.Position != pos || l.LastUpdatedTime != stamp) { pos = l.Position; stamp = l.LastUpdatedTime; seen = now; }
+                }
+                if (end <= 0) return (0, 0);
                 if (jump >= 0)
                 {
                     if (stamp.UtcDateTime <= jumped && (now - jumped).TotalSeconds < 2) return (Math.Min(end, jump + (now - jumped).TotalSeconds * rate), end); jump = -1;
                 }
                 double since = (now - stamp.UtcDateTime).TotalSeconds; if (since < 0 || since > end + 5) since = (now - seen).TotalSeconds;
-                return (Math.Max(0, Math.Min(end, (pos - l.StartTime).TotalSeconds + since * rate)), end);
+                return (Math.Max(0, Math.Min(end, pos.TotalSeconds - start + since * rate)), end);
             }
             catch (Exception) { return (0, 0); } // le lecteur vient de se fermer
         }
@@ -288,7 +293,7 @@ namespace Docks
             double p = at + Shift + Early; int i = rows.FindLastIndex(r => r.V.At <= p); bool back = rolled && !Free; rolled = Free;
             if (i != now || back)
             {
-                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && Anim.On) Anim.Glide(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 1100, 0, Soft); // les couleurs tournent un peu à chaque ligne : rien ne bouge entre deux
+                bool start = now == -2; now = i; Place(true, start ? 60 : 34); if (!start && !back && turnBack != null && Anim.On) Anim.Glide(turnBack, RotateTransform.AngleProperty, turnBack.Angle + 14, 640, 0, Soft); // les couleurs tournent avec les lignes, puis plus rien ne bouge jusqu'à la suivante
             }
             if (i >= 0 && rows[i].Dots is Ellipse[] d) { var v = rows[i].V; double part = (p - v.At) / Math.Max(.1, v.End - v.At) * 3; for (int k = 0; k < 3; k++) { double o = Math.Round(.3 + .7 * Math.Max(0, Math.Min(1, part - k)), 1); if (d[k].Opacity != o) d[k].Opacity = o; } }
         }
