@@ -110,7 +110,7 @@ namespace Docks
             try { var i = Shots.Load(file, 408); if (i.PixelHeight > i.PixelWidth * 2) { i = new System.Windows.Media.Imaging.CroppedBitmap(i, new Int32Rect(0, 0, i.PixelWidth, i.PixelWidth * 4 / 5)); i.Freeze(); } thumb.Source = i; /* une page entière : on n'en montre que le haut */ path = file; return true; } catch (Exception e) { Log.Write("Miniature de " + file, e); return false; }
         }
         bool Alive() { if (File.Exists(path)) return true; Dismiss(true); return false; }
-        void Edit() { if (!Alive()) return; if (film) { Reels.Show(DockWindow.Here, path); Dismiss(true); } else Editor.Open(path); }
+        void Edit() { if (!Alive()) return; if (film) Reels.Show(DockWindow.Here, path); else Editor.Open(path); }
         /// <summary>Le fichier a changé de nom.</summary>
         public static void Renamed(string old, string path) { foreach (var s in open) if (string.Equals(s.path, old, StringComparison.OrdinalIgnoreCase)) s.path = path; }
 

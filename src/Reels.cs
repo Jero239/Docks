@@ -67,12 +67,12 @@ namespace Docks
     class Reel
     {
         public string Path, Stamp, Game /*null : hors d'un jeu*/, Title, Note; public DateTime When; public long Bytes; public TimeSpan Length; public BitmapSource Image;
-        static readonly Regex Ours = new Regex(@"^(?:(?<what>Écran \d+), |(?<what>Dernières secondes|Enregistrement) )?\d{4}-\d\d-\d\d à \d\d\.\d\d\.\d\d", RegexOptions.Compiled);
+        static readonly Regex Ours = new Regex(@"^(?:(?<what>Écran \d+), |(?<what>Dernières secondes|Enregistrement) )?\d{4}-\d\d-\d\d à \d\d\.\d\d\.\d\d(?: \((?<copy>coupe|Discord)\))?(?: \d+)?", RegexOptions.Compiled);
         public Reel(FileInfo f, string root)
         {
             Path = f.FullName; Bytes = f.Length; When = f.LastWriteTime; Stamp = f.LastWriteTimeUtc.Ticks + "|" + f.Length; Game = string.Equals(f.DirectoryName, root, StringComparison.OrdinalIgnoreCase) ? null : f.Directory.Name;
             var name = System.IO.Path.GetFileNameWithoutExtension(f.Name); var m = Ours.Match(name); bool auto = m.Success && m.Length == name.Length; var day = Say(When);
-            Title = auto ? day : name; Note = string.Join("  ·  ", new[] { auto ? m.Groups["what"].Value.StartsWith("Écran") ? m.Groups["what"].Value : "" : day, $"{Math.Max(.1, Bytes / 1e6):0.0} Mo" }.Where(x => x != ""));
+            var copy = auto ? m.Groups["copy"].Value : ""; Title = copy == "coupe" ? "Coupe" : copy != "" ? "Pour " + copy : auto ? day : name; Note = string.Join("  ·  ", new[] { auto && copy == "" ? m.Groups["what"].Value.StartsWith("Écran") ? m.Groups["what"].Value : "" : day, $"{Math.Max(.1, Bytes / 1e6):0.0} Mo" }.Where(x => x != ""));
         }
         static string Say(DateTime t) { int d = (DateTime.Today - t.Date).Days; return (d == 0 ? "Aujourd'hui" : d == 1 ? "Hier" : t.ToString(t.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy", Day.French)) + t.ToString(" à HH:mm", Day.French); }
     }
@@ -116,7 +116,7 @@ namespace Docks
             var bar = new DockPanel { Height = 60 }; var tools = Ui.Bunch(Tool("\uE8B7", "Ouvrir le dossier", "folder", () => dock.OpenFile(Directory.CreateDirectory(game == "" || game == null ? Root : Path.Combine(Root, game)).FullName)), Tool("\uE713", "Réglages", "settings", () => Prefs.Open(dock, "keys")));
             tools.Margin = new Thickness(0, 0, Pad, 0); DockPanel.SetDock(tools, Dock.Right); bar.Children.Add(tools); bar.Children.Add(title); DockPanel.SetDock(bar, Dock.Top); shelf.Children.Add(bar);
             view.Content = wall; none.HorizontalAlignment = HorizontalAlignment.Center; none.IsHitTestVisible = false; var middle = new Grid(); middle.Children.Add(view); middle.Children.Add(none); shelf.Children.Add(middle); page.Children.Add(shelf); Frame(side, page);
-            view.SizeChanged += (s, e) => Fit(); view.ScrollChanged += (s, e) => { if (view.VerticalOffset > view.ScrollableHeight - 400) More(); }; soon.Tick += (s, e) => { soon.Stop(); Load(); };
+            view.SizeChanged += (s, e) => Fit(); view.ScrollChanged += (s, e) => { if (e.ViewportWidthChange != 0) Fit(); /* la barre de défilement vient de prendre sa place */ if (view.VerticalOffset > view.ScrollableHeight - 400) More(); }; soon.Tick += (s, e) => { soon.Stop(); Load(); };
             PreviewKeyDown += (s, e) =>
             {
                 if (Keyboard.FocusedElement is TextBox) return;
@@ -160,8 +160,8 @@ namespace Docks
             if (me != turn) return; if (busy) { soon.Stop(); soon.Start(); }
             bool same = l.SequenceEqual(all) && wall.Children.Count > 0; all = l; if (game != "" && !all.Any(r => r.Game == game)) game = "";
             if (!same) { Games_(); Wall(); }
-            if (film != null && !all.Any(r => Same(r.Path, film.Path)) && !busy) Back();
             if (wish != null && all.FirstOrDefault(r => Same(r.Path, wish)) is Reel want) { wish = null; Watch_(want); }
+            else if (film != null && !all.Any(r => Same(r.Path, film.Path)) && !busy) Back();
         }
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -277,7 +277,7 @@ namespace Docks
             strip.SizeChanged += (s, e) => Lay(); strip.MouseLeftButtonDown += Down; strip.MouseMove += (s, e) => { if (held != 0) Move(e.GetPosition(strip).X); else strip.Cursor = At(e.GetPosition(strip).X) == 3 ? Cursors.Arrow : Cursors.SizeWE; }; strip.MouseLeftButtonUp += (s, e) => strip.ReleaseMouseCapture(); strip.LostMouseCapture += (s, e) => { if (held == 0) return; held = 0; Play(again); };
 
             var under = Ui.Stack(reach, foot); under.Margin = new Thickness(22, 0, 22, 14); SetDock(under, Dock.Bottom); Children.Add(under);
-            var black = new Border { CornerRadius = new CornerRadius(Metric.Card), Background = Brushes.Black, Margin = new Thickness(22, 0, 22, 0) }; var stage = new Grid(); stage.Children.Add(black); m.Margin = black.Margin; stage.Children.Add(m); m.SizeChanged += (s, e) => m.Clip = new RectangleGeometry(new Rect(m.RenderSize), Metric.Card, Metric.Card); stage.MouseLeftButtonUp += (s, e) => Play(!playing); Children.Add(stage);
+            m.HorizontalAlignment = HorizontalAlignment.Center; m.VerticalAlignment = VerticalAlignment.Center; var stage = new Grid { Background = Brushes.Transparent, Margin = new Thickness(22, 0, 22, 0) }; stage.Children.Add(m); m.SizeChanged += (s, e) => m.Clip = new RectangleGeometry(new Rect(m.RenderSize), Metric.Card, Metric.Card); stage.MouseLeftButtonUp += (s, e) => Play(!playing); Children.Add(stage);
 
             m.MediaOpened += (s, e) => { if (gone || !m.NaturalDuration.HasTimeSpan) return; length = m.NaturalDuration.TimeSpan.TotalSeconds; from = 0; to = length; Lay(); Frames(); };
             m.MediaEnded += (s, e) => { m.Position = TimeSpan.FromSeconds(from); Play(false); }; m.MediaFailed += (s, e) => { if (gone) return; Log.Write("Clips : lecture impossible, " + e.ErrorException?.GetType().Name); Play(false); wait.Text = "Lecture impossible"; };
