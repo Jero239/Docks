@@ -833,7 +833,7 @@ Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = St
 }
 if ($Partie -in 0, 23) {
 # Les dernières secondes, gardées après coup : deux écrans (le même, vu deux fois), son compris
-Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = ''; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 $tmp = "$env:TEMP\Docks-dernieres-secondes"; function Journal { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -like '*ernières secondes*' } }
 Check 'éteint au départ' (-not (Test-Path $tmp)); Keys 0x11 0x12 0x52; Start-Sleep 2; $n0 = (Movies).Count; Check 'et le raccourci ne fait rien' ($n0 -eq $(if ($Partie) { 0 } else { 3 }))
 $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 5; "Processeur, éteint : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 5 * 100)) % d'un cœur"
@@ -853,6 +853,14 @@ foreach ($v in $m) {
   foreach ($groupe in (0..2), (3..5), (6..8)) { $trois = @($lu -like 'COULEUR*')[$groupe] | % { $c = ($_ -split ' ')[2] -split ',' | % { [int]$_ }; if (($c | Measure-Object -Maximum).Maximum -gt 180 -and @($c | ? { $_ -lt 80 }).Count -eq 2) { [array]::IndexOf([int[]]$c, [int]($c | Measure-Object -Maximum).Maximum) } } | Select-Object -Unique; Check "bonnes couleurs, au début, au milieu et à la fin" (@($trois).Count -ge 2) }
   if ($carte) { $son = [Ecoute]::Lire($v.FullName); "Son relu (secondes, % de temps audible, Hz) : $son ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }; Check 'avec le son du PC' ([math]::Abs($q[0] - $s) -le 1 -and $q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12); Check 'sans accroc' ([Ecoute]::Accrocs.Count -eq 0) }
 }
+# En jeu : la vidéo se montre par-dessus, s'en va toute seule, et revient après
+Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue
+function Rangees { @($A::RootElement.FindAll($T::Children, (New-Object Windows.Automation.AndCondition $c1, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'capture'))) | ? { -not $_.Current.IsOffscreen }).Count }
+function En-Jeu { $j = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $f.BackColor = [Drawing.Color]::DarkGreen; $f.TopMost = $true; [void]$f.ShowDialog()'; $t0 = Get-Date; do { Start-Sleep -Milliseconds 200; $j.Refresh() } until ($j.MainWindowHandle -ne 0 -or ((Get-Date) - $t0).TotalSeconds -gt 15); Click-At 700 500; $j }
+$avant = Rangees; $jeu = En-Jeu; Start-Sleep 3; Check 'en jeu : le dock et les vidéos rangées sont cachés' (-not (Tile 'settings') -and (Rangees) -eq 0); $n0 = (Movies).Count
+Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Rangees) -lt 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; "Montrée en $([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s"; Start-Sleep 1; Shot 'S99-en-jeu'; Check 'en jeu : les deux nouvelles se montrent' ((Rangees) -eq 2 -and (Movies).Count -eq $n0 + 2); Check 'sans faire venir le dock' (-not (Tile 'settings'))
+$t0 = Get-Date; while ((Rangees) -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; $s = ((Get-Date) - $t0).TotalSeconds; "Parties après $([math]::Round($s, 1)) s"; Check 'puis s''en vont toutes seules' ($s -ge 4 -and $s -lt 12); Stop-Process -Id $jeu.Id -Force; Start-Sleep 3; Shot 'S9A-apres-jeu'; Check 'après le jeu : tout revient' ((Rangees) -eq [math]::Min(4, $avant + 2) -and [bool](Tile 'settings'))
+Ouvrir 'keys'; Click-Reglage 'Montrer la vidéo pendant un jeu'; Fermer; $jeu = En-Jeu; Start-Sleep 3; $n0 = (Movies).Count; Keys 0x11 0x12 0x52; Start-Sleep 5; Check 'réglage coupé : gardées sans se montrer' ((Movies).Count -eq $n0 + 2 -and (Rangees) -eq 0); Stop-Process -Id $jeu.Id -Force; Start-Sleep 2; Ouvrir 'keys'; Click-Reglage 'Montrer la vidéo pendant un jeu'; Fermer
 # Coupé : plus rien ne tourne, plus rien ne reste
 Ouvrir 'keys'; Click-Reglage 'Enregistrer en continu'; Start-Sleep 3; Fermer; Check 'coupé : le dossier temporaire est vidé' (-not (Test-Path $tmp)); Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; $env:DOCKS_ECRANS = ''
 }

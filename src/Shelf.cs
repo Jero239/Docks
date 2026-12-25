@@ -21,13 +21,14 @@ namespace Docks
         public static Action<System.Windows.Media.Imaging.BitmapSource> Read;
 
         /// <param name="poster">Pour une vidéo : sa première image, et « note » sa durée et sa taille.</param>
-        public static void Add(string path, System.Windows.Media.Imaging.BitmapSource poster = null, string note = null)
+        /// <param name="visit">Se montre un moment même pendant un jeu.</param>
+        public static void Add(string path, System.Windows.Media.Imaging.BitmapSource poster = null, string note = null, bool visit = false)
         {
             try
             {
                 foreach (var o in open.Where(o => o.path == path || !File.Exists(o.path)).ToList()) o.Dismiss(false);
                 while (open.Count >= 4 || open.Count > 0 && (open.Count + 1) * (open[0].High + 8) > System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(Corner().right - 1, Corner().bottom - 1)).WorkingArea.Height * .8) open[0].Dismiss(shown);
-                var s = new Shelf(path, poster, note); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) s.Reveal(false);
+                var s = new Shelf(path, poster, note); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) { if (visit) s.Visit(Settings.Current.ToastTime); else s.Reveal(false); }
             }
             catch (Exception e) { Log.Write("Capture illisible : " + path, e); }
         }

@@ -137,6 +137,22 @@ namespace Docks
         void End() { backdrop.Show(false); Close(); backdrop.Dispose(); }
 
         /// <summary>Cachée pendant un jeu, puis remise à sa place.</summary>
-        public void Reveal(bool on) { if (closing) return; if (on) Show(); else Hide(); backdrop.Show(on); if (on) Put(); }
+        public void Reveal(bool on)
+        {
+            if (closing) return; if (!on) { Hide(); backdrop.Show(false); } // cachée d'abord : sa remise en place ne se voit pas
+            if (visit != null) { visit.Stop(); visit = null; Unseen(false); BeginAnimation(Shift, null); BeginAnimation(OpacityProperty, null); SetValue(Shift, 0.0); Opacity = 1; backdrop.SetOpacity(1); }
+            if (on) { Show(); backdrop.Show(true); Put(); }
+        }
+        System.Windows.Threading.DispatcherTimer visit;
+        /// <summary>Montrée quelques secondes par-dessus le jeu, puis cachée jusqu'à ce qu'il se termine. La souris dessus la retient.</summary>
+        protected void Visit(double seconds)
+        {
+            Unseen(true); visit = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) }; var mine = visit;
+            visit.Tick += (s, e) => { if (closing || visit != mine) { mine.Stop(); return; } if (IsMouseOver) { mine.Interval = TimeSpan.FromSeconds(1); return; } mine.Stop(); Slide(Away, 0, 260, EasingMode.EaseIn, () => { if (visit == mine) Reveal(false); }); };
+            visit.Start();
+        }
+        /// <summary>Absente des images de l'écran : la prochaine vidéo du jeu ne la montrera pas.</summary>
+        protected void Unseen(bool on) { if (Environment.GetEnvironmentVariable("DOCKS_SHOW_BAR") != null) return; /* la variable sert aux essais, pour la voir */ foreach (var h in new[] { hwnd, backdrop.Hwnd }) SetWindowDisplayAffinity(h, on ? 0x11u : 0); }
+        [System.Runtime.InteropServices.DllImport("user32")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
     }
 }
