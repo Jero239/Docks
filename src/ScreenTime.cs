@@ -109,7 +109,7 @@ namespace Docks
         public static UIElement Chart(string app, int chosen, double high, Action<int> pick = null)
         {
             var days = Week; var v = days.Select(d => Total(d, app)).ToArray(); double top = v.Max(), step = new[] { 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720 }.Select(x => x * 60.0).First(x => 2 * x >= Math.Min(top, 86400)); top = pick == null ? Math.Max(top, 60) : 2 * step;
-            var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(high) }); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); foreach (var _ in days) g.ColumnDefinitions.Add(new ColumnDefinition());
+            var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(high + (pick == null ? 0 : 10)) /* la place du chiffre d'en haut */ }); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); foreach (var _ in days) g.ColumnDefinitions.Add(new ColumnDefinition());
             if (pick != null)
             {
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
@@ -125,7 +125,7 @@ namespace Docks
                 var name = Ui.Text(days[i].ToString(pick == null ? "ddd" : "ddd d", Day.French).Substring(0, pick == null ? 1 : days[i].ToString("ddd d", Day.French).Length).Replace(".", ""), pick == null ? 10 : 11, pick != null && chosen == i, pick != null && chosen == i ? "Fg" : "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, pick == null ? 3 : 6, 0, 0); Grid.SetRow(name, 1);
                 Grid.SetColumn(name, i); g.Children.Add(name); if (pick == null) { Grid.SetColumn(bar, i); g.Children.Add(bar); continue; }
                 bar.Width = 28; var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
-                var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
+                var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 1), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Bottom, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
                 AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, "time-day-" + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); g.Children.Add(b);
             }
             return g;
@@ -162,7 +162,7 @@ namespace Docks
                 var total = Ui.Text(ScreenTime.Say(sum), 26, true); total.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); AutomationProperties.SetAutomationId(total, "time-total"); var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(total);
                 if (week && used > 1) line.Children.Add(Ui.Text(ScreenTime.Say(sum / used) + " par jour", 13, false, "Fg2").With(t => { t.VerticalAlignment = VerticalAlignment.Bottom; t.Margin = new Thickness(10, 0, 0, 5); }));
                 var pick = new Segments(new[] { "Jour", "Semaine" }, week ? 1 : 0, i => { week = i == 1; Fill(); }, n => (n, "time-" + n), 14); pick.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(pick, System.Windows.Controls.Dock.Right);
-                var head = new DockPanel { Margin = new Thickness(0, 0, 0, 16) }; head.Children.Add(pick); head.Children.Add(Ui.Stack(cap, line));
+                var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) }; head.Children.Add(pick); head.Children.Add(Ui.Stack(cap, line));
                 var chart = Ui.Stack(head, ScreenTime.Chart(only, week ? -1 : day, 130, i => { week = false; day = i; Fill(); })); chart.Margin = new Thickness(14, 12, 6, 12);
                 var rows = apps.Take(more ? apps.Count : Few).Select(a => (UIElement)ScreenTime.Line(a, apps[0].Seconds, a.Name == only, () => { only = only == a.Name ? null : a.Name; Fill(); })).ToList(); if (!more && apps.Count > Few) rows.Add(Way(null, "Tout afficher", () => { more = true; Fill(); }, Ui.Text((apps.Count - Few).ToString(), 13, false, "Fg2")));
                 host.Child = Ui.Stack(Group(null, chart), rows.Count == 0 ? null : Group("Applications", rows.ToArray()),
