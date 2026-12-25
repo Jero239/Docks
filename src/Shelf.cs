@@ -28,7 +28,7 @@ namespace Docks
             {
                 foreach (var o in open.Where(o => o.path == path || !File.Exists(o.path)).ToList()) o.Dismiss(false);
                 while (open.Count >= 4 || open.Count > 0 && (open.Count + 1) * (open[0].High + 8) > System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(Corner().right - 1, Corner().bottom - 1)).WorkingArea.Height * .8) open[0].Dismiss(shown);
-                var s = new Shelf(path, poster, note); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) { if (visit) s.Visit(Settings.Current.ToastTime); else s.Reveal(false); }
+                var s = new Shelf(path, poster, note); open.Add(s); var c = Corner(); s.Appear(c.right, c.bottom - 200, Arrange); if (!shown) { if (visit) s.Visit(Settings.Current.ToastTime); else s.Reveal(false); } else clock.Start();
             }
             catch (Exception e) { Log.Write("Capture illisible : " + path, e); }
         }
@@ -68,9 +68,20 @@ namespace Docks
             var x = Raw(a); var y = Raw(b); long off = 0; for (int i = 0; i < x.Length; i++) off += Math.Abs(x[i] - y[i]); return off < x.Length / 50;
         }
 
+        // Sans qu'on y touche, chacune repart après le temps choisi. La souris sur l'une d'elles, ou un fichier qu'on glisse, les retient toutes ; pendant un jeu, le temps ne compte pas.
+        readonly System.Diagnostics.Stopwatch idle = System.Diagnostics.Stopwatch.StartNew(); static bool dragged;
+        static readonly System.Windows.Threading.DispatcherTimer clock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        static Shelf() => clock.Tick += (s, e) =>
+        {
+            if (open.Count == 0 || !shown) { clock.Stop(); return; }
+            if (dragged || open.Any(o => o.IsMouseOver)) { Fresh(); return; }
+            foreach (var o in open.Where(o => o.idle.Elapsed.TotalSeconds >= Settings.Current.ShotTime).ToList()) o.Dismiss(true);
+        };
+        static void Fresh() { foreach (var o in open) o.idle.Restart(); }
+
         public static bool Any => open.Count > 0;
         public static void Clear() { foreach (var s in open.ToArray()) s.Dismiss(false); }
-        public static void Shown(bool on) { shown = on; Loose.Reveal(on); foreach (var s in open) s.Reveal(on); }
+        public static void Shown(bool on) { if (on && !shown) { Fresh(); clock.Start(); } shown = on; Loose.Reveal(on); foreach (var s in open) s.Reveal(on); }
         public static void Arrange() { if (open.Count == 0) return; var (right, bottom) = Corner(); int y = bottom; for (int i = open.Count - 1; i >= 0; i--) { y -= open[i].High; open[i].MoveTo(right, y); y -= (int)(8 * open[i].k); } }
         protected override bool Swipes => true;
         /// <summary>Poussée vers la droite puis emmenée ailleurs : c'est le fichier qu'on voulait glisser.</summary>
@@ -118,7 +129,7 @@ namespace Docks
         void Drag()
         {
             if (!Alive()) return;
-            var done = DragDropEffects.None; Opacity = .5; try { done = Dragging.File(this, path, thumb.Source, DragDropEffects.Copy); } finally { Opacity = 1; }
+            var done = DragDropEffects.None; Opacity = .5; dragged = true; try { done = Dragging.File(this, path, thumb.Source, DragDropEffects.Copy); } finally { Opacity = 1; dragged = false; }
             if (done != DragDropEffects.None) Dismiss(true);
         }
     }

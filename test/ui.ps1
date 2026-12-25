@@ -2,6 +2,7 @@
 # -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 8 : modes et étagère ; 9 : vidéo ; 0 : tout.
 # -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
 param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
+if ($Partie -in 0, 5, 9, 12, 23) { $env:DOCKS_VIGNETTES = 600 } # elles attendent la fin des essais ; leur départ s'essaie à part
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -510,7 +511,12 @@ Copy-Item $f1.FullName "$cap\A coller.png"; Start-Sleep 3; $n0 = @(Win 'capture'
 $im = [Drawing.Image]::FromFile($f1.FullName); [Windows.Forms.Clipboard]::SetImage($im); $im.Dispose(); $w = Derniere; $q = $w.Current.BoundingRectangle; [Slide]::Watch([IntPtr]$w.Current.NativeWindowHandle); Keys 0x11 0x56; Start-Sleep 4; "Captures : $n0 puis $(@(Win 'capture').Count) ; glissée de $($q.X) à $([Slide]::Far)"; Check 'coller une capture la fait partir' (@(Win 'capture').Count -eq $n0 - 1); Check 'en glissant à droite' ([Slide]::Gone -and [Slide]::Far -gt $q.X + 60)
 # Icônes sans fond
 Ouvrir 'look'; Click-Named 'Fond derrière les icônes'; Start-Sleep 1; Shot '50-sans-fond'; Click-Named 'Fond derrière les icônes'
-Click-Tile 'set-keys'; Click-Reglage "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Reglage "Captures d'écran (Win + Maj + S)"; Fermer
+Click-Tile 'set-keys'; Click-Reglage "Captures d'écran (Win + Maj + S)"; Start-Sleep 1; Check 'réglage coupé : plus de captures rangées' (@(Win 'capture').Count -eq 0); Click-Reglage "Captures d'écran (Win + Maj + S)"
+# Sans qu'on y touche, elles s'en vont seules ; la souris dessus les retient
+Regler 'Captures et vidéos affichées' 5; Shot '5G-duree-captures'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null
+Copy-Item $f1.FullName "$cap\Seule.png"; Start-Sleep 3; Check 'elle se range' (@(Win 'capture').Count -eq 1); $b = (Derniere).Current.BoundingRectangle; [Slide]::Watch([IntPtr](Derniere).Current.NativeWindowHandle); Start-Sleep 6
+"Partie seule : jusqu'à $([Slide]::Far)"; Check 'sans rien faire, elle part au bout du temps choisi' (@(Win 'capture').Count -eq 0); Check 'en glissant à droite, elle aussi' ([Slide]::Gone -and [Slide]::Far -gt $b.X + 60); Check 'son fichier reste, lui' (Test-Path "$cap\Seule.png")
+Copy-Item $f1.FullName "$cap\Tenue.png"; Start-Sleep 2; $c = Center (Derniere); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 9; Check 'la souris dessus la retient' (@(Win 'capture').Count -eq 1); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 8; Check 'puis elle part' (@(Win 'capture').Count -eq 0)
 # Notification qui repart vers la droite
 Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 1000) | Out-Null
 Add-Type 'using System; using System.Runtime.InteropServices; public static class G { [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rr, Bb; } [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out R r); public static int Far(IntPtr h) { R r; int m = 0; var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 15000 && GetWindowRect(h, out r)) { m = Math.Max(m, r.L); System.Threading.Thread.Sleep(5); } return m; } }'
@@ -1143,6 +1149,7 @@ Glide $x0 $y0 ($x0 + 50) $y0; Start-Sleep 1; Check 'notification à peine pouss�
 Glide $x0 $y0 ($x0 + 180) $y0 '2A-pousser-notification'; Start-Sleep 1; "Notification poussée : de $($q.X) à $([Slide]::Far)"; Check 'poussée plus loin, elle glisse dehors' ([Slide]::Gone -and -not (Toast-On) -and [Slide]::Far -gt $q.X + 200)
 Ouvrir 'notifs'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 10; Check 'la notification s''en va seule' (-not (Toast-On))
 # Durée choisie : courte, puis longue
+Check 'les captures partent après 20 s, sauf autre choix' ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).ShotTime -eq 20)
 Ouvrir 'notifs'; Regler 'Durée d''affichage' 2; Shot 'S1G-duree-notifications'; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3; Check 'réglée sur 2 s, elle part vite' (-not (Toast-On))
 Ouvrir 'notifs'; Regler 'Durée d''affichage' 20; Click-Row 'Voir un exemple*'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 9; Check 'réglée sur 20 s, elle reste' (Toast-On); Ouvrir 'notifs'; Regler 'Durée d''affichage' 8; Fermer; Start-Sleep 12
 
