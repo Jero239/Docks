@@ -26,6 +26,8 @@
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.22621.755" />
     <!-- Sert à compiler seulement : .NET Framework fournit déjà cette façade à l'exécution. -->
     <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="runtime" PrivateAssets="all" />
+    <EmbeddedResource Include="partage-linux.sh" LogicalName="partage-linux.sh" />
+    <EmbeddedResource Include="partage-linux.py" LogicalName="partage-linux.py" />
     <Reference Include="System.Data" />
     <Reference Include="System.Management" />
     <Reference Include="System.Security" />

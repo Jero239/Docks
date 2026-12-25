@@ -31,6 +31,8 @@ namespace Docks
 
             if (e.Args.Contains(FolderIcons.All) || e.Args.Contains(FolderIcons.None)) { FolderIcons.Admin(e.Args.Contains(FolderIcons.All)); Shutdown(); return; }
 
+            if (e.Args.Contains(Share.On_) || e.Args.Contains(Share.Off_)) { Shutdown(Share.Admin(e.Args)); return; }
+
             bool again = Revive.Asked(e.Args);
             bool updated = e.Args.Contains("--updated");
             if (!again && Updater.Better() is string better)

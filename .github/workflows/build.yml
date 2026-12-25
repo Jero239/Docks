@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        partie: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
       - name: Compiler
@@ -43,9 +43,21 @@ jobs:
             src/bin/Release/net48/Docks.exe
             captures/*.png
 
+  # Le fichier que le dock donne pour un PC Linux, contre un vrai partage.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Partage et appli Linux
+        run: bash test/linux.sh
+      - name: Images
+        if: always()
+        run: for i in captures/*.png; do [ ! -f "$i" ] || echo "IMG $(basename "$i" .png) $(convert "$i" -quality 85 jpg:- | base64 -w0)"; done
+
   # Publie une version dès que son numéro (Version, dans Docks.csproj) est nouveau et que tous les essais ont réussi.
   publier:
-    needs: windows
+    needs: [windows, linux]
     if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     permissions:

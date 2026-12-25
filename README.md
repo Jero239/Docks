@@ -42,6 +42,7 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 | Bulle du volume | Quand le son change (touches, molette du casque, autre application, Voicemeeter), une bulle montre le niveau, avec un casque ou un haut-parleur selon la sortie. Sa barre se règle à la souris. *Réglages › Raccourcis et captures › Son* : la couper, ou choisir son symbole |
 | Bulle de la luminosité | `Maj` avec les touches du volume, ou `Maj` avec la molette sur *Paramètres*, règle l'écran où est la souris et montre la même bulle, avec un soleil |
 | Touches changées | *Réglages › Touches* : on appuie sur une touche, puis on choisit ce qu'elle fait (musique, son, micro, luminosité, fenêtres, ouvrir une application, une autre touche, ou rien). En jeu, une touche n'en imite jamais une autre |
+| Dossier partagé | *Réglages › Partage* : un dossier de ce PC, ouvert depuis un PC Linux du même réseau. « Fichier pour Linux » donne `partage-linux.sh`, à lancer une fois là-bas (`sh partage-linux.sh`, ou `--enlever`) : le dossier s'y ouvre ensuite tout seul, dans `~/Partage`. Il a son propre compte Windows, `docks-partage`, sans droit d'ouvrir une session ; éteindre l'interrupteur enlève tout, sauf les fichiers |
 | Toujours au premier plan | Clic droit sur une appli ouverte, ou avec une touche changée : sa fenêtre reste au-dessus des autres |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
 | Veille et arrêt | Veille, écran éteint, verrouiller, redémarrer, éteindre |

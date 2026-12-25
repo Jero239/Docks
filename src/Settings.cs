@@ -68,6 +68,8 @@ namespace Docks
         [DataMember] public bool Loud = true, LightKeys = true; [DataMember] public int LoudIcon;
         /// <summary>Les touches changées : ce qu'elles font à la place de leur rôle habituel.</summary>
         [DataMember(EmitDefaultValue = false)] public List<KeyRule> Keymap;
+        /// <summary>Le mot de passe du dossier partagé, chiffré pour cet utilisateur de ce PC.</summary>
+        [DataMember(EmitDefaultValue = false)] public string ShareKey;
         /// <summary>Secondes pendant lesquelles une notification reste affichée.</summary>
         [DataMember] public double ToastTime = 8;
         /// <summary>Les cases des docks ne se déplacent plus et ne se retirent plus en les glissant.</summary>

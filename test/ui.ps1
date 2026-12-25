@@ -1480,6 +1480,24 @@ Start-Sleep 6; Click-At 700 500; Start-Sleep 2; Check 'en jeu : pas de dock' (-n
 Ouvrir 'remap'; Click-Row 'Volume plus'; Start-Sleep 1; Click-Row 'Remettre comme avant'; Start-Sleep 1; Shot 'S92L-remise'; Check 'une touche de moins' ((Regles).Count -eq 4); Fermer; [void](Boutons); Keys 0xAF; Check 'volume plus redevient le volume' ((Boutons) -eq '')
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Ouvrir 'remap'; Shot 'S92M-clair'; Click-Row 'Volume moins'; Start-Sleep 1; Shot 'S92N-clair-une'; Fermer; Stop-Process $lect
 }
+if ($Partie -in 0, 20) {
+# Dossier partagé avec un autre PC
+$t9 = "$env:USERPROFILE\Partage"; $lf = "$env:USERPROFILE\Downloads\partage-linux.sh"
+Ouvrir 'share'; Shot 'S93A-partage-eteint'; Check 'éteint au départ' (-not (Get-SmbShare Docks -ErrorAction SilentlyContinue)); Click-Named 'Dossier partagé'; $n = 0; while (-not (Get-SmbShare Docks -ErrorAction SilentlyContinue) -and $n++ -lt 60) { Start-Sleep 1 }; "Partagé en $n s"; Start-Sleep 4; Shot 'S93B-partage'
+Check 'le dossier est partagé' ((Get-SmbShare Docks).Path -eq $t9); $q = @(Get-SmbShareAccess Docks); $q | % { "Accès : $($_.AccountName) $($_.AccessRight)" }; Check 'à un seul compte' ($q.Count -eq 1 -and $q[0].AccountName -like '*\docks-partage' -and $q[0].AccessRight -eq 'Change')
+Check 'ce compte n''est d''aucun groupe' (-not (Get-LocalGroup | ? { (net localgroup $_.Name) -contains 'docks-partage' })); $r = Get-NetFirewallRule -Name Docks-Partage; Check 'réseau de la maison seulement' ("$($r.Profile)" -eq 'Private' -and "$(($r | Get-NetFirewallAddressFilter).RemoteAddress)" -eq 'LocalSubnet')
+Click-Row 'Fichier pour Linux'; Start-Sleep 2; Shot 'S93C-fichier'; $brut = [IO.File]::ReadAllText($lf); Check 'le fichier pour Linux est prêt' ($brut -match "pc='$env:COMPUTERNAME'; ip='\d+\.\d+\.\d+\.\d+'; cle='(\w{20})'" -and -not $brut.Contains("`r") -and $brut.StartsWith('#!/bin/sh') -and $brut -notmatch '@(PC|IP|CLE|APPLI)@'); $cle = $Matches[1]
+& "$env:ProgramFiles\Git\bin\bash.exe" -n ($lf -replace '\\', '/'); Check 'et il se lit' ($LASTEXITCODE -eq 0)
+# L'autre PC : le même compte, par le réseau
+$po = "\\127.0.0.1\Docks"; net use $po $cle /user:$env:COMPUTERNAME\docks-partage 2>&1 | Out-Host; Set-Content "$po\été.txt" 'de Linux'; Check 'ce qu''il écrit arrive ici' ((Get-Content "$t9\été.txt") -eq 'de Linux')
+$b9 = "$env:USERPROFILE\Desktop\deplace"; New-Item -ItemType Directory "$b9\sous" -Force | Out-Null; Set-Content "$b9\sous\a.txt" 'dossier'; Set-Content "$env:USERPROFILE\Desktop\seul.txt" 'fichier'; Move-Item $b9 $t9; Move-Item "$env:USERPROFILE\Desktop\seul.txt" $t9; Start-Sleep 3
+icacls "$t9\seul.txt" | Out-Host; Check 'un fichier déplacé ici s''ouvre là-bas' ((Get-Content "$po\seul.txt") -eq 'fichier'); Check 'un dossier aussi' ((Get-Content "$po\deplace\sous\a.txt") -eq 'dossier')
+net use $po /delete /y 2>&1 | Out-Host; net use '\\127.0.0.1\C$' $cle /user:$env:COMPUTERNAME\docks-partage 2>&1 | Out-Host; Check 'il ne voit rien d''autre' ($LASTEXITCODE -ne 0)
+Click-Row 'Mot de passe'; Start-Sleep -Milliseconds 400; Shot 'S93D-copie'; Check 'le mot de passe se copie' ((Get-Clipboard -Raw) -eq $cle); Check 'sans aller dans l''historique' ([Windows.Forms.Clipboard]::ContainsData('ExcludeClipboardContentFromMonitorProcessing')); Set-Clipboard 'rien'
+Fermer; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Ouvrir 'share'; Shot 'S93E-clair'
+Click-Named 'Dossier partagé'; $n = 0; while ((Get-LocalUser docks-partage -ErrorAction SilentlyContinue) -and $n++ -lt 60) { Start-Sleep 1 }; Start-Sleep 3; Shot 'S93F-clair-eteint'
+Check 'éteint, plus rien n''est partagé' (-not (Get-SmbShare Docks -ErrorAction SilentlyContinue) -and -not (Get-LocalUser docks-partage -ErrorAction SilentlyContinue) -and -not (Get-NetFirewallRule -Name Docks-Partage -ErrorAction SilentlyContinue)); Check 'et les fichiers restent' (Test-Path "$t9\été.txt"); Fermer
+}
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
