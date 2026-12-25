@@ -670,7 +670,7 @@ namespace Docks
             if (Recorder.Replay.Busy) return; if (InPlay) System.Media.SystemSounds.Asterisk.Play(); // un jeu peut tout recouvrir : un son dit que c'est noté
             try
             {
-                var got = await Recorder.Replay.Keep(Reels.Folder(Playing.Now())); if (got.Count == 0) { Notify(() => Toast.Badge("\uE783", "Red"), "Rien à garder pour l'instant", "L'enregistrement vient de commencer. Réessaie dans quelques secondes."); return; }
+                var at = DateTime.Now; var dir = Reels.Folder(Playing.Now(), at); var got = await Recorder.Replay.Keep(dir, at); if (got.Count == 0) { Reels.Tidy(dir); Notify(() => Toast.Badge("\uE783", "Red"), "Rien à garder pour l'instant", "L'enregistrement vient de commencer. Réessaie dans quelques secondes."); return; }
                 foreach (var film in got) Shelf.Add(film.Path, film.Poster, $"{RecordBar.Length(film.Length)}  ·  {Math.Max(.1, new System.IO.FileInfo(film.Path).Length / 1e6):0.0} Mo", S.ReplayShow && hiddenForGame);
             }
             catch (Exception e) { Log.Write("Dernières secondes", e); }

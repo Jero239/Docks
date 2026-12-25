@@ -460,7 +460,7 @@ namespace Docks
             return Native.SHQueryRecycleBin(null, ref i) == 0 ? i.count : 0;
         }
         public static void Empty() => Task.Run(() => Native.SHEmptyRecycleBin(IntPtr.Zero, null, 7));
-        public static void Put(string[] files) => Task.Run(() =>
+        public static Task Put(string[] files) => Task.Run(() =>
         {
             // AllDialogs : même comportement que l'Explorateur, qui prévient si un fichier ne peut qu'être supprimé définitivement.
             foreach (var f in files)

@@ -65,7 +65,7 @@ namespace Docks
 
             /// <summary>Écrit les dernières secondes : une vidéo par écran. Vide si rien n'a pu l'être.</summary>
             /// <param name="dir">Le dossier où elles vont.</param>
-            public static Task<List<Movie>> Keep(string dir)
+            public static Task<List<Movie>> Keep(string dir, DateTime at)
             {
                 var got = new List<Movie>(); if (!On || Interlocked.CompareExchange(ref saving, 1, 0) != 0) return Task.FromResult(got); long now = Now(); var all = eyes.ToList(); var pcm = new[] { (track: sound, gain: Settings.Current.ReplayPc), (track: voice, gain: Settings.Current.ReplayVoice) }.Where(t => t.track != null).ToList(); // réglés ici : le volume vaut aussi pour ce qui est déjà en réserve
                 return Task.Run(() =>
@@ -73,7 +73,7 @@ namespace Docks
                     try
                     {
                         Thread.Sleep(300); // les dernières images sortent de l'encodeur
-                        var name = DateTime.Now.ToString("yyyy-MM-dd à HH.mm.ss");
+                        var name = at.ToString("yyyy-MM-dd à HH.mm.ss");
                         foreach (var e in all) try { var m = e.Save(now, pcm, dir, all.Count > 1 ? $"Écran {e.What.Item3}, {name}" : "Dernières secondes " + name); if (m != null) got.Add(m); } catch (Exception x) { Log.Write("Dernières secondes de l'écran " + e.What.Item3, x); }
                     }
                     finally { saving = 0; }

@@ -66,30 +66,67 @@ namespace Docks
     /// <summary>Une vidéo gardée.</summary>
     class Reel
     {
-        public string Path, Stamp, Game /*null : hors d'un jeu*/, Title, Note; public DateTime When; public long Bytes; public TimeSpan Length; public BitmapSource Image;
-        static readonly Regex Ours = new Regex(@"^(?:(?<what>Écran \d+), |(?<what>Dernières secondes|Enregistrement) )?\d{4}-\d\d-\d\d à \d\d\.\d\d\.\d\d(?: \((?<copy>coupe|Discord)\))?(?: \d+)?", RegexOptions.Compiled);
+        public string Path, Stamp, Game /*null : hors d'un jeu*/, Title, Note; public DateTime When /*gardée à*/; public long Bytes; public TimeSpan Length; public BitmapSource Image;
+        /// <summary>La capture dont elle fait partie : celles d'une même capture ont la même, une par écran, avec leurs coupes.</summary>
+        public string Set; public string Named /*le dossier a été renommé à la main*/, Short, Weight; public bool Plain /*comme elle a été filmée*/; public DateTime Taken; public readonly DateTime Written;
+        const string Clock = "yyyy-MM-dd HH.mm.ss"; static readonly CultureInfo Any = CultureInfo.InvariantCulture;
+        static readonly Regex Ours = new Regex(@"^(?:(?<what>Écran \d+), |(?<what>Dernières secondes|Enregistrement|Vidéo) )?(?<day>\d{4}-\d\d-\d\d) à (?<time>\d\d\.\d\d\.\d\d)(?: \((?<copy>coupe|Discord)\))?(?: \(?\d+\)?)?", RegexOptions.Compiled);
+        static readonly Regex Moment = new Regex(@"^(?<time>\d\d\.\d\d\.\d\d)(?: (?<game>.+))?$", RegexOptions.Compiled);
+        public static bool IsDay(string folder) => DateTime.TryParseExact(folder, "yyyy-MM-dd", Any, DateTimeStyles.None, out _); public static bool IsMoment(string folder) => Moment.IsMatch(folder);
+        /// <summary>Le dossier d'une capture : la date, puis l'heure et le jeu.</summary>
+        public static string Place(DateTime at, string game) => System.IO.Path.Combine(at.ToString("yyyy-MM-dd", Any), (at.ToString(@"HH\.mm\.ss", Any) + " " + game).Trim());
+
         public Reel(FileInfo f, string root)
         {
-            Path = f.FullName; Bytes = f.Length; When = f.LastWriteTime; Stamp = f.LastWriteTimeUtc.Ticks + "|" + f.Length; Game = string.Equals(f.DirectoryName, root, StringComparison.OrdinalIgnoreCase) ? null : f.Directory.Name;
-            var name = System.IO.Path.GetFileNameWithoutExtension(f.Name); var m = Ours.Match(name); bool auto = m.Success && m.Length == name.Length; var day = Say(When);
-            var copy = auto ? m.Groups["copy"].Value : ""; Title = copy == "coupe" ? "Coupe" : copy != "" ? "Pour " + copy : auto ? day : name; Note = string.Join("  ·  ", new[] { auto && copy == "" ? m.Groups["what"].Value.StartsWith("Écran") ? m.Groups["what"].Value : "" : day, $"{Math.Max(.1, Bytes / 1e6):0.0} Mo" }.Where(x => x != ""));
+            Path = f.FullName; Bytes = f.Length; Written = f.LastWriteTime; Stamp = f.LastWriteTimeUtc.Ticks + "|" + f.Length;
+            var name = System.IO.Path.GetFileNameWithoutExtension(f.Name); var m = Ours.Match(name); var at = Written; bool dated = m.Success && DateTime.TryParseExact(m.Groups["day"].Value + " " + m.Groups["time"].Value, Clock, Any, DateTimeStyles.None, out at); if (!dated) at = Written;
+            var dir = f.Directory; bool top = string.Equals(dir.FullName, root, StringComparison.OrdinalIgnoreCase);
+            if (!top && IsDay(dir.Parent.Name))
+            {
+                Set = dir.FullName; var k = Moment.Match(dir.Name); if (k.Success && DateTime.TryParseExact(dir.Parent.Name + " " + k.Groups["time"].Value, Clock, Any, DateTimeStyles.None, out var t)) { Taken = t; Game = k.Groups["game"].Success ? k.Groups["game"].Value : null; } else { Named = dir.Name; Taken = DateTime.ParseExact(dir.Parent.Name, "yyyy-MM-dd", Any) + at.TimeOfDay; }
+            }
+            else { Set = dir.FullName + "|" + (dated ? at.ToString(Clock, Any) : f.Name); Taken = at; Game = top || IsDay(dir.Name) ? null : dir.Name; } // rangée comme avant
+            bool auto = dated && m.Length == name.Length; var copy = auto ? m.Groups["copy"].Value : ""; Plain = auto && copy == ""; When = Plain ? Taken : Written; Weight = $"{Math.Max(.1, Bytes / 1e6):0.0} Mo"; var what = m.Groups["what"].Value;
+            Title = copy == "coupe" ? "Coupe" : copy != "" ? "Pour " + copy : Plain ? Say(When) : name; Short = Plain && what != "" ? what : Title; Note = (Plain ? what.StartsWith("Écran") ? what + "  ·  " : "" : Say(When) + "  ·  ") + Weight;
         }
-        static string Say(DateTime t) { int d = (DateTime.Today - t.Date).Days; return (d == 0 ? "Aujourd'hui" : d == 1 ? "Hier" : t.ToString(t.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy", Day.French)) + t.ToString(" à HH:mm", Day.French); }
+        public static string Day_(DateTime t) { int d = (DateTime.Today - t.Date).Days; return d == 0 ? "Aujourd'hui" : d == 1 ? "Hier" : t.ToString(t.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy", Day.French); }
+        public static string Hour(DateTime t) => t.ToString("HH:mm", Day.French); static string Say(DateTime t) => Day_(t) + " à " + Hour(t);
     }
 
-    /// <summary>L'application Clips : toutes les vidéos gardées, rangées par jeu ; on les regarde, on les coupe et on les partage.</summary>
+    /// <summary>Une capture : ses vidéos, une par écran, puis ce qu'on en a fait.</summary>
+    class Take
+    {
+        public readonly List<Reel> Reels; public Reel First => Reels[0]; public string Id => First.Set; public DateTime When => First.Taken; public bool Many => Reels.Count > 1;
+        public Take(IEnumerable<Reel> of) { Reels = of.OrderBy(r => r.Plain ? 0 : 1).ThenBy(r => r.Plain ? r.Short : "", StringComparer.Ordinal).ThenBy(r => r.Written).ToList(); }
+        public string Title => First.Named ?? (Many || First.Plain ? Reel.Hour(When) : First.Title); public string Full => First.Named ?? Reel.Day_(When) + " à " + Reel.Hour(When);
+        /// <summary>Le vrai dossier, si elle a le sien.</summary>
+        public string Folder => Path.GetDirectoryName(First.Path);
+    }
+
+    /// <summary>L'application Clips : toutes les vidéos gardées, rangées par date puis par capture ; on les regarde, on les coupe et on les partage.</summary>
     class Reels : Pane
     {
         static Settings S => Settings.Current; static Reels open; const double Pad = 22, Between = 16, Least = 224;
-        /// <summary>Où vont les vidéos ; un dossier par jeu dedans.</summary>
+        /// <summary>Où vont les vidéos : un dossier par date, et dedans un par capture.</summary>
         public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Enregistrements");
-        /// <summary>Le dossier de ce jeu, créé au besoin.</summary>
-        public static string Folder(Spent game)
+        /// <summary>Le dossier d'une nouvelle capture.</summary>
+        public static string Folder(Spent game, DateTime at)
         {
             var n = game == null ? "" : new string(game.Name.Where(c => !Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim().TrimEnd('.'); if (n.Length > 60) n = n.Substring(0, 60).Trim();
             if (n != "" && game.Path != null) { S.Games = S.Games ?? new Dictionary<string, string>(); if (!S.Games.TryGetValue(n, out var had) || had != game.Path) { S.Games[n] = game.Path; Settings.Save(); } }
-            return Directory.CreateDirectory(Path.Combine(Root, n)).FullName;
+            return Directory.CreateDirectory(Path.Combine(Root, Reel.Place(at, n))).FullName;
         }
+        /// <summary>Retire le dossier d'une capture, puis celui de sa date, s'ils sont vides ; jamais un autre.</summary>
+        public static void Tidy(string dir)
+        {
+            try
+            {
+                for (int i = 0; i < 2 && dir.StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase) && Directory.Exists(dir) && (Reel.IsDay(Path.GetFileName(dir)) || Reel.IsMoment(Path.GetFileName(dir))) && !Directory.EnumerateFileSystemEntries(dir).Any(); i++) { Directory.Delete(dir); dir = Path.GetDirectoryName(dir); }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Log.Write("Dossier de vidéos vide", e); }
+        }
+        /// <summary>Met ces fichiers à la corbeille, et retire leur dossier s'il ne reste rien dedans.</summary>
+        public static async void Toss(params string[] paths) { await Trash.Put(paths.Where(File.Exists).ToArray()); foreach (var d in paths.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)) Tidy(d); }
 
         /// <summary>L'ouvre, la ramène devant, ou la réduit si elle y est déjà.</summary>
         public static void Open(DockWindow dock)
@@ -103,26 +140,26 @@ namespace Docks
         }
         protected override bool Full { get => S.ReelsFull; set => S.ReelsFull = value; }
 
-        List<Reel> all = new List<Reel>(); string game /*"" : tout ; null : hors d'un jeu*/ = ""; string wish; bool loaded; int turn;
+        List<Reel> all = new List<Reel>(); string game /*"" : tout ; null : hors d'un jeu*/ = ""; DateTime? day /*une seule date*/; string into /*la capture ouverte*/, wish; bool loaded; int turn;
         readonly StackPanel games = new StackPanel { Margin = new Thickness(8, 0, 8, 8) }; readonly TextBlock title = Ui.Text("", 22, true), none = Ui.Text("Aucune vidéo", 15, false, "Fg2"); readonly Grid page = new Grid();
-        readonly DockPanel shelf = new DockPanel(); readonly WrapPanel wall = new WrapPanel { Margin = new Thickness(Pad, 0, Pad - Between, Pad), VerticalAlignment = VerticalAlignment.Top }; readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-        FileSystemWatcher watch; readonly DispatcherTimer soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; Cinema film; double wide;
+        readonly DockPanel shelf = new DockPanel(); readonly StackPanel wall = new StackPanel { Margin = new Thickness(Pad, 0, Pad - Between, Pad), VerticalAlignment = VerticalAlignment.Top }; readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        readonly List<Button> cards = new List<Button>(); WrapPanel row; DateTime rowDay; readonly FrameworkElement up; FileSystemWatcher watch; readonly DispatcherTimer soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; Cinema film; double wide;
 
         Reels(DockWindow dock) : base(dock, "Clips", "reels", "reels-", 214)
         {
             MinWidth = 760; MinHeight = 520; Icon = Mark;
             var side = new Border { Padding = new Thickness(0, 44, 0, 0), Child = new ScrollViewer { Content = games, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
             title.Margin = new Thickness(Pad, 0, 14, 0); AutomationProperties.SetAutomationId(title, "reels-title");
-            var bar = new DockPanel { Height = 60 }; var tools = Ui.Bunch(Tool("\uE8B7", "Ouvrir le dossier", "folder", () => dock.OpenFile(Directory.CreateDirectory(game == "" || game == null ? Root : Path.Combine(Root, game)).FullName)), Tool("\uE713", "Réglages", "settings", () => Prefs.Open(dock, "keys")));
-            tools.Margin = new Thickness(0, 0, Pad, 0); DockPanel.SetDock(tools, Dock.Right); bar.Children.Add(tools); bar.Children.Add(title); DockPanel.SetDock(bar, Dock.Top); shelf.Children.Add(bar);
+            var bar = new DockPanel { Height = 60 }; var tools = Ui.Bunch(Tool("\uE8B7", "Ouvrir le dossier", "folder", OpenFolder), Tool("\uE713", "Réglages", "settings", () => Prefs.Open(dock, "keys")));
+            tools.Margin = new Thickness(0, 0, Pad, 0); DockPanel.SetDock(tools, Dock.Right); bar.Children.Add(tools); up = Ui.Bunch(Tool("\uE76B", "Retour", "up", Up)); up.Margin = new Thickness(16, 0, 0, 0); bar.Children.Add(up); bar.Children.Add(title); DockPanel.SetDock(bar, Dock.Top); shelf.Children.Add(bar);
             view.Content = wall; none.HorizontalAlignment = HorizontalAlignment.Center; none.IsHitTestVisible = false; var middle = new Grid(); middle.Children.Add(view); middle.Children.Add(none); shelf.Children.Add(middle); page.Children.Add(shelf); Frame(side, page);
             view.SizeChanged += (s, e) => Fit(); view.ScrollChanged += (s, e) => { if (e.ViewportWidthChange != 0) Fit(); /* la barre de défilement vient de prendre sa place */ if (view.VerticalOffset > view.ScrollableHeight - 400) More(); }; soon.Tick += (s, e) => { soon.Stop(); Load(); };
             PreviewKeyDown += (s, e) =>
             {
                 if (Keyboard.FocusedElement is TextBox) return;
-                if (e.Key == Key.Escape || e.Key == Key.BrowserBack) { e.Handled = true; if (film != null) Back(); else if (e.Key == Key.Escape) Close(); } else if (e.Key == Key.F5) Load(); else if (film != null) e.Handled = film.Press(e.Key);
+                if (e.Key == Key.Escape || e.Key == Key.BrowserBack) { e.Handled = true; if (film != null) Back(); else if (into != null) Up(); else if (e.Key == Key.Escape) Close(); } else if (e.Key == Key.F5) Load(); else if (film != null) e.Handled = film.Press(e.Key);
             };
-            PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.XButton1 && film != null) { e.Handled = true; Back(); } };
+            PreviewMouseDown += (s, e) => { if (e.ChangedButton != MouseButton.XButton1 || film == null && into == null) return; e.Handled = true; if (film != null) Back(); else Up(); };
             StateChanged += (s, e) => { if (WindowState == WindowState.Minimized) film?.Play(false); };
             Closed += (s, e) => { open = null; turn++; soon.Stop(); watch?.Dispose(); watch = null; film?.Stop(); film = null; }; Loaded += (s, e) => { Watch(); if (!loaded) Load(); };
         }
@@ -148,64 +185,104 @@ namespace Docks
                 try
                 {
                     var root = Root; if (!Directory.Exists(root)) return got;
-                    foreach (var f in new[] { root }.Concat(Directory.GetDirectories(root)).SelectMany(d => new DirectoryInfo(d).GetFiles("*.mp4")))
+                    foreach (var f in new[] { root }.Concat(Directory.GetDirectories(root).SelectMany(d => Reel.IsDay(Path.GetFileName(d)) ? new[] { d }.Concat(Directory.GetDirectories(d)) : new[] { d })).SelectMany(d => new DirectoryInfo(d).GetFiles("*.mp4")))
                     {
                         if (f.Name.StartsWith(Cinema.Draft)) continue; try { using (f.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)) { } } catch (IOException) { busy = true; continue; } // encore en train de s'écrire
                         var r = new Reel(f, root); got.Add(had.TryGetValue(r.Path, out var old) && old.Stamp == r.Stamp ? old : r);
                     }
                 }
                 catch (Exception e) { Log.Write("Lecture des vidéos", e); }
-                return got.OrderByDescending(r => r.When).ToList();
+                return got.OrderByDescending(r => r.Taken).ThenBy(r => r.Path, StringComparer.Ordinal).ToList();
             });
             if (me != turn) return; if (busy) { soon.Stop(); soon.Start(); }
-            bool same = l.SequenceEqual(all) && wall.Children.Count > 0; all = l; if (game != "" && !all.Any(r => r.Game == game)) game = "";
+            bool same = l.SequenceEqual(all) && cards.Count > 0; all = l; if (!Chosen.Any()) { game = ""; day = null; } if (!all.Any(r => r.Set == into)) into = null;
             if (!same) { Games_(); Wall(); }
             if (wish != null && all.FirstOrDefault(r => Same(r.Path, wish)) is Reel want) { wish = null; Watch_(want); }
             else if (film != null && !all.Any(r => Same(r.Path, film.Path)) && !busy) Back();
         }
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>La colonne : tout, puis chaque jeu.</summary>
+        /// <summary>La colonne : tout, puis chaque jeu, puis chaque date.</summary>
         void Games_()
         {
-            games.Children.Clear(); Add("", "Tous les clips", () => Ui.Glyph("\uE8B2", 15)); var by = all.Where(r => r.Game != null).GroupBy(r => r.Game).OrderByDescending(g => g.Max(r => r.When)).ToList(); if (by.Count == 0) return;
-            if (all.Any(r => r.Game == null)) Add(null, "Bureau", () => Ui.Glyph("\uE7F4", 15)); games.Children.Add(Ui.Text("Jeux", 11, true, "Fg2").With(t => t.Margin = new Thickness(8, 12, 8, 4)));
-            foreach (var g in by) Add(g.Key, g.Key, () => S.Games != null && S.Games.TryGetValue(g.Key, out var p) ? (FrameworkElement)ScreenTime.Face(new Spent { Path = p }, 20) : Ui.Glyph("\uE7FC", 15));
-            void Add(string id, string name, Func<FrameworkElement> face)
+            games.Children.Clear(); Add("", null, "Tous les clips", () => Ui.Glyph("\uE8B2", 15)); var by = all.Where(r => r.Game != null).GroupBy(r => r.Game).OrderByDescending(g => g.Max(r => r.Taken)).ToList();
+            if (by.Count > 0)
             {
-                bool on = id == game && film == null || film != null && id == film.Of; var d = new DockPanel(); var sign = face(); sign.VerticalAlignment = VerticalAlignment.Center; var box = new Border { Width = 22, Child = sign, Margin = new Thickness(0, 0, 9, 0) }; d.Children.Add(box);
-                var n = Ui.Text(all.Count(r => id == "" || r.Game == id).ToString(), 12, false, "Fg2"); n.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); d.Children.Add(n); d.Children.Add(Ui.Text(name, 13, on));
+                if (all.Any(r => r.Game == null)) Add(null, null, "Bureau", () => Ui.Glyph("\uE7F4", 15)); Head("Jeux");
+                foreach (var g in by) Add(g.Key, null, g.Key, () => S.Games != null && S.Games.TryGetValue(g.Key, out var p) ? (FrameworkElement)ScreenTime.Face(new Spent { Path = p }, 20) : Ui.Glyph("\uE7FC", 15));
+            }
+            if (all.Count > 0) Head("Dates"); foreach (var d in all.Select(r => r.Taken.Date).Distinct().OrderByDescending(d => d)) Add("", d, Reel.Day_(d), () => Ui.Glyph("\uE787", 15));
+
+            void Head(string text) => games.Children.Add(Ui.Text(text, 11, true, "Fg2").With(t => t.Margin = new Thickness(8, 12, 8, 4)));
+            void Add(string id, DateTime? date, string name, Func<FrameworkElement> face)
+            {
+                bool on = id == game && date == day; var d = new DockPanel(); var sign = face(); sign.VerticalAlignment = VerticalAlignment.Center; var box = new Border { Width = 22, Child = sign, Margin = new Thickness(0, 0, 9, 0) }; d.Children.Add(box);
+                var n = Ui.Text(Of(id, date).Select(r => r.Set).Distinct().Count().ToString(), 12, false, "Fg2"); n.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); d.Children.Add(n); d.Children.Add(Ui.Text(name, 13, on));
                 var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 10, 5), MinHeight = 34, Margin = new Thickness(0, 0, 0, 2), ToolTip = name.Length > 18 ? name : null }; if (on) b.SetResourceReference(BackgroundProperty, "FillHover");
-                AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "reels-game"); AutomationProperties.SetItemStatus(b, on ? "affiché" : ""); b.Click += (s, e) => { bool other = game != id || film != null; game = id; if (film != null) Back(); else { Games_(); Wall(); } if (other) { view.ScrollToTop(); Anim.Cascade(wall, 0, 14); } }; games.Children.Add(b);
+                AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, date == null ? "reels-game" : "reels-day"); AutomationProperties.SetItemStatus(b, on ? "affiché" : "");
+                b.Click += (s, e) => { bool other = !on || film != null || into != null; game = id; day = date; into = null; if (film != null) Back(); else { Games_(); Wall(); } if (other) { view.ScrollToTop(); Anim.Cascade(wall, 0, 14); } }; games.Children.Add(b);
             }
         }
-        IEnumerable<Reel> Chosen => all.Where(r => game == "" || r.Game == game);
+        IEnumerable<Reel> Of(string game, DateTime? day) => all.Where(r => (game == "" || r.Game == game) && (day == null || r.Taken.Date == day));
+        IEnumerable<Reel> Chosen => Of(game, day);
+        List<Take> Takes => Chosen.GroupBy(r => r.Set).Select(g => new Take(g)).OrderByDescending(t => t.When).ToList();
+        Take Opened => into == null ? null : new Take(all.Where(r => r.Set == into));
+        void OpenFolder() { var dir = into != null ? Opened.Folder : day != null ? Path.Combine(Root, Path.GetDirectoryName(Reel.Place(day.Value, ""))) : Root; dock.OpenFile(Directory.Exists(dir) ? dir : Directory.CreateDirectory(Root).FullName); }
 
-        // ------------------------------------------------------------------ La grille
+        // ------------------------------------------------------------------ La grille : les captures de chaque date, ou les vidéos de l'une d'elles
 
         void Wall()
         {
-            title.Text = game == "" ? "Tous les clips" : game ?? "Bureau"; wall.Children.Clear(); none.Visibility = Chosen.Any() ? Visibility.Collapsed : Visibility.Visible; More();
+            var o = Opened; title.Text = o != null ? o.Full : day != null ? Reel.Day_(day.Value) : game == "" ? "Tous les clips" : game ?? "Bureau"; up.Visibility = o != null ? Visibility.Visible : Visibility.Collapsed; title.Margin = new Thickness(o != null ? 14 : Pad, 0, 14, 0);
+            wall.Children.Clear(); cards.Clear(); row = null; none.Visibility = all.Count > 0 ? Visibility.Collapsed : Visibility.Visible; if (o == null) { More(); return; }
+            wall.Children.Add(row = new WrapPanel()); foreach (var r in o.Reels) Put(Card(r)); Fit();
         }
-        /// <summary>Les vidéos suivantes : seulement quand on arrive près du bas.</summary>
-        void More() { foreach (var r in Chosen.Skip(wall.Children.Count).Take(24).ToList()) wall.Children.Add(Card(r)); Fit(); }
+        void Put(Button b) { cards.Add(b); row.Children.Add(b); }
+        /// <summary>Les captures suivantes : seulement quand on arrive près du bas.</summary>
+        void More()
+        {
+            if (into != null) return;
+            foreach (var t in Takes.Skip(cards.Count).Take(24))
+            {
+                if (row == null || rowDay != t.When.Date)
+                {
+                    rowDay = t.When.Date; if (day == null) { var h = Ui.Text(Reel.Day_(rowDay), 15, true); h.Margin = new Thickness(2, row == null ? 0 : 10, 0, 10); AutomationProperties.SetAutomationId(h, "reels-date"); wall.Children.Add(h); } wall.Children.Add(row = new WrapPanel());
+                }
+                Put(t.Many ? Card(t) : Card(t.First, t));
+            }
+            Fit();
+        }
         void Fit()
         {
             double w = view.ViewportWidth - 2 * Pad + Between; if (w < Least) return; wide = Math.Floor(w / Math.Max(1, Math.Floor(w / (Least + Between)))) - Between;
-            foreach (FrameworkElement c in wall.Children) { c.Width = wide; ((FrameworkElement)((Panel)((Button)c).Content).Children[0]).Height = Math.Round(wide * 9 / 16); }
+            foreach (var c in cards) { c.Width = wide; ((FrameworkElement)((Panel)c.Content).Children[0]).Height = Math.Round(wide * 9 / 16); }
         }
-        Button Card(Reel r)
+        /// <summary>Entre dans une capture.</summary>
+        void Into(string set) { into = set; Wall(); view.ScrollToTop(); Anim.Cascade(wall, 0, 14); }
+        void Up() { into = null; Wall(); Anim.Enter(wall, 0, -8, 240); }
+
+        /// <summary>Une capture de plusieurs vidéos : une pile, comme un dossier.</summary>
+        Button Card(Take t)
         {
+            Border Sheet(double side, double top, string fill) { var x = new Border { Height = 30, CornerRadius = new CornerRadius(Metric.Card), Margin = new Thickness(side, top, side, 0), VerticalAlignment = VerticalAlignment.Top }; x.SetResourceReference(Border.BackgroundProperty, fill); return x; }
+            var b = Card(t.First, t); var pile = (Grid)((Panel)b.Content).Children[0]; var front = new Grid { Margin = new Thickness(0, 10, 0, 0) }; foreach (var e in pile.Children.Cast<UIElement>().ToList()) { pile.Children.Remove(e); front.Children.Add(e); }
+            pile.Children.Add(new Border { Child = Sheet(20, 0, "Fill"), ClipToBounds = true, Height = 4, VerticalAlignment = VerticalAlignment.Top }); pile.Children.Add(new Border { Child = Sheet(10, 0, "FillHover"), ClipToBounds = true, Height = 4, Margin = new Thickness(0, 5, 0, 0), VerticalAlignment = VerticalAlignment.Top }); pile.Children.Add(front);
+            AutomationProperties.SetAutomationId(b, "reels-set"); AutomationProperties.SetHelpText(b, t.Folder); return b;
+        }
+        /// <param name="t">La capture qu'elle représente dans la grille ; null dans la capture ouverte.</param>
+        Button Card(Reel r, Take t = null)
+        {
+            bool many = t?.Many == true; var files = many ? t.Reels.Select(x => x.Path).ToArray() : new[] { r.Path };
             var pic = new Rectangle { RadiusX = Metric.Card, RadiusY = Metric.Card }; pic.SetResourceReference(Shape.FillProperty, "Fill"); var edge = new Rectangle { RadiusX = Metric.Card, RadiusY = Metric.Card, StrokeThickness = 1 }; edge.SetResourceReference(Shape.StrokeProperty, "Track");
             var time = Ui.Text("", 11, true); time.Foreground = Brushes.White; var tag = new Border { Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 2, 7, 3), Margin = new Thickness(8), Child = time, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
             var go = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), Child = Ui.Glyph("\uE768", 17).With(g => g.Foreground = Brushes.White), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0 };
             var top = new Grid(); foreach (var e in new UIElement[] { pic, edge, go, tag }) top.Children.Add(e);
-            var name = Ui.Text(r.Title, 13, true); name.Margin = new Thickness(2, 8, 2, 0); var note = Ui.Text(string.Join("  ·  ", new[] { game == "" ? r.Game : null, r.Note }.Where(x => !string.IsNullOrEmpty(x))), 12, false, "Fg2"); note.Margin = new Thickness(2, 2, 2, 0);
-            var b = new Button { Content = Ui.Stack(top, name, note), Style = (Style)Application.Current.Resources["Bare"], Margin = new Thickness(0, 0, Between, Between + 4), Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(b, r.Title); AutomationProperties.SetAutomationId(b, "reels-clip"); AutomationProperties.SetHelpText(b, r.Path);
-            b.MouseEnter += (s, e) => Anim.Glide(go, OpacityProperty, 1, 140); b.MouseLeave += (s, e) => Anim.Glide(go, OpacityProperty, 0, 200); b.Click += (s, e) => Watch_(r);
+            var call = t?.Title ?? r.Short; var name = Ui.Text(call, 13, true); name.Margin = new Thickness(2, 8, 2, 0); var note = Ui.Text(string.Join("  ·  ", new[] { t != null && game == "" ? r.Game : null, many ? t.Reels.Count + " vidéos" : null, many ? $"{Math.Max(.1, t.Reels.Sum(x => x.Bytes) / 1e6):0.0} Mo" : r.Plain ? r.Weight : r.Note }.Where(x => !string.IsNullOrEmpty(x))), 12, false, "Fg2"); note.Margin = new Thickness(2, 2, 2, 0);
+            var b = new Button { Content = Ui.Stack(top, name, note), Style = (Style)Application.Current.Resources["Bare"], Margin = new Thickness(0, 0, Between, Between + 4), Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Stretch }; AutomationProperties.SetName(b, call); AutomationProperties.SetAutomationId(b, "reels-clip"); AutomationProperties.SetHelpText(b, r.Path);
+            if (many) go.Visibility = Visibility.Collapsed; b.MouseEnter += (s, e) => Anim.Glide(go, OpacityProperty, 1, 140); b.MouseLeave += (s, e) => Anim.Glide(go, OpacityProperty, 0, 200); b.Click += (s, e) => { if (many) Into(t.Id); else Watch_(r); };
             Point? press = null; b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(this);
-            b.PreviewMouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(this) - press.Value).Length < 6) return; press = null; b.ReleaseMouseCapture(); Dragging.File(this, r.Path, r.Image, DragDropEffects.Copy); };
-            b.MouseRightButtonUp += (s, e) => { e.Handled = true; Menu(r); }; Paint(); return b;
+            b.PreviewMouseMove += (s, e) => { if (press == null || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(this) - press.Value).Length < 6) return; press = null; b.ReleaseMouseCapture(); Dragging.Files(this, files, r.Image, DragDropEffects.Copy); };
+            b.MouseRightButtonUp += (s, e) => { e.Handled = true; if (many) Menu(t, files); else Menu(r); }; Paint(); return b;
 
             async void Paint()
             {
@@ -218,13 +295,15 @@ namespace Docks
         {
             PanelWindow.AtMouse(w => Ui.Menu(w, ("Regarder", () => Watch_(r)), (null, null), ("Copier", () => Shots.CopyFile(r.Path)), ("Alléger pour Discord", () => { Watch_(r); film?.Light(); }), ("Montrer dans le dossier", () => Where(r.Path)), (null, null), ("Mettre à la corbeille", () => Bin(r.Path))));
         }
+        void Menu(Take t, string[] files) => PanelWindow.AtMouse(w => Ui.Menu(w, ("Ouvrir", () => Into(t.Id)), (null, null), ("Copier les vidéos", () => Shots.CopyFile(files)), ("Montrer dans le dossier", () => Where(files[0])), (null, null), ("Mettre à la corbeille", () => Bin(files))));
         public void Where(string path) { if (S.Files) Finder.Open(dock, Path.GetDirectoryName(path), path); else Shell.Open("explorer.exe", "/select,\"" + path + "\""); }
-        public void Bin(string path) { if (film != null) Back(); if (File.Exists(path)) Trash.Put(new[] { path }); }
+        public void Bin(params string[] paths) { if (film != null) Back(); Toss(paths); }
 
         // ------------------------------------------------------------------ Une vidéo
 
         void Watch_(Reel r)
         {
+            if (!Chosen.Contains(r)) { game = ""; day = null; } if (into != r.Set) into = all.Count(x => x.Set == r.Set) > 1 ? r.Set : null; else if (all.Count(x => x.Set == r.Set) < 2) into = null;
             film?.Stop(); if (film != null) page.Children.Remove(film); film = new Cinema(this, r); shelf.Visibility = Visibility.Hidden; page.Children.Add(film); Games_(); Anim.Enter(film, 0, 14); Focus(); film.Play(true);
         }
         public void Back()
@@ -253,7 +332,7 @@ namespace Docks
         /// <summary>Le début du nom d'un fichier pas encore fini.</summary>
         public const string Draft = "~clip ";
         const double High = 52, Grip = 14; const long Discord = 9_600_000; // il refuse au-delà de 10 Mo
-        readonly Reels home; readonly Reel reel; public string Path => reel.Path; public string Of => reel.Game;
+        readonly Reels home; readonly Reel reel; public string Path => reel.Path;
         readonly MediaElement m = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, ScrubbingEnabled = true, Volume = 1, Stretch = Stretch.Uniform }; readonly DispatcherTimer tick = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         readonly TextBlock glyph = Ui.Glyph("\uE769", 18), time = Ui.Text("0:00", 12, false, "Fg2"), wait = Ui.Text("", 13, false, "Fg2"); readonly Grid head = new Grid(); readonly Button cut, light;
         readonly Grid strip = new Grid { Height = High, Background = Brushes.Transparent, ClipToBounds = false }; readonly UniformGrid_ shots = new UniformGrid_(); readonly Border frame = new Border { BorderThickness = new Thickness(Grip, 3, Grip, 3), CornerRadius = new CornerRadius(9), HorizontalAlignment = HorizontalAlignment.Left }, before = Dim(), after = Dim(), needle = new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, -3, 0, -3), BorderThickness = new Thickness(.5), BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0)) };

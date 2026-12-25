@@ -328,9 +328,9 @@ namespace Docks
         {
             try { Clipboard.SetDataObject(text, true); return true; } catch (Exception x) { Log.Write("Copie du texte", x); return false; }
         }
-        public static void CopyFile(string path)
+        public static void CopyFile(params string[] paths)
         {
-            try { Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { path }); } catch (Exception x) { Log.Write("Copie du fichier", x); }
+            try { var l = new System.Collections.Specialized.StringCollection(); l.AddRange(paths); Clipboard.SetFileDropList(l); } catch (Exception x) { Log.Write("Copie du fichier", x); }
         }
         /// <summary>L'image du fichier, sans le garder ouvert.</summary>
         public static BitmapSource Load(string path, int width = 0)

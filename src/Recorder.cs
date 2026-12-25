@@ -36,7 +36,7 @@ namespace Docks
             {
                 Movie m = null; string path = null; Exception error = null;
                 try { path = Name(); m = Film(area, path); } catch (Exception e) { Log.Write("Enregistrement de l'écran", e); error = e; }
-                if (m == null && path != null) try { File.Delete(path); } catch (Exception e) { Log.Write("Vidéo annulée", e); }
+                if (m == null && path != null) try { File.Delete(path); Reels.Tidy(Path.GetDirectoryName(path)); } catch (Exception e) { Log.Write("Vidéo annulée", e); }
                 t.SetResult(m); if (error != null) failed(error);
             }) { IsBackground = true, Name = "Vidéo", Priority = ThreadPriority.AboveNormal }.Start();
             return job;
@@ -47,8 +47,8 @@ namespace Docks
 
         static string Name()
         {
-            var dir = Reels.Folder(null);
-            var n = Path.Combine(dir, "Vidéo " + DateTime.Now.ToString("yyyy-MM-dd à HH.mm.ss")); var p = n + ".mp4"; for (int i = 2; File.Exists(p); i++) p = $"{n} ({i}).mp4"; return p;
+            var at = DateTime.Now; var dir = Reels.Folder(null, at);
+            var n = Path.Combine(dir, "Vidéo " + at.ToString("yyyy-MM-dd à HH.mm.ss")); var p = n + ".mp4"; for (int i = 2; File.Exists(p); i++) p = $"{n} ({i}).mp4"; return p;
         }
 
         static Movie Film(RECT area, string path)

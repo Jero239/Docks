@@ -96,7 +96,7 @@ namespace Docks
             var edit = Ui.Pill("Ouvrir", Edit); edit.MinHeight = 28;
             Button Small(string g, string n, Action a) => Ui.Icon(g, n, a, 13).With(b => { b.Width = 28; b.MinHeight = 28; });
             var foot = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false }; foot.Children.Add(edit);
-            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); if (File.Exists(path)) Trash.Put(new[] { path }); }), Small("\uE8C8", film ? "Copier la vidéo" : "Copier l'image", () => { if (!Alive()) return; if (film) Shots.CopyFile(path); else Shots.Copy(Shots.Load(path)); }), film ? null : Small("\uE8D2", "Copier le texte", () => { if (Alive()) Read(Shots.Load(path)); }) })
+            foreach (var b in new[] { Small("\uE711", "Retirer d'ici", () => Dismiss(true)), Small("\uE74D", "Mettre à la corbeille", () => { Dismiss(true); Reels.Toss(path); }), Small("\uE8C8", film ? "Copier la vidéo" : "Copier l'image", () => { if (!Alive()) return; if (film) Shots.CopyFile(path); else Shots.Copy(Shots.Load(path)); }), film ? null : Small("\uE8D2", "Copier le texte", () => { if (Alive()) Read(Shots.Load(path)); }) })
             { if (b == null) continue; DockPanel.SetDock(b, Dock.Right); foot.Children.Add(b); }
             Body = Ui.Stack(clip, foot);
 
