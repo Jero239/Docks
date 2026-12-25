@@ -142,8 +142,10 @@ namespace Docks
                         try { film.Clear(); head = null; Watch(way, () => Log.Write($"Dernières secondes, écran {What.Item3} : {ways[way]}, {w} × {h}, {fps} images par seconde")); }
                         catch (Exception e)
                         {
-                            Log.Write($"Dernières secondes, écran {What.Item3} ({ways[way]})", e);
-                            if (Now() - start > 20 * Second) falls = 0; if (++falls > 1) { falls = 0; if (++way > 2) { Failed?.Invoke(); return; } }
+                            // Tant qu'il reste une autre façon de filmer, ce n'est pas une erreur : la raison suffit.
+                            if (Now() - start > 20 * Second) falls = 0; if (way < 2) { if (falls == 0) Log.Write($"Dernières secondes, écran {What.Item3}, sans « {ways[way]} » : {e.Message.Split('\r', '\n')[0]} (0x{e.HResult:X8})"); } else Log.Write($"Dernières secondes, écran {What.Item3} ({ways[way]})", e);
+                            // Pendant qu'un jeu change la définition, la carte graphique refuse l'écran quelques secondes : on insiste avant de s'en passer.
+                            if (++falls > (way == 0 ? 10 : 1) || e is NotSupportedException) { falls = 0; if (++way > 2) { Failed?.Invoke(); return; } }
                         }
                         finally { timeEndPeriod(1); MFShutdown(); }
                         Rest(500);
@@ -384,7 +386,7 @@ namespace Docks
                     try
                     {
                         if (info[0] == 0 && seen) return; // la souris seule a bougé
-                        var t = Ask(got, "6f15aaf2-d208-4e89-9ab4-489535d34f9c"); try { var d = stackalloc int[11]; ((delegate* unmanaged[Stdcall]<IntPtr, int*, void>)Slot(t, 10))(t, d); if ((d[0] & ~1) != w || (d[1] & ~1) != h) throw new NotSupportedException($"L'écran a changé de taille : {d[0]} × {d[1]}"); Copy(desk, t); } finally { Free(t); }
+                        var t = Ask(got, "6f15aaf2-d208-4e89-9ab4-489535d34f9c"); try { var d = stackalloc int[11]; ((delegate* unmanaged[Stdcall]<IntPtr, int*, void>)Slot(t, 10))(t, d); if ((d[0] & ~1) != w || (d[1] & ~1) != h) throw new InvalidOperationException($"L'écran a changé de taille : {d[0]} × {d[1]}"); Copy(desk, t); } finally { Free(t); }
                         seen = fresh = true;
                     }
                     finally { Free(got); ((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(copies, 14))(copies); }
