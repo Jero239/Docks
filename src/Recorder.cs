@@ -24,11 +24,14 @@ namespace Docks
         static volatile bool stop, cancel; static Task<Movie> job;
         public static volatile bool Sound = true;
         public static bool On => job != null && !job.IsCompleted;
+        static long began;
+        /// <summary>Ce qui est déjà filmé : zéro tant que l'encodeur s'ouvre, ce qui peut prendre deux secondes la première fois.</summary>
+        public static TimeSpan Elapsed { get { long b = Interlocked.Read(ref began); return b == 0 ? TimeSpan.Zero : TimeSpan.FromTicks(Now() - b); } }
 
         /// <summary>« failed » n'est appelé que si l'enregistrement n'a pas pu se faire. La tâche rend null dans ce cas, ou si on a annulé.</summary>
         public static Task<Movie> Start(RECT area, Action<Exception> failed)
         {
-            stop = cancel = false; Sound = true; var t = new TaskCompletionSource<Movie>(); job = t.Task;
+            stop = cancel = false; Sound = true; Interlocked.Exchange(ref began, 0); var t = new TaskCompletionSource<Movie>(); job = t.Task;
             new Thread(() =>
             {
                 Movie m = null; string path = null; Exception error = null;
@@ -67,7 +70,7 @@ namespace Docks
                 var info = new BITMAPINFO { size = 40, w = w, h = -h, planes = 1, bits = 32 }; dib = CreateDIBSection(dc, ref info, 0, out var px, IntPtr.Zero, 0); if (dib == IntPtr.Zero) throw new Win32Exception();
                 old = SelectObject(dc, dib); if (fit < 1) SetStretchBltMode(dc, 4 /*HALFTONE*/);
 
-                BitmapSource poster = null; long start = Now(), last = 0; loop?.Start(start);
+                BitmapSource poster = null; long start = Now(), last = 0; loop?.Start(start); Interlocked.Exchange(ref began, start);
                 for (long n = 0; !stop; n++)
                 {
                     long at = Now() - start; last = at;
@@ -276,7 +279,7 @@ namespace Docks
     /// <summary>Pendant l'enregistrement : la durée, le son, arrêter ou annuler, en bas de l'écran. Rien de tout ça n'apparaît dans la vidéo.</summary>
     class RecordBar : ZoneBar
     {
-        readonly TextBlock time = Ui.Text("0:00", 13, true); readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly TextBlock time = Ui.Text("0:00", 13, true);
         readonly System.Windows.Threading.DispatcherTimer tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
 
         public RecordBar(RECT area, System.Drawing.Rectangle screen) : base("record", "Enregistrement de l'écran", area)
@@ -288,7 +291,7 @@ namespace Docks
             var end = Ui.Pill("Arrêter", () => Recorder.Stop(true)); AutomationProperties.SetAutomationId(end, "record-stop"); end.Margin = new Thickness(6, 0, 2, 0);
             var no = Ui.Icon("\uE711", "Annuler l'enregistrement", () => Recorder.Stop(false), 12);
             Fill(screen, dot, time, sound, end, no);
-            tick.Tick += (s, e) => time.Text = Length(clock.Elapsed); tick.Start();
+            tick.Tick += (s, e) => time.Text = Length(Recorder.Elapsed); tick.Start();
         }
         public static string Length(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
         protected override void Gone() { tick.Stop(); base.Gone(); }
