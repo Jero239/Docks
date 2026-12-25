@@ -192,11 +192,11 @@ namespace Docks
             var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) }; root.Children.Add(Ui.Title("Mode " + m.Name));
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Margin = new Thickness(0, 0, 0, 4) }; AutomationProperties.SetName(name, "Nom du mode");
             name.TextChanged += (s, e) => { if (name.Text.Trim() != "") { m.Name = name.Text.Trim(); Settings.Save(); } }; root.Children.Add(name);
+            root.Children.Add(Ui.Row("\uE823", m.From == null ? "Tous les jours, à une heure…" : $"Tous les jours, {Mode.Clock(m.Start)} – {Mode.Clock(m.End)}", () => { w.Dismiss(); Prefs.Mode_(DockWindow.Here, m); }));
             Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v); Choice("Mode sombre", () => m.Dark, v => m.Dark = v);
             Amount("Volume", () => m.Volume, v => m.Volume = v); Amount("Luminosité", () => m.Light, v => m.Light = v);
             root.Children.Add(Ui.Head("Animations des paroles")); var moves = new StackPanel(); root.Children.Add(moves); Moves();
             root.Children.Add(Ui.Head("Sortie du son")); var outs = new StackPanel(); root.Children.Add(outs); Outs();
-            root.Children.Add(Ui.Row("\uE823", m.From == null ? "Tous les jours, à une heure…" : $"Tous les jours, {Mode.Clock(m.Start)} – {Mode.Clock(m.End)}", () => { w.Dismiss(); Prefs.Mode_(DockWindow.Here, m); }));
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
             void Choice(string text, Func<bool?> get, Action<bool?> set)
