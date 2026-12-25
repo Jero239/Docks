@@ -195,15 +195,17 @@ namespace Docks
                         int video = Plug(writer, t, t), audio = noise.Count > 0 ? Voice(writer) : -1; Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 5))(writer));
                         using (var heard = Track.Read(noise).GetEnumerator())
                         {
-                            bool more = heard.MoveNext();
+                            bool more = heard.MoveNext(); long hush = noise.Count > 0 ? Math.Min(to, noise[noise.Count - 1].To) : 0;
                             foreach (var (all, piece) in Track.Read(parts)) { if (piece.At >= to) break; /* arrivée après l'appui, pendant qu'un autre écran s'écrivait */ Listen(piece.At + Second / 2); fixed (byte* p = all) Write(writer, video, (IntPtr)(p + piece.From), piece.Size, piece.At - from, piece.Length, piece.Key); }
-                            Listen(to);
+                            Listen(hush); if (audio >= 0) Write(writer, audio, IntPtr.Zero, 4096 * Block, hush - from, 4096L * Second / Rate); // un peu de silence vide l'encodeur
                             void Listen(long until)
                             {
                                 for (; more && audio >= 0 && heard.Current.piece.At < until; more = heard.MoveNext())
                                 {
-                                    var (all, piece) = heard.Current; if (piece.At + piece.Length > to) { more = false; return; } long late = from - piece.At; int skip = late > 0 ? (int)Math.Min(piece.Size, late * Rate / Second * Block) : 0;
-                                    if (skip < piece.Size) fixed (byte* p = all) Write(writer, audio, (IntPtr)(p + piece.From + skip), piece.Size - skip, Math.Max(0, piece.At - from), (long)(piece.Size - skip) / Block * Second / Rate);
+                                    var (all, piece) = heard.Current; long late = from - piece.At; int skip = late > 0 ? (int)Math.Min(piece.Size, late * Rate / Second * Block) : 0, size = (int)Math.Min(piece.Size, (hush - piece.At) * Rate / Second * Block);
+                                    // Coupé net, le son finirait par un grésillement : il s'éteint en un centième de seconde.
+                                    for (int i = 0, left = (int)((hush - piece.At) * Rate / Second); i < size; i += Block, left--) if (left < Rate / 100) for (int c = 0; c < Block; c += 2) { int x = piece.From + i + c; short v = (short)((short)(all[x] | all[x + 1] << 8) * Math.Max(0, left - 1) * 100 / Rate); all[x] = (byte)v; all[x + 1] = (byte)(v >> 8); }
+                                    if (skip < size) fixed (byte* p = all) Write(writer, audio, (IntPtr)(p + piece.From + skip), size - skip, Math.Max(0, piece.At - from), (long)(size - skip) / Block * Second / Rate);
                                 }
                             }
                         }
