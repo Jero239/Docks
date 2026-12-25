@@ -90,7 +90,7 @@ namespace Docks
                 if (board.Editing)
                 {
                     Put(Ui.Pill("Terminé", () => w.Navigate(y => Build(y, dock)), "Accent"), "cc-done", Dock.Right);
-                    Put(Ui.Pill("Disposition de départ", () => { S.Panel = null; w.Navigate(y => { var p = Build(y, dock); Edit_(p); return p; }); }), "cc-reset", Dock.Left); return;
+                    Put(Ui.Pill("Disposition de départ", () => { S.Panel = null; if (!Docks.Music.Paneled) S.Music = Docks.Music.Docked ? Docks.Music.Both : Docks.Music.InSettings; w.Navigate(y => { var p = Build(y, dock); Edit_(p); return p; }); }), "cc-reset", Dock.Left); return;
                 }
                 Put(Ui.Icon("\uE70F", "Modifier", () => { board.Editing = true; Foot(); More(board, more); }, 16), "cc-edit", Dock.Left);
                 if (Has("power")) Put(Ui.Icon("\uE7E8", "Veille et arrêt", () => h.Go(x => Panels.PowerMenu(x, dock.Handle)), 16), "cc-power", Dock.Right);
@@ -218,7 +218,7 @@ namespace Docks
             }
             void Say(string name, string sign, string state, string color)
             {
-                if (busy) return; sub.Text = state; if (wide) { head.Text = name; dot.Glyph = sign; dot.Active(color); AutomationProperties.SetName(dot, name); } else { if (id == "net") key.Label = name; key.Sign = sign; key.Active(color); AutomationProperties.SetName(key, name); }
+                if (busy) return; sub.Text = state; if (wide) { head.Text = id == "dnd" ? "Silence" : name; dot.Glyph = sign; dot.Active(color); AutomationProperties.SetName(dot, name); } else { if (id == "net") key.Label = name; key.Sign = sign; key.Active(color); AutomationProperties.SetName(key, name); }
             }
             h.Live(() =>
             {
