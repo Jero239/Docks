@@ -165,7 +165,8 @@ function Check($what, $ok) { if (-not $ok) { Shot 'echec'; Charge; if (Test-Path
 function Panels-Open { @($A::RootElement.FindAll($T::Children, $c1)).Count - 1 }
 function State($id) { (Tile $id).Current.ItemStatus }
 $t1 = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)
-function Click-Row($like) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; throw "Ligne introuvable : $like" }
+# Pendant qu'une fenêtre se ferme, Windows en oublie parfois d'autres dans sa liste : on regarde de nouveau, 6 s au plus.
+function Click-Row($like) { $t0 = Get-Date; do { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -like $like) { $c = Center $e; Click-At $c[0] $c[1]; return } } }; Start-Sleep -Milliseconds 200 } while (((Get-Date) - $t0).TotalSeconds -lt 6); Shot 'echec-ligne'; throw "Ligne introuvable : $like" }
 # La grande fenêtre des réglages, sur une rubrique ; elle reste ouverte jusqu'à ce qu'on la ferme
 function Ouvrir($id) { if (-not (Tile 'cc-settings')) { Click-Tile 'settings'; Start-Sleep 1 }; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile "set-$id"; Start-Sleep 1 }
 function Fermer { foreach ($i in 1..3) { Click-Tile 'set-close'; Start-Sleep -Milliseconds 500; if (-not (Tile 'set-close')) { return } }; 'La fenêtre des réglages ne se ferme pas' | Out-Host }
