@@ -388,6 +388,7 @@ namespace Docks
         {
             int i = rows.IndexOf(r); if (i < 0) return; bool on = sync && i == now;
             if (on && !r.Up && Rich) { r.Haze(0); r.Split(); foreach (var s in r.Sings) s.Show(flow); if (r.Open) { r.Shell.BeginAnimation(OpacityProperty, null); r.Shell.Opacity = 1; } r.Lift(front); } // ses mots prennent la place du texte, aussi pâles que lui
+            if (!on && !r.Up && r.Dots != null && r.Dots[0].Opacity > .31) r.Breathe(r.V.At, false); // après un retour en arrière
             bool sang = !on && r.Up; if (sang) { if (ms > 0 && Above(r) + y > stage.ActualHeight * .08 && Above(r) + y < stage.ActualHeight * .7) Later(ms + wait, () => Calm(r)); else Calm(r); }
             Go(r.Shell, OpacityProperty, !sync ? .94 : on ? 1 : Free ? .6 : i < now ? .32 : Row.Dim, ms, wait, Soft); if (!sang && !r.Open) Mist(r); AutomationProperties.SetItemStatus(r.Body, i == now ? "chantée" : "");
         }
