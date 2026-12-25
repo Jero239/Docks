@@ -227,7 +227,7 @@ namespace Docks
         /// <summary>Cases qu'on peut masquer dans les réglages.</summary>
         public static readonly (string id, string name)[] Optional =
         {
-            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("lyrics", "Paroles"), ("reels", "Clips"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
+            ("apps", "Applications"), ("clock", "Heure et météo"), ("bell", "Notifications"), ("lyrics", "Paroles"), ("reels", "Clips"), ("time", "Temps d'écran"), ("mouse", "Batterie de la souris"), ("settings", "Paramètres"),
             ("tools", "Outils"), ("pick", "Pipette"), ("tray", "Étagère"), ("downloads", "Téléchargements"), ("trash", "Corbeille"),
         };
 
@@ -258,6 +258,7 @@ namespace Docks
             }));
             if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
             if (Has("reels") && S.Replay) Reuse("reels", () => Tile.Icon("reels", TileKind.Folder, Reels.Mark).With(t => { t.LabelText = () => "Clips"; t.Click = () => Reels.Open(this); }));
+            if (Has("time") && S.Times) Reuse("time", () => Tile.Icon("time", TileKind.Folder, TimeApp.Mark).With(t => { t.LabelText = () => "Temps d'écran"; t.Click = () => TimeApp.Open(this); }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");

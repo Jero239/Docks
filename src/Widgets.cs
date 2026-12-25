@@ -242,7 +242,7 @@ namespace Docks
 
         void Click()
         {
-            if (Spot.Kind == "battery") MouseBattery.Refresh(); if (Spot.Kind == "spent") Prefs.Open(dock, "time"); else if (Faces.Opens(Spot.Kind) is string target) Shell.Open(target); else if (Faces.Page(Spot.Kind) is Func<PanelWindow, UIElement> page) Beside(page);
+            if (Spot.Kind == "battery") MouseBattery.Refresh(); if (Spot.Kind == "spent") TimeApp.Open(dock, true); else if (Faces.Opens(Spot.Kind) is string target) Shell.Open(target); else if (Faces.Page(Spot.Kind) is Func<PanelWindow, UIElement> page) Beside(page);
         }
         void Beside(Func<PanelWindow, UIElement> page) => dock.OpenBeside(page, Area, K);
         UIElement Menu(PanelWindow w)

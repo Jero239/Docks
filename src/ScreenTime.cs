@@ -113,7 +113,8 @@ namespace Docks
         /// <summary>Une barre par jour.</summary>
         /// <param name="chosen">Le jour en bleu ; -1 : tous.</param>
         /// <param name="pick">Avec un clic par jour, les heures et les lignes ; null pour un widget, tout simple.</param>
-        public static UIElement Chart(string app, int chosen, double high, Action<int> pick = null)
+        /// <param name="tall">La hauteur d'où part chaque barre, puis celle où elle arrive ; NaN : elle y est déjà.</param>
+        public static UIElement Chart(string app, int chosen, double high, Action<int> pick = null, double[] tall = null)
         {
             var days = Week; var v = days.Select(d => Total(d, app)).ToArray(); double top = v.Max(), step = new[] { 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720 }.Select(x => x * 60.0).First(x => 2 * x >= Math.Min(top, 86400)); top = pick == null ? Math.Max(top, 60) : 2 * step;
             var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(high + (pick == null ? 0 : 10)) /* la place du chiffre d'en haut */ }); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); foreach (var _ in days) g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -131,52 +132,28 @@ namespace Docks
                 int me = i; bool lit = chosen < 0 || chosen == i; var bar = Gray(new Border { CornerRadius = new CornerRadius(pick == null ? 2.5 : 4, pick == null ? 2.5 : 4, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Height = v[i] < 1 ? 0 : Math.Max(2, v[i] / top * (high - 1)), Margin = new Thickness(pick == null ? 2 : 0, 0, pick == null ? 2 : 0, 0) }, lit);
                 var name = Ui.Text(days[i].ToString(pick == null ? "ddd" : "ddd d", Day.French).Substring(0, pick == null ? 1 : days[i].ToString("ddd d", Day.French).Length).Replace(".", ""), pick == null ? 10 : 11, pick != null && chosen == i, pick != null && chosen == i ? "Fg" : "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, pick == null ? 3 : 6, 0, 0); Grid.SetRow(name, 1);
                 Grid.SetColumn(name, i); g.Children.Add(name); if (pick == null) { Grid.SetColumn(bar, i); g.Children.Add(bar); continue; }
-                bar.Width = 28; var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
+                bar.Width = 36; if (tall != null) { if (Anim.On && !double.IsNaN(tall[i]) && Math.Abs(tall[i] - bar.Height) > 1) bar.BeginAnimation(FrameworkElement.HeightProperty, new System.Windows.Media.Animation.DoubleAnimation(tall[i], bar.Height, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out }); tall[i] = bar.Height; } var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
                 var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 1), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Bottom, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
                 AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, "time-day-" + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); g.Children.Add(b);
             }
             return g;
         }
+        /// <summary>Les icônes déjà montrées : la liste se refait sans clignoter.</summary>
+        static readonly Dictionary<string, ImageSource> faces = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
         public static Image Face(Spent a, double side)
         {
             var i = new Image { Width = side, Height = side, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load_(); return i;
-            async void Load_() => i.Source = await Task.Run(() => a.Path == null ? null : Icons.Get(a.Path));
+            async void Load_() { if (a.Path == null) return; if (faces.TryGetValue(a.Path, out var had)) i.Source = had; i.Source = faces[a.Path] = await Task.Run(() => Icons.Get(a.Path)); }
         }
         /// <summary>Une application : son icône, son nom sur une barre, et son temps.</summary>
         /// <param name="most">Le temps de la première : sa barre remplit la ligne.</param>
         public static Button Line(Spent a, double most, bool on, Action click)
         {
-            var g = new Grid(); foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(84) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            var g = new Grid(); foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
             double part = Math.Max(.01, Math.Min(1, a.Seconds / Math.Max(1, most))); var track = new Grid { Margin = new Thickness(0, 5, 0, 0) }; track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(part, GridUnitType.Star) }); track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - part, GridUnitType.Star) }); track.Children.Add(Gray(new Border { Height = 4, CornerRadius = new CornerRadius(2) }, on));
-            var icon = Face(a, 28); icon.Margin = new Thickness(0, 0, 12, 0); var mid = Ui.Stack(Ui.Text(a.Name, 13), track); mid.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(mid, 1); var t = Ui.Text(Say(a.Seconds), 13, false, "Fg2"); t.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(t, 2);
-            g.Children.Add(icon); g.Children.Add(mid); g.Children.Add(t); var b = new Button { Content = g, Style = (Style)Application.Current.Resources["Row"], MinHeight = 50, Padding = new Thickness(12, 5, 12, 5) };
+            var icon = Face(a, 28); icon.Margin = new Thickness(0, 0, 12, 0); var mid = Ui.Stack(Ui.Text(a.Name, 13), track); mid.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(mid, 1); var t = Ui.Text(Say(a.Seconds), 13, false, "Fg2"); t.Margin = new Thickness(12, 0, 0, 0); Grid.SetColumn(t, 2);
+            g.Children.Add(icon); g.Children.Add(mid); g.Children.Add(t); var b = new Button { Content = g, Style = (Style)Application.Current.Resources["Row"], MinHeight = 48, Padding = new Thickness(10, 5, 10, 5) };
             AutomationProperties.SetName(b, a.Name + ", " + Say(a.Seconds)); AutomationProperties.SetAutomationId(b, "time-app"); AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); b.Click += (s, e) => click(); return b;
-        }
-    }
-
-    partial class Prefs
-    {
-        UIElement Times()
-        {
-            const int Few = 8; int day = ScreenTime.Days - 1; bool week = false, more = false; string only = null; var host = new Border(); (string, DateTime) seen = default;
-            (string, DateTime) Now() => (string.Join(" ", ScreenTime.Apps(DateTime.Today).Select(a => ScreenTime.Say(a.Seconds))), DateTime.Today);
-            void Fill()
-            {
-                seen = Now(); var days = ScreenTime.Week; var shown = week ? days : new[] { days[day] }; var apps = ScreenTime.Apps(shown); if (only != null && !ScreenTime.Apps(days).Any(a => a.Name == only)) only = null;
-                double sum = shown.Sum(d => ScreenTime.Total(d, only)); int used = days.Count(d => ScreenTime.Total(d, only) >= 60);
-                var when = week ? "7 derniers jours" : day == ScreenTime.Days - 1 ? "Aujourd'hui" : Day.Cap(days[day].ToString("dddd d MMMM", Day.French));
-                var cap = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 24 }; cap.Children.Add(Ui.Text(only == null ? when : only + "  ·  " + when, 13, false, "Fg2")); if (only != null) cap.Children.Add(Ui.Cross("Toutes les applis", () => { only = null; Fill(); }).With(c => c.Margin = new Thickness(8, 0, 0, 0)));
-                var total = Ui.Text(ScreenTime.Say(sum), 26, true); total.SetResourceReference(TextBlock.FontFamilyProperty, "FontNum"); AutomationProperties.SetAutomationId(total, "time-total"); var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(total);
-                if (week && used > 1) line.Children.Add(Ui.Text(ScreenTime.Say(sum / used) + " par jour", 13, false, "Fg2").With(t => { t.VerticalAlignment = VerticalAlignment.Bottom; t.Margin = new Thickness(10, 0, 0, 5); }));
-                var pick = new Segments(new[] { "Jour", "Semaine" }, week ? 1 : 0, i => { week = i == 1; Fill(); }, n => (n, "time-" + n), 14); pick.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(pick, System.Windows.Controls.Dock.Right);
-                var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) }; head.Children.Add(pick); head.Children.Add(Ui.Stack(cap, line));
-                var chart = Ui.Stack(head, ScreenTime.Chart(only, week ? -1 : day, 130, i => { week = false; day = i; Fill(); })); chart.Margin = new Thickness(14, 12, 6, 12);
-                var rows = apps.Take(more ? apps.Count : Few).Select(a => (UIElement)ScreenTime.Line(a, apps[0].Seconds, a.Name == only, () => { only = only == a.Name ? null : a.Name; Fill(); })).ToList(); if (!more && apps.Count > Few) rows.Add(Way(null, "Tout afficher", () => { more = true; Fill(); }, Ui.Text((apps.Count - Few).ToString(), 13, false, "Fg2")));
-                host.Child = Ui.Stack(Group(null, chart), rows.Count == 0 ? null : Group("Applications", rows.ToArray()),
-                    Group(null, Toggle("Compter le temps par appli", S.Times, v => { S.Times = v; Settings.Save(); }), ScreenTime.Apps(days).Count == 0 ? null : Way("\uE74D", "Tout effacer…", Erase, null, "Red")));
-            }
-            void Erase() => Navigate(_ => Group("Tout effacer ?", Line3("Le temps des 7 derniers jours", null, new StackPanel { Orientation = Orientation.Horizontal }.With(s => { s.Children.Add(Ui.Pill("Annuler", () => Go("time")).With(b => b.Margin = new Thickness(0, 0, 8, 0))); s.Children.Add(Ui.Pill("Effacer", () => { ScreenTime.Clear(); Go("time"); }, "Red")); }))));
-            Fill(); Refresh += () => { if (IsVisible && !Now().Equals(seen)) Fill(); }; return host;
         }
     }
 
