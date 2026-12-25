@@ -475,6 +475,7 @@ namespace Docks
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("widgets", "\uF246", "Widgets", () => { w.Dismiss(); Prefs.Open(dock, "widgets"); });
+            Add("last", "\uE81C", S.Replay ? "Garder " + (S.ReplaySeconds < 60 ? S.ReplaySeconds + " s" : S.ReplaySeconds / 60 + " min") : "Derniers instants", () => { w.Dismiss(); if (S.Replay) dock.KeepLast(); else Prefs.Open(dock, "keys"); }, S.Replay);
             Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => { if (S.TrayLoose) { w.Dismiss(); Loose.Open(); } else Shelf_(); }); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = (3 * Side - 16) / 12.0, Margin = new Thickness(8, 0, 8, 0) }; root.Children.Add(Ui.Line()); root.Children.Add(row);

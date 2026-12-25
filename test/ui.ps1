@@ -768,7 +768,7 @@ Click-Tile 'tools'; Start-Sleep 1; Shot '85-outils-etagere'; Check 'le nombre de
 $c = Center @($x)[0]; Click-At $c[0] $c[1]; Start-Sleep 1; Check 'la croix en retire un' (@((Conf).Tray).Count -eq 2 -and (Test-Path "$dl\Un.txt"))
 $c = Center (Tile 'tray-all'); Glide ([int]$c[0]) ([int]$c[1]) 1000 960 '87-glisser-ensemble'; Start-Sleep 3; Check 'les deux arrivent ensemble sur le bureau' ((Test-Path "$bur\Deux.txt") -and (Test-Path "$bur\Trois.txt")); Check 'et l''étagère se vide' (@((Conf).Tray | ? { $_ }).Count -eq 0); Shot '88-etagere-videe'; Outside
 }
-if ($Partie -in 0, 9) {
+if ($Partie -in 0, 9, 23) {
 # 14. Filmer une zone de l'écran
 $vid = [Environment]::GetFolderPath('MyVideos') + '\Enregistrements'
 function Movies { @(Get-ChildItem $vid -Filter *.mp4 -ErrorAction SilentlyContinue | Sort-Object LastWriteTime) }
@@ -802,6 +802,8 @@ public static unsafe class Ecoute {
   }
 }
 '@
+}
+if ($Partie -in 0, 9) {
 # Une fenêtre qui change de couleur chaque seconde (rouge, vert, bleu) et joue ce son : on saura ce que la vidéo contient.
 $film = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.SetBounds(300, 200, 640, 360); $f.TopMost = $true; $script:i = 0; $k = [Drawing.Color]::Red, [Drawing.Color]::Lime, [Drawing.Color]::Blue; $f.BackColor = $k[0]; $t = New-Object Windows.Forms.Timer; $t.Interval = 1000; $t.add_Tick({ $script:i++; $f.BackColor = $k[$script:i % 3] }); $t.Start(); $s = New-Object Media.SoundPlayer ($env:TEMP + ''\la.wav''); try { $s.PlayLooping() } catch { }; [Windows.Forms.Application]::Run($f)'
 Start-Sleep 5; Start-Video; Shot '90-video-choix'; Glide 320 220 920 540; Start-Sleep 2; [U]::SetCursorPos(1000, 800) | Out-Null; Check 'la vidéo démarre' (Has-Id 'record'); Shot '91-video-en-cours'; Start-Sleep 5
@@ -826,6 +828,32 @@ if ($m.Count) {
 }
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
 Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Video; Glide 320 220 920 540; Start-Sleep 3; [U]::SetCursorPos(1300, 700) | Out-Null; Start-Sleep 1; Shot '95-barre'; Click-Tile 'record-stop'; Start-Sleep 4; Check 'troisième vidéo' ((Movies).Count -eq 3)
+
+}
+if ($Partie -in 0, 23) {
+# Les dernières secondes, gardées après coup : deux écrans (le même, vu deux fois), son compris
+Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = ''; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+$tmp = "$env:TEMP\Docks-dernieres-secondes"; function Journal { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -like '*ernières secondes*' } }
+Check 'éteint au départ' (-not (Test-Path $tmp)); Keys 0x11 0x12 0x52; Start-Sleep 2; $n0 = (Movies).Count; Check 'et le raccourci ne fait rien' ($n0 -eq $(if ($Partie) { 0 } else { 3 }))
+$film = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.StartPosition = 0; $f.SetBounds(300, 200, 640, 360); $f.TopMost = $true; $script:i = 0; $k = [Drawing.Color]::Red, [Drawing.Color]::Lime, [Drawing.Color]::Blue; $f.BackColor = $k[0]; $t = New-Object Windows.Forms.Timer; $t.Interval = 1000; $t.add_Tick({ $script:i++; $f.BackColor = $k[$script:i % 3] }); $t.Start(); $s = New-Object Media.SoundPlayer ($env:TEMP + ''\la.wav''); try { $s.PlayLooping() } catch { }; [Windows.Forms.Application]::Run($f)'
+$cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 5; "Processeur, éteint : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 5 * 100)) % d'un cœur"
+Click-Tile 'tools'; Start-Sleep 1; Shot 'S96-outils'; Click-Tile 'tool-last'; Start-Sleep 2; Click-Named 'Toujours prêt à garder les derniers instants'; Start-Sleep 2; Shot 'S97-reglage'; Fermer; [U]::SetCursorPos(1200, 900) | Out-Null
+Start-Sleep 14; Journal; Check 'il enregistre' (@(Get-ChildItem $tmp -Filter 'image-1-*' -ErrorAction SilentlyContinue).Count -ge 5 -and @(Get-ChildItem $tmp -Filter 'image-2-*').Count -ge 5)
+$cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 10; "Processeur, deux écrans enregistrés : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 10 * 100)) % d'un cœur, mémoire $([math]::Round((Get-Process -Id $p.Id).PrivateMemorySize64 / 1mb)) Mo"
+Start-Sleep 20; $nb = @(Get-ChildItem $tmp).Count; $poids = [math]::Round((Get-ChildItem $tmp | Measure-Object Length -Sum).Sum / 1mb); "Gardé en attente : $nb morceaux, $poids Mo"; Check 'les vieux morceaux s''effacent' ($nb -le 120)
+Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Movies).Count -lt $n0 + 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; Start-Sleep 3; Shot 'S98-gardees'; Journal; $m = @(Movies | ? { $_.Name -like 'Écran *' }); $m | % { "  $($_.Name), $([math]::Round($_.Length / 1mb, 1)) Mo" }; Check 'une vidéo par écran' ($m.Count -eq 2); Check 'rangées en bas à droite' (Has-Id 'capture')
+@'
+param($f); Add-Type -AssemblyName PresentationCore, WindowsBase; $p = New-Object Windows.Media.MediaPlayer; $p.ScrubbingEnabled = $true; $p.IsMuted = $true; $p.add_MediaFailed({ 'ERREUR ' + $args[1].ErrorException.Message }); function W($s) { $q = New-Object Windows.Threading.DispatcherFrame; $t = New-Object Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromSeconds($s); $t.add_Tick({ $t.Stop(); $q.Continue = $false }); $t.Start(); [Windows.Threading.Dispatcher]::PushFrame($q) }
+$p.Open([Uri]$f); W 3; for ($i = 0; $i -lt 20 -and -not $p.NaturalDuration.HasTimeSpan; $i++) { W 1 }; $p.Pause(); "TAILLE $($p.NaturalVideoWidth)x$($p.NaturalVideoHeight)"; "DUREE $([int]$p.NaturalDuration.TimeSpan.TotalSeconds)"
+foreach ($s in 1, 2, 3, 15, 16, 17, 27, 28, 29) { $p.Position = [TimeSpan]::FromSeconds($s); W 1; $v = New-Object Windows.Media.DrawingVisual; $d = $v.RenderOpen(); $d.DrawVideo($p, (New-Object Windows.Rect 0, 0, 192, 108)); $d.Close(); $r = New-Object Windows.Media.Imaging.RenderTargetBitmap 192, 108, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); $r.Render($v); $b = New-Object byte[] (192 * 108 * 4); $r.CopyPixels($b, 768, 0); $o = 38 * 768 + 62 * 4; "COULEUR $s $($b[$o + 2]),$($b[$o + 1]),$($b[$o])" }
+'@ | Set-Content "$env:TEMP\relire.ps1" -Encoding UTF8
+foreach ($v in $m) {
+  $lu = powershell -NoProfile -STA -ExecutionPolicy Bypass -File "$env:TEMP\relire.ps1" $v.FullName; $lu | % { "  $_" }; Check 'lisible, écran entier' ($lu -contains 'TAILLE 1920x1080'); $s = [int](("$($lu -like 'DUREE*')" -split ' ')[1]); Check 'trente secondes' ($s -ge 29 -and $s -le 33)
+  foreach ($groupe in (0..2), (3..5), (6..8)) { $trois = @($lu -like 'COULEUR*')[$groupe] | % { $c = ($_ -split ' ')[2] -split ',' | % { [int]$_ }; if (($c | Measure-Object -Maximum).Maximum -gt 180 -and @($c | ? { $_ -lt 80 }).Count -eq 2) { [array]::IndexOf($c, ($c | Measure-Object -Maximum).Maximum) } } | Select-Object -Unique; Check "bonnes couleurs, au début, au milieu et à la fin" (@($trois).Count -ge 2) }
+  if ($carte) { $son = [Ecoute]::Lire($v.FullName); "Son relu (secondes, % de temps audible, Hz) : $son ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }; Check 'avec le son du PC' ([math]::Abs($q[0] - $s) -le 1 -and $q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12); Check 'sans accroc' ([Ecoute]::Accrocs.Count -eq 0) }
+}
+# Coupé : plus rien ne tourne, plus rien ne reste
+Ouvrir 'keys'; Click-Named 'Toujours prêt à garder les derniers instants'; Start-Sleep 3; Fermer; Check 'coupé : le dossier temporaire est vidé' (-not (Test-Path $tmp)); Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; $env:DOCKS_ECRANS = ''
 }
 if ($Partie -in 0, 10, 13) {
 # 13. Heure, calendrier et météo ; dernières couleurs ; historique gardé

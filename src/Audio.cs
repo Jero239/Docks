@@ -21,6 +21,7 @@ namespace Docks
         }
 
         /// <summary>Un IAudioClient neuf sur la sortie du moment, pour l'enregistrement de l'écran ; zéro s'il n'y a pas de sortie. À libérer.</summary>
+        public static string DefaultId() => Try(() => { if (devices.GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return null; d.GetId(out var id); return id; }, null);
         public static IntPtr Client()
         {
             if (((IMMDeviceEnumerator)new MMDeviceEnumerator()).GetDefaultAudioEndpoint(Render, 1, out var d) != 0) return IntPtr.Zero;

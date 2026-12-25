@@ -18,7 +18,7 @@ namespace Docks
     class Movie { public string Path; public BitmapSource Poster; public TimeSpan Length; }
 
     /// <summary>Filme une zone de l'écran, avec le son du PC, dans un MP4 (H.264 et AAC) écrit par Windows lui-même : rien à installer.</summary>
-    static unsafe class Recorder
+    static unsafe partial class Recorder
     {
         const int Fps = 30, Rate = 48000, Block = 4 /*16 bits, stéréo*/; const long Second = 10000000;
         static volatile bool stop, cancel; static Task<Movie> job;
@@ -147,7 +147,7 @@ namespace Docks
         static void Pair(IntPtr o, string key, uint a, uint b) { var k = new Guid(key); Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, ulong, int>)Slot(o, 22))(o, &k, (ulong)a << 32 | b)); }
 
         /// <summary>Confie un morceau d'image ou de son à l'encodeur. Sans données : du silence.</summary>
-        static void Write(IntPtr writer, int stream, IntPtr data, int size, long at, long length)
+        static void Write(IntPtr writer, int stream, IntPtr data, int size, long at, long length, bool key = false)
         {
             IntPtr b = IntPtr.Zero, s = IntPtr.Zero;
             try
@@ -157,6 +157,7 @@ namespace Docks
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(b, 4))(b)); Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(b, 6))(b, (uint)size)); // Unlock, SetCurrentLength
                 Check(MFCreateSample(out s)); Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Slot(s, 42))(s, b)); // AddBuffer
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(s, 36))(s, at)); Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(s, 38))(s, length)); // SetSampleTime, SetSampleDuration
+                if (key) Set(s, "9cdf01d8-a0f0-43ba-b077-eaa06cbd728a", 1); // on peut y sauter en lisant
                 Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, int>)Slot(writer, 6))(writer, (uint)stream, s)); // WriteSample
             }
             finally { Free(s); Free(b); }
@@ -166,6 +167,8 @@ namespace Docks
         sealed class Loop : IDisposable
         {
             IntPtr client, reader; long start, sent; int fade = -1;
+            /// <summary>Reçoit le son à la place du fichier : données (ou rien : silence), nombre, place. « Lost » : la sortie a été débranchée.</summary>
+            public Action<IntPtr, int, long> Out; public bool Lost;
             public static Loop Open()
             {
                 var l = new Loop();
@@ -186,10 +189,10 @@ namespace Docks
                 while (true)
                 {
                     uint frames, flags; byte* data; ulong place, time; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, byte**, uint*, uint*, ulong*, ulong*, int>)Slot(reader, 3))(reader, &data, &frames, &flags, &place, &time);
-                    if (hr != 0) break; // rien de neuf, ou sortie débranchée
+                    if (hr != 0) { Lost = hr < 0; break; } // rien de neuf, ou sortie débranchée
                     long at = ((long)time - start) * Rate / Second, gap = at - sent; int skip = 0;
                     if (gap > Rate / 20) Silence(writer, stream, gap); else if (gap < -Rate / 20) skip = (int)Math.Min(frames, -gap);
-                    int n = (int)frames - skip; if (n > 0) Put(writer, stream, Sound && (flags & 2) == 0 ? (IntPtr)(data + skip * Block) : IntPtr.Zero, n);
+                    int n = (int)frames - skip; if (n > 0) Put(writer, stream, (Sound || Out != null) && (flags & 2) == 0 ? (IntPtr)(data + skip * Block) : IntPtr.Zero, n);
                     ((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(reader, 4))(reader, frames);
                 }
                 long late = now * Rate / Second - sent; if (late > Rate / 2) Silence(writer, stream, late - Rate / 4);
@@ -199,6 +202,7 @@ namespace Docks
             void Silence(IntPtr writer, int stream, long n) { while (n > 0) { int k = (int)Math.Min(n, Rate / 10); Put(writer, stream, IntPtr.Zero, k); n -= k; } }
             void Put(IntPtr writer, int stream, IntPtr data, int n)
             {
+                if (Out != null) { Out(data, n, sent); sent += n; return; }
                 if (fade >= 0 && data != IntPtr.Zero)
                 {
                     var c = new short[n * 2]; Marshal.Copy(data, c, 0, c.Length); for (int i = 0; i < n; i++) { c[2 * i] = (short)(c[2 * i] * fade * 100 / Rate); c[2 * i + 1] = (short)(c[2 * i + 1] * fade * 100 / Rate); if (fade > 0) fade--; }

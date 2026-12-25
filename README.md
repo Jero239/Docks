@@ -72,6 +72,8 @@ Le panneau **Paramètres** réunit tout, façon Centre de contrôle du Mac :
 
 **Aperçu des fenêtres** : laisse la souris sur une appli ouverte, ses fenêtres s'affichent en petit et en direct. Un clic y va, la croix la ferme.
 
+**Garder les dernières secondes** : *Réglages › Raccourcis et captures › Dernières secondes*. Une fois allumé, le dock garde toujours en réserve les 30 dernières secondes (ou 1, 2, 5 minutes) de chaque écran, avec le son du PC. `Ctrl + Alt + R` (ou *Outils › Garder*) les enregistre, même en plein jeu : une vidéo par écran, dans *Vidéos › Enregistrements* et en bas à droite. La carte graphique compresse l'image ; ce qui n'est pas gardé s'efface tout seul.
+
 **Coup d'œil** : dans l'Explorateur ou sur le bureau, `Espace` montre en grand le fichier choisi sans l'ouvrir : photo, vidéo, son, PDF, texte, et pour le reste sa taille et sa date. Les flèches passent au suivant, `Espace` ou `Échap` referme. Dans Téléchargements et l'étagère, `Espace` montre le fichier survolé.
 
 **Toutes les fenêtres** : `Win + Tab`, ou *Outils › Fenêtres*, étale les fenêtres ouvertes de chaque écran, en direct. Un clic, ou les flèches puis `Entrée`, va sur la bonne ; la croix ou un clic molette la ferme ; `Échap` ou un clic à côté ne change rien.

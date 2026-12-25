@@ -97,7 +97,7 @@ namespace Docks
                 dragOut.Stop(); if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); }));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); Rewind(); }));
             second.Tick += (s, e) => { Voicemeeter.Watch(); Tick(); }; peeking.Tick += (s, e) => WatchPeek();
         }
 
@@ -105,7 +105,7 @@ namespace Docks
         void Rest()
         {
             Audio.Listen((v, cut, head, set) => { if (!InPlay && !Snip.Open) LoudBubble.Tell(v, cut, head, set); });
-            MainDocks.Start(this); Shade.Start(); Captures(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
+            MainDocks.Start(this); Shade.Start(); Captures(); Rewind(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); Share.Watch(); LookForUpdate(false); });
             System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => _ = Folders(false))));
         }
@@ -120,7 +120,7 @@ namespace Docks
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
-                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 7) KeepLast(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
                 if (m == 0x31E /*WM_DWMCOMPOSITIONCHANGED*/) Revive.Restart("affichage de Windows redémarré");
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
@@ -190,7 +190,7 @@ namespace Docks
         public void Quit()
         {
             // Chaque étape à part : si l'une rate (affichage perdu), les autres remettent quand même Windows comme avant.
-            foreach (var step in new Action[] { Recorder.Finish, Notes.Finish, ScreenTime.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
+            foreach (var step in new Action[] { Recorder.Finish, Recorder.Replay.Stop, Notes.Finish, ScreenTime.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
                 try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
             Application.Current.Shutdown();
         }
@@ -511,10 +511,12 @@ namespace Docks
         // ---- Raccourci clavier ; rendu aux autres programmes en jeu et pendant qu'on en choisit un nouveau.
         public bool HotkeyTaken { get; private set; }
         public bool SearchTaken { get; private set; }
+        public bool ReplayTaken { get; private set; }
         public void Hotkey(bool on)
         {
             if (hwnd == IntPtr.Zero) return;
-            Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 3);
+            Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 3); Native.UnregisterHotKey(hwnd, 7);
+            if ((on || hiddenForGame) && S.Replay && S.ReplayKey != 0) ReplayTaken = !Native.RegisterHotKey(hwnd, 7, (uint)S.ReplayMods | 0x4000, (uint)S.ReplayKey); // surtout utile en jeu
             if (on && S.SearchKey != 0) SearchTaken = !Native.RegisterHotKey(hwnd, 3, (uint)S.SearchMods | 0x4000, (uint)S.SearchKey);
             if (on && S.HotkeyKey != 0) HotkeyTaken = !Native.RegisterHotKey(hwnd, 1, (uint)S.HotkeyMods | 0x4000 /*sans répétition*/, (uint)S.HotkeyKey);
         }
@@ -653,6 +655,22 @@ namespace Docks
         public async void PickColor() { HideBubble(); await System.Threading.Tasks.Task.Delay(150); StartSnip(SnipMode.Color); }
         /// <summary>Ouvre le choix de zone depuis le menu du dock, une fois celui-ci disparu de l'écran.</summary>
         public async void TakeShot() { await System.Threading.Tasks.Task.Delay(150); Shortcuts.Snip(); }
+        /// <summary>Les dernières secondes des écrans, prêtes à être gardées : met tout en accord avec les réglages.</summary>
+        public void Rewind()
+        {
+            Recorder.Replay.Failed = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uE783", "Red"), "Un écran n'est pas enregistré", "Le détail est dans le journal du dock.")));
+            Recorder.Replay.Sync(S.Replay, S.ReplaySeconds); Hotkey(!hiddenForGame);
+        }
+        public async void KeepLast()
+        {
+            if (!Recorder.Replay.On || Recorder.Replay.Busy) return; if (InPlay) System.Media.SystemSounds.Asterisk.Play(); // rien ne s'affiche devant un jeu : un son dit que c'est noté
+            try
+            {
+                var got = await Recorder.Replay.Keep(); if (got.Count == 0) { Notify(() => Toast.Badge("\uE783", "Red"), "Rien à garder pour l'instant", "L'enregistrement vient de commencer. Réessaie dans quelques secondes."); return; }
+                foreach (var film in got) Shelf.Add(film.Path, film.Poster, $"{RecordBar.Length(film.Length)}  ·  {Math.Max(.1, new System.IO.FileInfo(film.Path).Length / 1e6):0.0} Mo");
+            }
+            catch (Exception e) { Log.Write("Dernières secondes", e); }
+        }
         async void Record(Taken zone)
         {
             RecordBar bar = null;
