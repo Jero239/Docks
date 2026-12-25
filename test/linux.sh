@@ -3,7 +3,7 @@
 set -euo pipefail
 ici=$(cd "$(dirname "$0")/.." && pwd); f=$HOME/partage-linux.sh; cle=Essai23456789abcdefg; P=$HOME/Partage
 ok() { echo "ok : $1"; }; rate() { echo "ÉCHEC : $1"; exit 1; }; vrai() { local q=$1; shift; if "$@"; then ok "$q"; else rate "$q"; fi; }
-sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient xvfb dbus-x11 imagemagick adwaita-icon-theme > /dev/null
+sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient xvfb dbus-x11 imagemagick adwaita-icon-theme desktop-file-utils > /dev/null
 sudo modprobe cifs || { sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null; sudo modprobe cifs; }
 # Le même partage que celui de Windows : un compte à part, et lui seul
 sudo useradd -M -s /usr/sbin/nologin docks-partage; printf '%s\n%s\n' $cle $cle | sudo smbpasswd -s -a docks-partage > /dev/null

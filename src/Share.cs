@@ -61,10 +61,12 @@ namespace Docks
             catch (Exception e) { Log.Write("Dossier partagé", e); return false; }
         }
         public static bool Stop() => Ask(Off_) && Folder == null;
+        /// <summary>L'utilisateur a répondu « Non » à Windows : inutile de lui dire que ça n'a pas marché.</summary>
+        public static bool Refused { get; private set; }
         static bool Ask(string args)
         {
-            try { using (var p = Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, args) { UseShellExecute = true, Verb = "runas" })) return p.WaitForExit(60000) && p.ExitCode == 0; }
-            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { return false; } // « Non »
+            Refused = false; try { using (var p = Process.Start(new ProcessStartInfo(typeof(App).Assembly.Location, args) { UseShellExecute = true, Verb = "runas" })) return p.WaitForExit(60000) && p.ExitCode == 0; }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { Refused = true; return false; }
         }
 
         /// <summary>Le côté administrateur : un court passage de Docks.exe, qui ne fait que ça. Rend 0 si tout est en place.</summary>
@@ -74,6 +76,7 @@ namespace Docks
             {
                 int i = Array.IndexOf(args, On_); var it = i < 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(args[i + 1])).Split('\n'); if (it != null && !Fine(it[0])) return 2;
                 var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(it == null ? Undo : Do))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                start.EnvironmentVariables.Remove("PSModulePath"); // hérité d'un autre PowerShell, il empêcherait de charger les commandes de Windows
                 if (it != null) { start.EnvironmentVariables["DOCKS_DOSSIER"] = it[0]; start.EnvironmentVariables["DOCKS_CLE"] = it[1]; }
                 using (var p = Process.Start(start)) { var said = p.StandardOutput.ReadToEnd().Trim(); p.WaitForExit(); if (p.ExitCode != 0) Log.Write("Dossier partagé refusé : " + said); return p.ExitCode; }
             }
@@ -152,7 +155,7 @@ try {
             var dir = Share.Folder; bool on = dir != null, busy = false;
             async void Do(Func<bool> what)
             {
-                if (busy) return; busy = true; bool ok = await Task.Run(what); if (ok) await Task.Run((Action)Share.Watch); busy = false; Again("share");
+                if (busy) return; busy = true; bool ok = await Task.Run(what); if (ok) await Task.Run((Action)Share.Watch); else if (!Share.Refused) dock.Notify(() => Toast.Badge("\uE783", "Red"), "Partage impossible", "Windows a refusé le réglage", keep: false); busy = false; Again("share");
             }
             void Pick()
             {
