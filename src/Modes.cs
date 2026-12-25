@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -19,10 +22,41 @@ namespace Docks
         [DataMember] public string Output, OutputName;
         /// <summary>En pourcentage.</summary>
         [DataMember] public int? Volume, Light;
-        [DataMember] public bool? Dnd, Awake;
+        [DataMember] public bool? Dnd, Awake; [DataMember(EmitDefaultValue = false)] public bool? Dark;
+        /// <summary>Chaque jour, le mode vient tout seul à cette heure et s'en va à l'autre (minutes depuis minuit) ; From null : jamais.</summary>
+        [DataMember(EmitDefaultValue = false)] public int? From, Until;
+        /// <summary>Le début de la plage où il a été quitté à la main : il ne revient pas avant la suivante.</summary>
+        [DataMember(EmitDefaultValue = false)] public string Left;
+        public int Start => From ?? 22 * 60; public int End => Until ?? 7 * 60; public static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
         /// <summary>Animations des paroles pendant ce mode, comme « LyricsStyle » ; -1 : ne pas changer. Absent, le mode Jeu n'en a aucune.</summary>
         [DataMember(EmitDefaultValue = false)] public int? Lyrics;
         public int LyricsNow => Lyrics ?? (Glyph == "\uE7FC" ? 2 : -1);
+    }
+
+    /// <summary>Comment c'était avant le mode en cours : gardé sur le disque, pour que tout revienne même si le PC a été éteint pendant.</summary>
+    [DataContract]
+    class Before
+    {
+        [DataMember(EmitDefaultValue = false)] public string Output, OutputSet; [DataMember(EmitDefaultValue = false)] public float? Volume; [DataMember(EmitDefaultValue = false)] public float VolumeSet; [DataMember(EmitDefaultValue = false)] public bool Muted;
+        /// <summary>Ce que le mode a mis : l'inverse revient.</summary>
+        [DataMember(EmitDefaultValue = false)] public bool? Dnd, Dark;
+        /// <summary>La luminosité, écran par écran : elle revient toujours, même baissée à la main entre-temps.</summary>
+        [DataMember(EmitDefaultValue = false)] public Dictionary<string, int> Lights;
+        static string File_ => Path.Combine(Log.Dir, "mode.json");
+        public void Save()
+        {
+            try
+            {
+                if (Output == null && Volume == null && Dnd == null && Dark == null && Lights == null) { File.Delete(File_); return; }
+                using (var s = File.Create(File_)) new DataContractJsonSerializer(typeof(Before), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).WriteObject(s, this);
+            }
+            catch (Exception e) { Log.Write("Réglages d'avant le mode", e); }
+        }
+        public static Before Load()
+        {
+            try { if (!File.Exists(File_)) return null; using (var s = File.OpenRead(File_)) return (Before)new DataContractJsonSerializer(typeof(Before), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(s); }
+            catch (Exception e) { Log.Write("Réglages d'avant le mode", e); return null; }
+        }
     }
 
     static class Modes
@@ -40,8 +74,7 @@ namespace Docks
         public static readonly (int value, string name)[] LyricsStyles = { (0, "Mot par mot"), (1, "Simples"), (2, "Aucune") };
         // Pour revenir comme avant ; ce que l'utilisateur a changé entre-temps n'est pas défait.
         static readonly List<Func<Task>> undo = new List<Func<Task>>(); static bool busy;
-        // La luminosité d'avant le mode, écran par écran : elle revient toujours, même baissée à la main entre-temps.
-        static Dictionary<string, int> lights;
+        static Before before = new Before();
 
         /// <summary>Passe à ce mode, ou le quitte (null). À appeler depuis le fil de l'interface.</summary>
         public static async Task Use(Mode m)
@@ -54,46 +87,82 @@ namespace Docks
         {
             try
             {
-                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); var calm = Quiet(m?.Dnd); if (m == null) { await Light(null); await calm; return; }
+                foreach (var u in Enumerable.Reverse(undo).ToList()) await u(); undo.Clear(); var calm = Quiet(m?.Dnd); if (m == null) { await Light(null); before.Save(); await calm; return; }
                 if (m.Output != null)
                 {
                     string Now() => Audio.Devices().FirstOrDefault(o => o.Default)?.Id;
-                    var was = Now(); if (was != m.Output && Audio.Devices().Any(o => o.Id == m.Output)) { Audio.SetDevice(m.Output); await Task.Delay(150); undo.Add(async () => { if (Now() != m.Output) return; Audio.SetDevice(was); await Task.Delay(150); }); }
+                    var was = Now(); if (was != m.Output && Audio.Devices().Any(o => o.Id == m.Output)) { Audio.SetDevice(m.Output); await Task.Delay(150); before.Output = was; before.OutputSet = m.Output; undo.Add(Heard); }
                 }
                 if (m.Volume != null && Audio.Volume >= 0)
                 {
                     float was = Audio.Volume, want = m.Volume.Value / 100f; bool muted = Audio.Muted; Audio.Volume = want; Audio.Muted = false;
-                    undo.Add(() => { if (Math.Abs(Audio.Volume - want) < .015) { Audio.Volume = was; Audio.Muted = muted; } return Task.CompletedTask; });
+                    before.Volume = was; before.VolumeSet = want; before.Muted = muted; undo.Add(Loud);
                 }
                 if (m.Awake is bool on && Docks.Awake.Active != on) { Docks.Awake.Set(on); undo.Add(() => { if (Docks.Awake.Active == on) Docks.Awake.Set(!on); return Task.CompletedTask; }); }
-                await Light(m.Light); await calm;
+                if (m.Dark is bool dark && Theme.Dark != dark) { before.Dark = dark; undo.Add(Shade); await Task.Run(() => Theme.SetDark(dark)); }
+                await Light(m.Light); before.Save(); await calm;
             }
             catch (Exception e) { Log.Write("Mode " + m?.Name, e); }
         }
-        static Task quiet = Task.CompletedTask; static bool? hushed;
+        // Chaque retour en arrière ne défait que ce qui n'a pas été changé à la main depuis.
+        static async Task Heard() { var (was, set) = (before.Output, before.OutputSet); before.Output = before.OutputSet = null; if (was == null || Audio.Devices().FirstOrDefault(o => o.Default)?.Id != set) return; Audio.SetDevice(was); await Task.Delay(150); }
+        static Task Loud() { if (before.Volume is float was && Math.Abs(Audio.Volume - before.VolumeSet) < .015) { Audio.Volume = was; Audio.Muted = before.Muted; } before.Volume = null; return Task.CompletedTask; }
+        static Task Shade() { var set = before.Dark; before.Dark = null; return set == null || Theme.Dark != set ? Task.CompletedTask : Task.Run(() => Theme.SetDark(!set.Value)); }
+
+        // ---- Tous les jours, à son heure
+        static readonly DateTime born = DateTime.UtcNow; static bool resumed; static Mode was; static readonly Dictionary<Mode, DateTime> began = new Dictionary<Mode, DateTime>(); static DateTime edited;
+        /// <summary>Une heure vient d'être changée : on attend qu'elle ne bouge plus.</summary>
+        public static void Edited() { edited = DateTime.UtcNow; Settings.Save(); }
+        /// <summary>Appelé chaque seconde.</summary>
+        public static void Tick()
+        {
+            if (busy || (DateTime.UtcNow - born).TotalSeconds < 4) return; // le son et les écrans ont le temps de répondre
+            if (!resumed)
+            {
+                resumed = true; if (Active == null && Before.Load() is Before left) { before = left; undo.Add(Heard); undo.Add(Loud); undo.Add(Shade); _ = Use(null); return; }
+            }
+            if ((DateTime.UtcNow - edited).TotalSeconds < 2.5) return; var now = DateTime.Now;
+            foreach (var m in Settings.Current.Modes)
+            {
+                if (m.From == null) { began.Remove(m); continue; }
+                int lasts = (m.End - m.Start + 1440) % 1440; var start = now.Date.AddMinutes(m.Start); if (start > now) start = start.AddDays(-1); bool inside = now < start.AddMinutes(lasts == 0 ? 1440 : lasts); var stamp = start.ToString("s", CultureInfo.InvariantCulture);
+                if (began.TryGetValue(m, out var had) && !(inside && had == start)) { began.Remove(m); if (Active == m && !inside) { was = null; _ = Use(null); return; } }
+                if (!inside || m.Left == stamp) continue;
+                if (Active == m) began[m] = start;
+                else if (Active == null)
+                {
+                    if (was == m && began.Remove(m)) { m.Left = stamp; Settings.Save(); continue; } // quitté à la main
+                    began[m] = start; was = m; _ = Use(m); DockWindow.Here?.Notify(() => Toast.Badge(m.Glyph, "Accent"), "Mode " + m.Name, "Jusqu'à " + Mode.Clock(m.End), keep: false); return;
+                }
+            }
+            was = Active;
+        }
+
+        static Task quiet = Task.CompletedTask;
         /// <summary>Ne pas déranger, à part : le service de Windows met parfois plusieurs secondes à répondre, et le reste ne doit pas l'attendre.</summary>
         static Task Quiet(bool? want)
         {
             quiet = quiet.ContinueWith(_ =>
             {
-                if (hushed is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); hushed = null; }
-                if (want is bool on && Docks.Dnd.Get() != on && Docks.Dnd.Set(on)) hushed = on;
+                var had = before.Dnd; if (had is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); before.Dnd = null; }
+                if (want is bool on && Docks.Dnd.Get() != on && Docks.Dnd.Set(on)) before.Dnd = on;
+                if (before.Dnd != had) Application.Current?.Dispatcher.BeginInvoke(new Action(before.Save));
             }, TaskScheduler.Default);
             return Task.WhenAny(quiet, Task.Delay(2500));
         }
         /// <summary>Met les écrans à cette luminosité, ou à celle d'avant le mode (null).</summary>
         static async Task Light(int? percent)
         {
-            var all = await Brightness.Read(); bool leaving = Active == null; if (leaving && lights == null) return;
+            var all = await Brightness.Read(); bool leaving = Active == null; if (leaving && before.Lights == null) return;
             // Au retour d'un jeu, un écran met parfois un instant à répondre.
-            for (int i = 0; leaving && i < 4 && lights.Keys.Any(k => all.All(s => s.Name != k)); i++) { await Task.Delay(700); all = await Brightness.Read(); }
-            if (lights == null) lights = new Dictionary<string, int>();
+            for (int i = 0; leaving && i < 4 && before.Lights.Keys.Any(k => all.All(s => s.Name != k)); i++) { await Task.Delay(700); all = await Brightness.Read(); }
+            var lights = before.Lights = before.Lights ?? new Dictionary<string, int>();
             foreach (var s in all)
             {
                 if (!lights.TryGetValue(s.Name, out var was)) { if (leaving) continue; lights[s.Name] = was = s.Value; }
                 int want = percent is int p ? s.Min + (int)Math.Round((s.Max - s.Min) * p / 100.0) : was; if (s.Value != want) Brightness.Set(s, want);
             }
-            if (leaving) lights = null; Brightness.Stamp++;
+            if (leaving) before.Lights = null; Brightness.Stamp++;
         }
 
         /// <summary>La rangée de boutons du panneau Paramètres.</summary>
@@ -123,10 +192,11 @@ namespace Docks
             var root = new StackPanel { Width = Ui.Wide, Margin = new Thickness(0, 0, 6, 0) }; root.Children.Add(Ui.Title("Mode " + m.Name));
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Margin = new Thickness(0, 0, 0, 4) }; AutomationProperties.SetName(name, "Nom du mode");
             name.TextChanged += (s, e) => { if (name.Text.Trim() != "") { m.Name = name.Text.Trim(); Settings.Save(); } }; root.Children.Add(name);
-            Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v);
+            Choice("Ne pas déranger", () => m.Dnd, v => m.Dnd = v); Choice("Écran toujours allumé", () => m.Awake, v => m.Awake = v); Choice("Mode sombre", () => m.Dark, v => m.Dark = v);
             Amount("Volume", () => m.Volume, v => m.Volume = v); Amount("Luminosité", () => m.Light, v => m.Light = v);
             root.Children.Add(Ui.Head("Animations des paroles")); var moves = new StackPanel(); root.Children.Add(moves); Moves();
             root.Children.Add(Ui.Head("Sortie du son")); var outs = new StackPanel(); root.Children.Add(outs); Outs();
+            root.Children.Add(Ui.Row("\uE823", m.From == null ? "Tous les jours, à une heure…" : $"Tous les jours, {Mode.Clock(m.Start)} – {Mode.Clock(m.End)}", () => { w.Dismiss(); Prefs.Mode_(DockWindow.Here, m); }));
             return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
             void Choice(string text, Func<bool?> get, Action<bool?> set)

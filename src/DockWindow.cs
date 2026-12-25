@@ -486,7 +486,7 @@ namespace Docks
             {
                 CheckGame();
             }
-            Awake.Tick(); ScreenTime.Tick(); Playing.Tick(); if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
+            Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && !S.Hidden.Contains("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);

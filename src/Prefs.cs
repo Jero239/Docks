@@ -32,6 +32,8 @@ namespace Docks
             if (open == null) { open = new Prefs(dock); open.Go(section ?? last); open.Appear(1120, 780); return; }
             if (section != null) open.Go(section); open.Come();
         }
+        /// <summary>L'ouvre sur ce mode.</summary>
+        public static void Mode_(DockWindow dock, Mode m) { if (open == null) Open(dock, "modes"); open.mode = Math.Max(0, S.Modes.IndexOf(m)); Open(dock, "modes"); }
         /// <summary>La rubrique affichée, si la fenêtre se voit.</summary>
         public static string Seen => open != null && open.WindowState != WindowState.Minimized ? last : null;
         /// <summary>Un réglage a changé ailleurs : la page est refaite.</summary>
@@ -200,9 +202,16 @@ namespace Docks
             var name = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = m.Name, MaxLength = 14, Width = 240, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(name, "Nom du mode"); name.TextChanged += (s, e) => { if (name.Text.Trim() == "") return; m.Name = name.Text.Trim(); Settings.Save(); renamed(); };
             var yes = new (bool?, string)[] { (null, "Ne pas changer"), (true, "Oui"), (false, "Non") };
             var outs = Audio.Devices().Select(o => (o.Id, o.Glyph, o.Name)).ToList(); if (m.Output != null && outs.All(o => o.Id != m.Output)) outs.Add((m.Output, "\uE767", m.OutputName + " (débranché)")); outs.Insert(0, (null, "\uE711", "Ne pas changer"));
-            return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v),
+            return Ui.Stack(Group(null, Line3("Nom", name, null), Among("Ne pas déranger", yes, () => m.Dnd, v => { m.Dnd = v; Settings.Save(); }), Among("Écran toujours allumé", yes, () => m.Awake, v => { m.Awake = v; Settings.Save(); }), Among("Mode sombre", yes, () => m.Dark, v => { m.Dark = v; Settings.Save(); }), Amount("Volume", () => m.Volume, v => m.Volume = v), Amount("Luminosité", () => m.Light, v => m.Light = v),
                     Among("Animations des paroles", new[] { (-1, "Ne pas changer") }.Concat(Modes.LyricsStyles).ToArray(), () => m.LyricsNow, v => { m.Lyrics = v; Settings.Save(); })),
+                Daily(),
                 Choose("Sortie du son", outs, () => m.Output, v => { m.Output = v; m.OutputName = outs.First(o => o.Id == v).Item3; Settings.Save(); }));
+            UIElement Daily()
+            {
+                Grid Hour(string text, int at, Action<int> set) { int now = at; var g = Slide(text, 0, 95, at / 15.0, v => { int x = (int)Math.Round(v) * 15; if (x == now) return; now = x; set(x); Modes.Edited(); }, () => Mode.Clock(now)); g.Visibility = m.From == null ? Visibility.Collapsed : Visibility.Visible; g.Children.OfType<Slider>().First().SmallChange = 1; return g; }
+                var from = Hour("À partir de", m.Start, v => m.From = v); var until = Hour("Jusqu'à", m.End, v => m.Until = v); int kept_ = m.Start;
+                return Group("Tous les jours", Ui.Stack(Toggle("S'active tout seul", m.From != null, on => { if (!on) kept_ = m.Start; m.From = on ? kept_ : (int?)null; m.Until = m.End; m.Left = null; Modes.Edited(); from.Visibility = until.Visibility = on ? Visibility.Visible : Visibility.Collapsed; }), from, until));
+            }
             UIElement Amount(string text, Func<int?> get, Action<int?> set)
             {
                 double kept = get() ?? 50; var slide = Slide("Niveau", 0, 100, kept, v => { kept = v; if (get() == null) return; set((int)Math.Round(v)); Settings.Save(); }, () => Math.Round(kept) + " %"); slide.Visibility = get() == null ? Visibility.Collapsed : Visibility.Visible;
