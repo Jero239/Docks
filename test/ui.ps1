@@ -859,16 +859,14 @@ if ($carte) {
   Check 'le micro n''est pas écouté au départ' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Check 'micro refusé par Windows : le dock le dit' (Wait-Toast '*Micro non enregistré*'); Shot 'S9B-micro'; Fermer
   # Machine de test : le micro y est refusé au départ. Une fois permis, il vient tout seul.
   foreach ($r in 'HKLM:', 'HKCU:') { $cs = "$r\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"; if (-not (Test-Path "$cs\NonPackaged")) { New-Item "$cs\NonPackaged" -Force | Out-Null }; Set-ItemProperty $cs Value Allow; Set-ItemProperty "$cs\NonPackaged" Value Allow }
-  function Micro-La($quoi) { $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt 9) { if (@(Get-ChildItem $tmp -Filter 'micro-*').Count) { "Micro ouvert : $quoi"; $script:ouvert = $true; return }; Start-Sleep -Milliseconds 300 }; "Micro toujours refusé : $quoi" }
-  $script:ouvert = $false; Micro-La 'réglage de Windows'
-  if (-not $ouvert) { $pol = 'HKLM:\Software\Policies\Microsoft\Windows\AppPrivacy'; if (-not (Test-Path $pol)) { New-Item $pol -Force | Out-Null }; Set-ItemProperty $pol LetAppsAccessMicrophone 1 -Type DWord; Micro-La 'règle de la machine' }
-  if (-not $ouvert) { Restart-Service camsvc -Force -ErrorAction Continue; Micro-La 'service des autorisations relancé' }
-  if (-not $ouvert) { foreach ($r in 'HKLM:', 'HKCU:') { Get-ChildItem "$r\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" -Recurse -ErrorAction SilentlyContinue | % { "  $($_.Name) : $($_.GetValue('Value'))" } }; Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | % { "  $($_.FriendlyName), $($_.Status)" }; Restart-Service Audiosrv -Force -ErrorAction Continue; Micro-La 'service du son relancé' }
+  # Le service du son garde l'ancien refus : il faut le relancer, ce qui coupe aussi le son d'essai.
+  Restart-Service Audiosrv -Force; Start-Sleep 2; $la = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', '$s = New-Object Media.SoundPlayer "$env:TEMP\la.wav"; $s.PlayLooping(); Start-Sleep 900'
+  $t0 = Get-Date; while (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0 -and ((Get-Date) - $t0).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 300 }; Check 'une fois permis, il vient tout seul' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -gt 0)
   Start-Sleep 36
   $mi = Get-ChildItem $tmp -Filter 'micro-*' | Sort-Object LastWriteTime | Select-Object -Last 3 | Select-Object -First 1; $o = if ($mi) { [IO.File]::ReadAllBytes($mi.FullName) } else { @() }; $haut = 0; for ($i = 0; $i + 1 -lt $o.Count; $i += 400) { $haut = [math]::Max($haut, [math]::Abs([int][BitConverter]::ToInt16($o, $i))) }; "Micro : $($mi.Name), niveau $haut"; Check 'le micro est écouté' ($haut -gt 1500)
   $n0 = (Movies).Count; Keys 0x11 0x12 0x52; $t0 = Get-Date; while ((Movies).Count -lt $n0 + 2 -and ((Get-Date) - $t0).TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }; Start-Sleep 3; $son = [Ecoute]::Lire((Movies)[-1].FullName); "Son et micro (secondes, % de temps audible, Hz) : $son, niveau $([Ecoute]::Haut) contre $seul sans micro ; accrocs : $([Ecoute]::Accrocs -join ', ')"; $q = $son -split ' ' | % { [int]$_ }
   Check 'les deux sont dans la vidéo' ($q[1] -ge 97 -and [math]::Abs($q[2] - 440) -le 12 -and [math]::Abs([Ecoute]::Haut - $seul) -gt 300); Check 'mélangés sans accroc' ([Ecoute]::Accrocs.Count -eq 0)
-  Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Start-Sleep 2; Fermer; Check 'coupé : plus de micro' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Check 'et l''image continue' (@(Get-ChildItem $tmp -Filter 'image-1-*').Count -ge 20)
+  Ouvrir 'keys'; Click-Reglage 'Avec mon micro'; Start-Sleep 2; Fermer; Check 'coupé : plus de micro' (@(Get-ChildItem $tmp -Filter 'micro-*').Count -eq 0); Check 'et l''image continue' (@(Get-ChildItem $tmp -Filter 'image-1-*').Count -ge 20); Stop-Process $la
 }
 # En jeu : la vidéo se montre par-dessus, s'en va toute seule, et revient après
 Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue
