@@ -833,7 +833,7 @@ Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $p = St
 }
 if ($Partie -in 0, 23) {
 # Les dernières secondes, gardées après coup : deux écrans (le même, vu deux fois), son compris
-Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = '1'; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+Stop-Process -Id $p.Id -Force; Start-Sleep 1; $env:DOCKS_SHOW_BAR = $null; $env:DOCKS_ECRANS = '2'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 $tmp = "$env:TEMP\Docks-dernieres-secondes"; function Journal { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -like '*ernières secondes*' } }
 Check 'éteint au départ' (-not (Test-Path $tmp)); Keys 0x11 0x12 0x52; Start-Sleep 2; $n0 = (Movies).Count; Check 'et le raccourci ne fait rien' ($n0 -eq $(if ($Partie) { 0 } else { 3 }))
 $cpu = (Get-Process -Id $p.Id).CPU; Start-Sleep 5; "Processeur, éteint : $([math]::Round(((Get-Process -Id $p.Id).CPU - $cpu) / 5 * 100)) % d'un cœur"

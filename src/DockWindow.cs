@@ -469,7 +469,7 @@ namespace Docks
             if (hiddenForGame && Running.InStart(fg)) called = true;
             else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); }
             bool full = !called && InGame(); (follow = follow ?? new Follow(FullScreen)).On(full ? fg : IntPtr.Zero); if (full == hiddenForGame) return;
-            hiddenForGame = full; if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
+            hiddenForGame = full; Shade.Playing(full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
             Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay);
             if (called) { slideGoal = 0; Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Wake(); } // au-dessus du jeu
             else if (S.AutoHide && !full && !IsMouseOver && panel == null) Leave();

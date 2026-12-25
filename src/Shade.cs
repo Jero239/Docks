@@ -39,6 +39,10 @@ namespace Docks
             above.IsEnabled = veils.Count > 0;
         }
 
+        /// <summary>Pendant un jeu, le voile reste une fenêtre ordinaire, visible dans les captures : les anti-triches se méfient de celles qui s'en cachent.</summary>
+        public static void Playing(bool on) { if (playing == on) return; playing = on; foreach (var v in veils.Values) v.Hide_(); }
+        static bool playing;
+
         class Veil : WinForms.Form
         {
             public Veil()
@@ -49,9 +53,10 @@ namespace Docks
             protected override WinForms.CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 8 /*TOPMOST*/; return p; } }
             public void Cover(System.Drawing.Rectangle r, int percent)
             {
-                if (!Visible) { SetProp(Handle, "NonRudeHWND", new IntPtr(1)); /*pour Windows, ce n'est pas une application en plein écran*/ SetWindowDisplayAffinity(Handle, 0x11 /*absente des captures*/); Show(); }
+                if (!Visible) { SetProp(Handle, "NonRudeHWND", new IntPtr(1)); /*pour Windows, ce n'est pas une application en plein écran*/ Hide_(); Show(); }
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); Opacity = percent / 100.0;
             }
+            public void Hide_() => SetWindowDisplayAffinity(Handle, playing ? 0 : 0x11u /*absente des captures*/);
             public void Raise() => Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE);
         }
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool SetProp(IntPtr h, string name, IntPtr v);
