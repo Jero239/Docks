@@ -832,7 +832,7 @@ namespace Docks
                 var f = S.Favorites.FirstOrDefault(x => Running.SameId(x, w)) ?? S.Favorites.FirstOrDefault(x => Running.SameExe(x, w));
                 if (f != null) { map[f].Add(w); continue; }
                 if (S.HiddenApps.Any(x => Running.SameId(x, w) || Running.SameExe(x, w))) continue;
-                if (Single && MainDocks.Pinned(w)) continue; // sa case est en bas
+                if (Single && Screen.Primary && MainDocks.Pinned(w)) continue; // sa case est en bas du même écran
                 var key = w.Aumid ?? w.Exe; if (key == null) continue;
                 if (!others.TryGetValue(key, out var l)) others[key] = l = new List<AppWindow>();
                 l.Add(w);
@@ -855,7 +855,9 @@ namespace Docks
         }
         public void ClearTaskbar() => Taskbar.Without(!MainDocks.On && S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
 
-        bool OnScreen(AppWindow w) => Environment.GetEnvironmentVariable("DOCKS_ECRAN2") == null && WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Screen.DeviceName;
+        bool OnScreen(AppWindow w) => OnScreen(WinForms.Screen.FromHandle(w.Hwnd).DeviceName);
+        /// <summary>Ce dock est sur cet écran (la variable sert aux essais : le dock du bas y est alors celui d'un autre écran).</summary>
+        public bool OnScreen(string device) => Environment.GetEnvironmentVariable("DOCKS_ECRAN2") == null && device == Screen.DeviceName;
         HashSet<IntPtr> mine = new HashSet<IntPtr>();
         /// <summary>Les fenêtres que ce dock montre déjà : ceux du bas ne les répètent pas.</summary>
         public HashSet<IntPtr> Mine() => Single ? mine : new HashSet<IntPtr>();

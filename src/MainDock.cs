@@ -77,8 +77,6 @@ namespace Docks
         public static Favorite Pin(AppWindow w, List<Favorite> pins) => pins.FirstOrDefault(x => Running.SameId(x, w)) ?? pins.FirstOrDefault(x => Running.SameExe(x, w));
         /// <summary>Cette fenêtre a une case épinglée en bas de l'écran principal.</summary>
         public static bool Pinned(AppWindow w) => open.Any(m => m.Chief) && Pin(w, Pins) != null;
-        /// <summary>L'écran dont le dock montre une application ouverte sur plusieurs : le principal d'abord.</summary>
-        public static string Home(List<AppWindow> windows) => windows.Select(w => WinForms.Screen.FromHandle(w.Hwnd)).OrderByDescending(s => s.Primary).ThenBy(s => s.DeviceName, StringComparer.Ordinal).First().DeviceName;
         public static void Pin(Favorite f, int at = -1)
         {
             if (dock.Single && dock.Has(f)) dock.Yield(f); // elle change de dock
@@ -392,14 +390,14 @@ namespace Docks
         public void Scan(List<AppWindow> windows, HashSet<IntPtr> aside)
         {
             all = windows; calling.RemoveWhere(h => !Native.IsWindowVisible(h));
-            bool single = dock.Single, chief = Chief; var here = single ? windows : windows.Where(w => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Device).ToList(); var pins = Pins; var map = pins.ToDictionary(f => f, f => new List<AppWindow>()); var others = new List<(string key, List<AppWindow> windows)>();
-            foreach (var w in here)
+            bool single = dock.Single, chief = Chief; bool Here(AppWindow w) => WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Device; bool beside = dock.OnScreen(Device); var pins = Pins; var map = pins.ToDictionary(f => f, f => new List<AppWindow>()); var others = new List<(string key, List<AppWindow> windows)>();
+            foreach (var w in windows)
             {
-                var f = MainDocks.Pin(w, pins); if (f != null) { map[f].Add(w); continue; }
-                var key = w.Aumid ?? w.Exe; if (key == null || aside.Contains(w.Hwnd) || single && !chief && MainDocks.Pinned(w)) continue; // déjà dans un autre dock
+                bool at = Here(w); var f = single || at ? MainDocks.Pin(w, pins) : null; if (f != null) { map[f].Add(w); continue; }
+                if (!at) continue; // dans le dock de son écran, même si elle est épinglée ici
+                var key = w.Aumid ?? w.Exe; if (key == null || beside && aside.Contains(w.Hwnd)) continue; // déjà dans le dock de droite de cet écran
                 int i = others.FindIndex(o => string.Equals(o.key, key, StringComparison.OrdinalIgnoreCase)); if (i < 0) others.Add((key, new List<AppWindow> { w })); else others[i].windows.Add(w);
             }
-            if (single) others.RemoveAll(o => MainDocks.Home(o.windows) != Device);
             // L'ordre d'apparition est gardé : sinon les cases sauteraient quand on change de fenêtre. Une application déjà rangée à la main retrouve sa place.
             var kept = loose.Where(l => others.Any(o => o.key == l.key)).Select(l => others.First(o => o.key == l.key)).ToList();
             foreach (var o in others.Where(o => loose.All(l => l.key != o.key)).Reverse().OrderBy(o => MainDocks.Rank(o.key)).ToList()) { int rank = MainDocks.Rank(o.key), at = kept.FindIndex(l => rank < int.MaxValue && MainDocks.Rank(l.key) > rank); kept.Insert(at < 0 ? kept.Count : at, o); }
