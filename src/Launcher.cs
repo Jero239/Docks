@@ -61,10 +61,10 @@ namespace Docks
             void Under(string from, Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, from, Back, y => ((FrameworkElement)page(y)).With(p => { p.Width = 330; p.HorizontalAlignment = HorizontalAlignment.Left; })));
             void Choices(AppInfo a) => Under("Applications", x =>
             {
-                var pin = Settings.Current.MainPins?.FirstOrDefault(f => string.Equals(f.Path, a.Path, StringComparison.OrdinalIgnoreCase)); bool side = a.Pinned;
+                var pin = MainDocks.Pins.FirstOrDefault(f => Apps.Twin(f, a.ToFavorite())); bool side = a.Pinned;
                 return Ui.Stack(Ui.Title(a.Name), Ui.Row("\uE8A7", "Ouvrir", () => Run(a)), a.Exe == null || a.Exe.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) ? null : Ui.Row("\uE7EF", "Ouvrir en administrateur", () => { w.Dismiss(); Task.Run(() => Shell.Admin(a.Exe)); }), Ui.Line(),
                     Ui.Row(pin == null ? "\uE718" : "\uE77A", pin == null ? "Garder dans le dock du bas" : "Retirer du dock du bas", () => { if (pin == null) MainDocks.Pin(a.ToFavorite()); else MainDocks.Unpin(pin); Back(); }),
-                    Ui.Row(side ? "\uE77A" : "\uE718", side ? "Retirer du dock de droite" : "Garder dans le dock de droite", () => { if (side) dock.RemoveFavorite(a.Path); else dock.AddFavorite(a.ToFavorite()); Back(); }), Ui.Line(),
+                    Ui.Row(side ? "\uE77A" : "\uE718", side ? "Retirer du dock de droite" : "Garder dans le dock de droite", () => { if (side) dock.RemoveFavorite(a.ToFavorite()); else dock.AddFavorite(a.ToFavorite()); Back(); }), Ui.Line(),
                     Ui.Row("\uE74D", "Désinstaller…", () => { w.Dismiss(); Shell.Open("ms-settings:appsfeatures"); }));
             });
             UIElement Foot()

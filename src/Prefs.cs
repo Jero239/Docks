@@ -141,7 +141,7 @@ namespace Docks
         {
             var root = new StackPanel(); void Apply() => dock.SettingsChanged();
             root.Children.Add(Group("Comportement", Toggle("Ouvrir au démarrage de Windows", Settings.AutoStart, v => Settings.AutoStart = v), Toggle("Masquer automatiquement", S.AutoHide, v => { S.AutoHide = v; Apply(); }), Toggle("Garder l'espace libre sous le dock", S.Reserve, v => { S.Reserve = v; Apply(); }), Toggle("Bloquer les emplacements", S.Locked, v => { S.Locked = v; Settings.Save(); })));
-            root.Children.Add(Group("Applications", Toggle("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; Apply(); }), Toggle("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }), Toggle("Pas de doublon dans la barre Windows", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.Listen(); dock.ClearTaskbar(); })));
+            root.Children.Add(Group("Applications", Toggle("Montrer les applications ouvertes", S.ShowRunning, v => { S.ShowRunning = v; Apply(); }), Toggle("Aperçu des fenêtres au survol", S.Peek, v => { S.Peek = v; Settings.Save(); }), Toggle("Pas de doublon entre les barres", S.ClearTaskbar, v => { S.ClearTaskbar = v; Settings.Save(); dock.Listen(); dock.ClearTaskbar(); dock.Rescan(); })));
             var screens = WinForms.Screen.AllScreens;
             if (screens.Length > 1) root.Children.Add(Choose("Afficher sur", screens.Select((s, i) => (s.DeviceName, "\uE7F4", $"Écran {i + 1} ({s.Bounds.Width} × {s.Bounds.Height})" + (s.Primary ? ", principal" : ""))).ToList(), () => dock.Screen.DeviceName, v => { S.Monitor = v; Apply(); }));
             if (S.HiddenApps.Count > 0) root.Children.Add(Group("Applications retirées du dock", S.HiddenApps.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Remettre", () => { dock.Unhide(f); Go("dock"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Remettre " + f.Name); }))).ToArray()));
@@ -155,7 +155,7 @@ namespace Docks
                 Slide("Hauteur de la barre", 24, 80, S.MainSize, v => { S.MainSize = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => MainDock.High(S.MainSize) + " px"),
                 Slide("Espace autour", 0, 16, S.MainGap, v => { S.MainGap = Math.Round(v); Settings.Save(); MainDocks.Sync(); }, () => S.MainGap + " px"),
                 Toggle("Masquer automatiquement", S.MainHide, v => { S.MainHide = v; Settings.Save(); MainDocks.Sync(); MainDocks.Rest(); })),
-            !MainDocks.Wanted || !(S.MainPins?.Count > 0) ? null : Group("Applications épinglées", S.MainPins.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Retirer", () => { MainDocks.Unpin(f); Go("main"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Retirer " + f.Name); }))).ToArray()));
+            !MainDocks.Wanted || MainDocks.Pins.Count == 0 ? null : Group("Applications épinglées", MainDocks.Pins.Select(f => (UIElement)Line3(f.Name, null, Ui.Pill("Retirer", () => { MainDocks.Unpin(f); Go("main"); }).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(b, "Retirer " + f.Name); }))).ToArray()));
 
         UIElement Items()
         {

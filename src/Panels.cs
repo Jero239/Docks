@@ -351,7 +351,7 @@ namespace Docks
             list.AddHandler(Button.ClickEvent, new RoutedEventHandler((s, e) =>
             {
                 if (!((e.OriginalSource as FrameworkElement)?.DataContext is AppInfo a)) return;
-                if (a.Pinned) dock.RemoveFavorite(a.Path); else dock.AddFavorite(a.ToFavorite());
+                if (a.Pinned) dock.RemoveFavorite(a.ToFavorite()); else dock.AddFavorite(a.ToFavorite());
                 var sel = list.SelectedIndex; list.Items.Refresh(); list.SelectedIndex = sel;
             }));
             list.PreviewMouseLeftButtonUp += (s, e) =>

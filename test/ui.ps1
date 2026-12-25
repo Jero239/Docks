@@ -627,8 +627,8 @@ function Bar-Has($like) { $b = $A::RootElement.FindFirst($T::Children, (New-Obje
 function Np-Tile { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
 function Hover-Np { [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; $c = Center (Np-Tile); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2 }
 Check 'le Bloc-notes est dans le dock' ([bool](Np-Tile)); $r = Bar-Has '*Notepad*'; "Barre de Windows : $($noms -join ' | ')"; Check 'il n''est plus dans la barre de Windows' (-not $r); Shot '71-barre-windows'
-Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Start-Sleep 2; $r = Bar-Has '*Notepad*'; "Barre de Windows, réglage coupé : $($noms -join ' | ')"; Check 'réglage coupé : il y revient' $r
-Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Start-Sleep 2; Check 'réglage remis : il en repart' (-not (Bar-Has '*Notepad*'))
+Ouvrir 'dock'; Click-Named 'Pas de doublon entre les barres'; Start-Sleep 2; $r = Bar-Has '*Notepad*'; "Barre de Windows, réglage coupé : $($noms -join ' | ')"; Check 'réglage coupé : il y revient' $r
+Click-Named 'Pas de doublon entre les barres'; Fermer; Start-Sleep 2; Check 'réglage remis : il en repart' (-not (Bar-Has '*Notepad*'))
 $n1 = Start-Process notepad -PassThru; Start-Sleep 4; Check 'une nouvelle fenêtre n''y vient pas' (-not (Bar-Has '*Notepad*'))
 $h = (Get-Process -Id $n1.Id).MainWindowHandle; Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32")] public static extern bool IsIconic(IntPtr h); [DllImport("user32")] public static extern IntPtr GetForegroundWindow(); }'
 [W]::ShowWindow($h, 6) | Out-Null; Start-Sleep 2; [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 3; Check 'ni après avoir été réduite puis rouverte' (-not (Bar-Has '*Notepad*'))
@@ -1140,8 +1140,13 @@ function Suivre { $script:c1 = New-Object Windows.Automation.PropertyCondition $
 
 Attendre 'la barre de Windows est cachée' { -not (Barre) }; Start-Sleep 2; Shot 'D1-dock-principal'; "Cases : $((Cases) -join ', ')"; "Bas de la zone de travail : $(Bas)"
 Check 'un seul dock pour un seul écran' (@(Win 'main').Count -eq 1); Check 'la place est réservée au dock' ((Bas) -ge 1000 -and (Bas) -le 1016)
-Check 'Démarrer, recherche, icônes, réseau et heure y sont' (-not ('main-start', 'main-find', 'main-more', 'main-state', 'main-time' | ? { (Cases) -notcontains $_ })); Check 'et des applications épinglées' ([bool](Case-De 'pin:*')); Check 'l''heure n''est pas répétée à droite' (-not (Tile 'clock'))
+Check 'Démarrer, recherche, icônes, réseau et heure y sont' (-not ('main-start', 'main-find', 'main-more', 'main-state', 'main-time' | ? { (Cases) -notcontains $_ })); Check 'l''heure n''est pas répétée à droite' (-not (Tile 'clock'))
 Check 'le Bloc-notes, déjà dans le dock de droite, n''y est pas répété' (-not (Case-De 'win:*notepad*'))
+# Un seul logo par application, dans un seul dock
+function Droite { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -match '^(fav|run):') { $e.Current } } }) }
+function En-Bas { if (@(Win 'main')) { @((@(Win 'main')[0]).FindAll($T::Descendants, $t1) | ? { $_.Current.AutomationId -match '^(pin|win):' } | % { $_.Current }) } }
+function Doubles { $dr = @(Droite | % Name); @(En-Bas | ? { $dr -contains $_.Name } | % Name) }
+"À droite : $((Droite | % Name) -join ', ') ; en bas : $((En-Bas | % Name) -join ', ') ; en double : $((Doubles) -join ', ')"; Check 'les applis de droite se lisent' ((Droite).Count -ge 3); Check 'aucun logo en double' ((Doubles).Count -eq 0)
 
 # Le menu Démarrer du dock : au clavier, avec la case, puis la recherche dedans
 function Applis { @((Tile 'find') | ? { $_ } | % { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'start-app')) } }) }
@@ -1154,6 +1159,12 @@ Clic 'main-start'; Start-Sleep 2; Check 'la case l''ouvre aussi' ((Applis).Count
 $un = @((Applis) | ? { -not $_.Current.IsOffscreen })[2]; $nom = $un.Current.Name; $c = Center $un; Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D2-menu-choix'; $n0 = @((Cases) | ? { $_ -like 'pin:*' }).Count; Click-Row '*dans le dock du bas'; Start-Sleep 1; "Clic droit sur $nom"; Check 'garder dans le dock du bas' (@((Cases) | ? { $_ -like 'pin:*' }).Count -eq $n0 + 1); Check 'et retour au menu' ([bool](Tile 'find'))
 $un = (Applis) | ? { $_.Current.Name -eq $nom } | Select-Object -First 1; $c = Center $un; Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Retirer du dock du bas'; Start-Sleep 1; Check 'puis retirer' (@((Cases) | ? { $_ -like 'pin:*' }).Count -eq $n0)
 $c = Center (Tile 'start-power'); Click-At $c[0] $c[1]; Start-Sleep 1; Shot 'D2-menu-arret'; Check 'la veille et l''arrêt y sont' ([bool](Bouton 'Mettre en veille')); Keys 0x1B; Start-Sleep 1; Check 'Échap le ferme' (-not (Tile 'cc-back'))
+
+# Épingler en bas une application du dock de droite l'y déplace, et inversement
+function Menu-De($n) { if (-not (Tile 'find')) { Keys 0x5B; Start-Sleep 3 }; $un = (Applis) | ? { $_.Current.Name -eq $n } | Select-Object -First 1; $c = Center $un; Click-At $c[0] $c[1] $true; Start-Sleep 1 }
+function A-Droite { @(Droite | ? { $_.Name -like '*Edge*' }).Count }; function Au-Bas { @(En-Bas | ? { $_.Name -like '*Edge*' }).Count }
+"Edge : $(A-Droite) à droite, $(Au-Bas) en bas"; Check 'Edge est à droite, pas en bas' ((A-Droite) -eq 1 -and (Au-Bas) -eq 0); Menu-De 'Microsoft Edge'; Shot 'D2-edge-menu'; Click-Row 'Garder dans le dock du bas'; Attendre 'épinglé en bas, il quitte la droite' { (A-Droite) -eq 0 -and (Au-Bas) -eq 1 }; Shot 'D2-edge-en-bas'
+Menu-De 'Microsoft Edge'; Click-Row 'Garder dans le dock de droite'; Attendre 'épinglé à droite, il quitte le bas' { (A-Droite) -eq 1 -and (Au-Bas) -eq 0 }; Keys 0x1B; Start-Sleep 1; if (Tile 'find') { Keys 0x1B; Start-Sleep 1 }; Check 'toujours aucun double' ((Doubles).Count -eq 0)
 
 # Notes : écrire, retrouver après un redémarrage, supprimer et annuler
 $fn = "$env:APPDATA\Docks\notes.json"; function Lignes-Notes { By-Notes | % { $_.Current.Name } }; function By-Notes { @(foreach ($w in @(Win 'notes')) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'note')) }) }
@@ -1183,7 +1194,7 @@ Keys 0x5B; Start-Sleep 2; Shot 'D2-demarrer'; "Devant : $(Devant)"; Check 'la to
 Clic 'main-start'; Start-Sleep 1; Check 'la case de même' ((Devant) -eq 'Windows.UI.Core.CoreWindow'); $c = Center (Case-De 'main-start'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le referme' ((Devant) -ne 'Windows.UI.Core.CoreWindow'); Check 'la barre reste cachée' (-not (Barre)); Ouvrir 'main'; Click-Named 'Menu Démarrer façon Apple'; Fermer
 
 # Fenêtres : quand le dock de droite les laisse
-Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'le Bloc-notes y vient si les doublons sont permis' { Case-De 'win:*notepad*' }
+Ouvrir 'dock'; Click-Named 'Pas de doublon entre les barres'; Fermer; Attendre 'le Bloc-notes y vient si les doublons sont permis' { Case-De 'win:*notepad*' }
 Repos; $c = Center (Case-De 'win:*notepad*'); [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep 2; Shot 'D3-apercu'; $ap = Tile 'peek-window'; Check 'ses fenêtres se montrent au survol' ([bool]$ap); Check 'au-dessus du dock' ($ap.Current.BoundingRectangle.Bottom -lt 1000)
 $h = $note.Refresh(); $h = (Get-Process notepad | ? { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle; Clic 'win:*notepad*'; if (-not [Bw]::IsIconic($h)) { Clic 'win:*notepad*' }; Check 'un clic réduit la fenêtre de devant' ([Bw]::IsIconic($h)); Clic 'win:*notepad*'; Check 'un autre la ramène' (-not [Bw]::IsIconic($h) -and [Bw]::GetForegroundWindow() -eq $h)
 # Maj + clic : une fenêtre de plus, sur la case comme sur un aperçu, en bas comme à droite
@@ -1197,7 +1208,7 @@ Clic 'win:*notepad*' $true; Start-Sleep 1; Shot 'D3-menu'; Click-Row 'Garder dan
 # Ranger, puis retirer en glissant
 $ordre = { @((Cases) | ? { $_ -like 'pin:*' }) }; $av = & $ordre; $c = Center (Case-De 'pin:*notepad*'); $d = Center (Case-De $av[0].Replace('[', '`[')); Drag ([int]$c[0]) ([int]$c[1]) ([int]$d[0] - 30) ([int]$c[1]); "Avant : $($av -join ', ') ; après : $((& $ordre) -join ', ')"; Check 'glisser une case la range ailleurs' ((& $ordre)[0] -like 'pin:*notepad*')
 $c = Center (Case-De 'pin:*notepad*'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] - 220) 'D3-retirer'; Check 'la glisser vers le haut la retire' (-not (Case-De 'pin:*notepad*'))
-Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer
+Ouvrir 'dock'; Click-Named 'Pas de doublon entre les barres'; Fermer
 
 # Panneaux
 Clic 'main-state'; Start-Sleep 1; Shot 'D4-parametres'; $e = Tile 'cc-settings'; Check 'Paramètres s''ouvre au-dessus' ($e -and $e.Current.BoundingRectangle.Bottom -lt 1000); $c = Center (Case-De 'main-state'); Click-At $c[0] $c[1]; Start-Sleep 1; Check 'un second clic le ferme' (-not (Tile 'cc-settings'))
@@ -1251,14 +1262,14 @@ Check 'le gardien veille' (@(Get-Process Docks).Count -eq 2); "Gardien : $((Get-
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Check 'relancé : le dock principal est là' (@(Win 'main').Count -eq 1 -and -not (Barre))
 Repos; $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'D10-menu'; Keys 0x1B; $c = Center (Tile 'settings'); Click-At ([int]$c[0]) ([int]$c[1]) $true; Click-Row 'Quitter Docks'; Attendre 'dock quitté : la barre revient' { Barre }; Start-Sleep 1; Check 'plus rien ne tourne' (@(Get-Process Docks -ErrorAction SilentlyContinue).Count -eq 0)
 # Le dock d'un autre écran : seulement les applications ouvertes
-$env:DOCKS_ECRAN2 = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Attendre 'autre écran : l''appli ouverte y est' { Case-De 'win:*notepad*' }; Shot 'D11-autre-ecran'; "Cases : $((Cases) -join ', ')"; Check 'sans les applis épinglées' (-not (Case-De 'pin:*'))
+$env:DOCKS_ECRAN2 = '1'; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Attendre 'autre écran : l''appli ouverte est dans son dock' { Case-De 'win:*notepad*' }; Shot 'D11-sans-double'; "À droite : $((Droite | % Name) -join ', ') ; en bas : $((En-Bas | % Name) -join ', ')"; Check 'et pas à droite' (-not (Droite | ? { $_.AutomationId -like 'run:*notepad*' })); Check 'aucun logo en double, là non plus' ((Doubles).Count -eq 0); Ouvrir 'dock'; Click-Named 'Pas de doublon entre les barres'; Fermer; Attendre 'autre écran : l''appli ouverte y est' { Case-De 'win:*notepad*' }; Shot 'D11-autre-ecran'; "Cases : $((Cases) -join ', ')"; Check 'sans les applis épinglées' (-not (Case-De 'pin:*'))
 # Ses applis ouvertes se rangent aussi en glissant, et y restent après un redémarrage
 function Ouvertes { @((Cases) | ? { $_ -like 'win:*' }) }; function Glisser-Fin { Repos; $l = Ouvertes; $c = Center (Tile $l[0]); $d = Center (Tile $l[-1]); Drag ([int]$c[0]) ([int]$c[1]) ([int]$d[0] + 30) ([int]$c[1]) }
 Attendre 'la fenêtre des Réglages a quitté le dock' { -not (Case-De 'win:*Docks.exe') }; $av = Ouvertes; Check 'plusieurs applis ouvertes' ($av.Count -ge 2); Glisser-Fin; $ap = Ouvertes; "Avant : $($av -join ', ') ; après : $($ap -join ', ')"; Check 'une appli ouverte se range en glissant' ($ap[-1] -eq $av[0] -and $ap.Count -eq $av.Count); Start-Sleep 3; Check 'et y reste' (((Ouvertes) -join ' ') -eq ($ap -join ' ')); Shot 'D11-range'
 $c = Center (Tile $ap[0]); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] - 220); Check 'vers le haut, une appli ouverte ne part pas' (((Ouvertes) -join ' ') -eq ($ap -join ' '))
 Stop-Process $p; Start-Sleep 2; $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre; Attendre 'l''ordre des applis ouvertes est gardé' { ((Ouvertes) -join ' ') -eq ($ap -join ' ') }
 $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Bloquer les emplacements'; Start-Sleep 1; Glisser-Fin; Check 'bloqué : elles ne bougent plus' (((Ouvertes) -join ' ') -eq ($ap -join ' ')); $c = Center (Case-De 'main-find'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Click-Row 'Débloquer les emplacements'; Start-Sleep 1
-Ouvrir 'dock'; Click-Named 'Pas de doublon dans la barre Windows'; Fermer; Stop-Process $p; $env:DOCKS_ECRAN2 = $null; Start-Sleep 2
+Ouvrir 'dock'; Click-Named 'Pas de doublon entre les barres'; Fermer; Stop-Process $p; $env:DOCKS_ECRAN2 = $null; Start-Sleep 2
 $p = Start-Process $Exe -PassThru; Start-Sleep 8; Suivre
 }
 if ($Partie -eq 15) {

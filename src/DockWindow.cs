@@ -393,7 +393,8 @@ namespace Docks
         /// <param name="by">Case devant laquelle la mettre, ou dont elle prend la place.</param>
         public void AddFavorite(Favorite f, int at = -1, string by = null, bool replace = false)
         {
-            if (S.Favorites.Any(x => string.Equals(x.Path, f.Path, StringComparison.OrdinalIgnoreCase))) return;
+            if (Has(f)) return;
+            if (Single) S.MainPins.RemoveAll(x => Apps.Twin(x, f)); // il quitte le dock du bas
             S.Favorites.Insert(at < 0 ? S.Favorites.Count : Math.Min(at, S.Favorites.Count), f);
             S.HiddenApps.RemoveAll(x => Same(x, f));
             if (S.Order != null)
@@ -408,6 +409,15 @@ namespace Docks
             bool Eq(string x, string y) => x != null && string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
             return Eq(a.Path, b.Path) || Eq(a.Aumid, b.Aumid) || Eq(a.Exe, b.Exe) && !a.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
         }
+        /// <summary>Une application n'a son logo que dans un seul dock. Pendant un jeu, celui-ci n'est pas là : ceux du bas montrent tout.</summary>
+        public bool Single => S.ClearTaskbar && MainDocks.On && !hiddenForGame;
+        public bool Has(Favorite f) => S.Favorites.Any(x => Apps.Twin(x, f));
+        /// <summary>Épinglée au dock du bas : elle quitte celui-ci.</summary>
+        public void Yield(Favorite f)
+        {
+            foreach (var x in S.Favorites.Where(x => Apps.Twin(x, f)).ToList()) { S.Favorites.Remove(x); S.Order?.Remove("fav:" + x.Path); }
+            Settings.Save(); Rescan();
+        }
         /// <summary>Retire une case pour de bon : l'appli ne revient pas dans le dock quand elle est ouverte.</summary>
         public void Remove(Tile t)
         {
@@ -418,6 +428,9 @@ namespace Docks
         }
         void Hide(Favorite f) { if ((f.Exe ?? f.Aumid) != null && !S.HiddenApps.Any(x => Same(x, f))) S.HiddenApps.Add(f); }
         public void Unhide(Favorite f) { S.HiddenApps.Remove(f); Settings.Save(); ScanWindows(); BuildTiles(); Place(); }
+        public void Rescan() { ScanWindows(); BuildTiles(); Place(); }
+        /// <summary>Retire toutes les cases de cette application, même ajoutée par un autre chemin.</summary>
+        public void RemoveFavorite(Favorite f) { foreach (var x in S.Favorites.Where(x => Apps.Twin(x, f)).ToList()) RemoveFavorite(x.Path); }
         public void RemoveFavorite(string path)
         {
             foreach (var f in S.Favorites.Where(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase)).ToList()) { Hide(f); S.Favorites.Remove(f); }
@@ -797,10 +810,12 @@ namespace Docks
                 var f = S.Favorites.FirstOrDefault(x => Running.SameId(x, w)) ?? S.Favorites.FirstOrDefault(x => Running.SameExe(x, w));
                 if (f != null) { map[f].Add(w); continue; }
                 if (S.HiddenApps.Any(x => Running.SameId(x, w) || Running.SameExe(x, w))) continue;
+                if (Single && MainDocks.Pinned(w)) continue; // sa case est en bas
                 var key = w.Aumid ?? w.Exe; if (key == null) continue;
                 if (!others.TryGetValue(key, out var l)) others[key] = l = new List<AppWindow>();
                 l.Add(w);
             }
+            if (Single) foreach (var k in others.Where(o => !o.Value.Any(OnScreen)).Select(o => o.Key).ToList()) others.Remove(k); // ouverte seulement sur un autre écran : dans le dock de cet écran
             // Garder l'ordre d'apparition : sinon les cases sauteraient à chaque changement de fenêtre active.
             var ordered = new Dictionary<string, List<AppWindow>>(StringComparer.OrdinalIgnoreCase);
             if (S.ShowRunning)
@@ -808,7 +823,7 @@ namespace Docks
                 foreach (var k in loose.Keys) if (others.TryGetValue(k, out var l)) ordered[k] = l;
                 foreach (var k in others.Keys) if (!ordered.ContainsKey(k)) ordered[k] = others[k];
             }
-            loose = ordered;
+            loose = ordered; mine = new HashSet<IntPtr>(map.Values.Concat(loose.Values).SelectMany(l => l).Select(w => w.Hwnd));
             foreach (var t in tiles.Where(t => t.Kind == TileKind.App && !t.Leaving))
             {
                 t.Windows = t.Fav != null ? (map.TryGetValue(t.Fav, out var l) ? l : new List<AppWindow>()) : t.Id.StartsWith("run:") && loose.TryGetValue(t.Id.Substring(4), out l) ? l : new List<AppWindow>();
@@ -818,8 +833,10 @@ namespace Docks
         }
         public void ClearTaskbar() => Taskbar.Without(!MainDocks.On && S.ClearTaskbar && !InPlay && Shortcuts.Listening && !Taskbar.Blind() ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]); // sur un autre écran, le bouton de la barre reste utile
 
-        /// <summary>Les fenêtres que ce dock montre déjà sur son écran : celui du bas ne les répète pas.</summary>
-        public HashSet<IntPtr> OnMySide() => new HashSet<IntPtr>(S.ClearTaskbar && !S.AutoHide && !hiddenForGame ? tiles.Where(t => t.Kind == TileKind.App && !t.Leaving).SelectMany(t => t.Windows).Select(w => w.Hwnd).Where(h => WinForms.Screen.FromHandle(h).DeviceName == Screen.DeviceName) : new IntPtr[0]);
+        bool OnScreen(AppWindow w) => Environment.GetEnvironmentVariable("DOCKS_ECRAN2") == null && WinForms.Screen.FromHandle(w.Hwnd).DeviceName == Screen.DeviceName;
+        HashSet<IntPtr> mine = new HashSet<IntPtr>();
+        /// <summary>Les fenêtres que ce dock montre déjà : ceux du bas ne les répètent pas.</summary>
+        public HashSet<IntPtr> Mine() => Single ? mine : new HashSet<IntPtr>();
 
         // ---- Aperçu des fenêtres
         Peek peek; Tile resting; double restSince, awaySince; readonly DispatcherTimer peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };

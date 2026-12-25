@@ -198,7 +198,7 @@ namespace Docks
         public ImageSource Icon => Icons.Get(Path, 64);
         public string PinGlyph => Pinned ? "\uE73E" : "\uE710";
         public string PinHelp => (Pinned ? "Retirer du dock : " : "Garder dans le dock : ") + Name;
-        public bool Pinned => Settings.Current.Favorites.Any(f => string.Equals(f.Path, Path, StringComparison.OrdinalIgnoreCase));
+        public bool Pinned { get { var me = ToFavorite(); return Settings.Current.Favorites.Any(f => Apps.Twin(f, me)); } }
         public Favorite ToFavorite() => new Favorite { Name = Name, Path = Path, Exe = Exe, Aumid = Aumid };
     }
 
@@ -236,6 +236,12 @@ namespace Docks
             return all = t.Task;
         }
 
+        /// <summary>La même application. Deux raccourcis de noms différents vers un même programme restent deux choses.</summary>
+        public static bool Twin(Favorite a, Favorite b)
+        {
+            bool Eq(string x, string y) => x != null && string.Equals(x, y, StringComparison.OrdinalIgnoreCase); bool Link(Favorite f) => f.Path?.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) == true;
+            if (Eq(a.Path, b.Path) || Eq(a.Aumid, b.Aumid)) return true; if (!Eq(a.Exe, b.Exe) || a.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) || a.Aumid != null && b.Aumid != null) return false; return Eq(a.Name, b.Name) || !(Link(a) && Link(b));
+        }
         public static Favorite FromFile(string path)
         {
             var f = new Favorite { Path = path, Name = Icons.DisplayName(path) ?? System.IO.Path.GetFileNameWithoutExtension(path) };
