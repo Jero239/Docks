@@ -476,15 +476,6 @@ namespace Docks
 
         // ------------------------------------------------------------------ L'icône : une bulle et des guillemets
 
-        public static readonly ImageSource Mark = Draw();
-        static ImageSource Draw()
-        {
-            var fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0x7A, 0x9E), Color.FromRgb(0x8A, 0x4D, 0xF5), 60); var ink = new LinearGradientBrush(Color.FromRgb(0xF0, 0x5C, 0x9C), Color.FromRgb(0x8A, 0x4D, 0xF5), 60);
-            var g = new DrawingGroup(); g.Children.Add(new GeometryDrawing(fill, null, new RectangleGeometry(new Rect(0, 0, 64, 64), 15, 15)));
-            g.Children.Add(new GeometryDrawing(Brushes.White, null, Geometry.Parse("M22,13 H42 A10,10 0 0 1 52,23 V33 A10,10 0 0 1 42,43 H31 L21.5,51.5 A1.2,1.2 0 0 1 19.5,50.6 V42.7 A10,10 0 0 1 12,33 V23 A10,10 0 0 1 22,13 Z")));
-            const string One = "M{0},20.5 A4.6,4.6 0 1 0 {1},29.4 C{2},32 {3},33.6 {4},34.4 L{5},36.6 C{6},34.6 {7},30.8 {7},25.2 A4.7,4.7 0 0 0 {0},20.5 Z";
-            foreach (var x in new[] { 25.4, 38.6 }) g.Children.Add(new GeometryDrawing(ink, null, Geometry.Parse(string.Format(CultureInfo.InvariantCulture, One, x, x + 1.4, x + .9, x - .6, x - 2.4, x - 1.2, x + 3, x + 4.9))));
-            var i = new DrawingImage(g); i.Freeze(); return i;
-        }
+        public static ImageSource Mark => AppIcon.Of("paroles");
     }
 }

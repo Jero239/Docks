@@ -91,15 +91,6 @@ namespace Docks
             var ask = Ui.Stack(Ui.Text("Effacer le temps des 7 derniers jours ?", 17, true).With(t => t.HorizontalAlignment = HorizontalAlignment.Center), both); ask.VerticalAlignment = VerticalAlignment.Center; page.Child = ask; Anim.Enter(ask, 0, 14);
         }
 
-        // ------------------------------------------------------------------ L'icône : un sablier
-
-        public static readonly ImageSource Mark = Sign();
-        static ImageSource Sign()
-        {
-            var g = new DrawingGroup(); g.Children.Add(new GeometryDrawing(new LinearGradientBrush(Color.FromRgb(0x8E, 0x8B, 0xFF), Color.FromRgb(0x4B, 0x3F, 0xE0), 60), null, new RectangleGeometry(new Rect(0, 0, 64, 64), 15, 15)));
-            var pen = new Pen(Brushes.White, 3.2) { LineJoin = PenLineJoin.Round }; g.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M21.5,17 H42.5 V20.5 C42.5,27.5 35.2,28.6 35.2,32 C35.2,35.4 42.5,36.5 42.5,43.5 V47 H21.5 V43.5 C21.5,36.5 28.8,35.4 28.8,32 C28.8,28.6 21.5,27.5 21.5,20.5 Z")));
-            foreach (var y in new[] { 12.5, 46.5 }) g.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(new Rect(16.5, y, 31, 5), 2.5, 2.5)));
-            g.Children.Add(new GeometryDrawing(Brushes.White, null, Geometry.Parse("M26.4,23.6 H37.6 C36.3,26.6 33.2,27.4 32,29.8 C30.8,27.4 27.7,26.6 26.4,23.6 Z M25,46 C25,40.6 29.4,38.4 32,38.4 C34.6,38.4 39,40.6 39,46 Z"))); var i = new DrawingImage(g); i.Freeze(); return i;
-        }
+        public static ImageSource Mark => AppIcon.Of("temps");
     }
 }

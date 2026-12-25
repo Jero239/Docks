@@ -15,7 +15,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- À augmenter à chaque version livrée : la mise à jour en un clic compare ce numéro. -->
-    <Version>1.40.0</Version>
+    <Version>1.41.0</Version>
     <DebugType>embedded</DebugType>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
@@ -26,6 +26,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.22621.755" />
     <!-- Sert à compiler seulement : .NET Framework fournit déjà cette façade à l'exécution. -->
     <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="runtime" PrivateAssets="all" />
+    <EmbeddedResource Include="icones\*.png" LogicalName="icones/%(Filename)" />
     <EmbeddedResource Include="partage-linux.sh" LogicalName="partage-linux.sh" />
     <EmbeddedResource Include="partage-linux.py" LogicalName="partage-linux.py" />
     <Reference Include="System.Data" />

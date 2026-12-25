@@ -313,17 +313,7 @@ namespace Docks
         /// <summary>Le nouveau fichier prend la place de celui qu'on regarde.</summary>
         public void Next(string path) { wish = path; Load(); }
 
-        // ------------------------------------------------------------------ L'icône : une image et ses deux poignées
-
-        public static readonly ImageSource Mark = Draw();
-        static ImageSource Draw()
-        {
-            var fill = new LinearGradientBrush(Color.FromRgb(0xFF, 0xB3, 0x40), Color.FromRgb(0xFF, 0x3B, 0x5C), 60); var ink = new LinearGradientBrush(Color.FromRgb(0xFF, 0x8A, 0x3C), Color.FromRgb(0xFF, 0x45, 0x58), 60);
-            var g = new DrawingGroup(); g.Children.Add(new GeometryDrawing(fill, null, new RectangleGeometry(new Rect(0, 0, 64, 64), 15, 15)));
-            g.Children.Add(new GeometryDrawing(Brushes.White, null, new RectangleGeometry(new Rect(11, 17, 42, 30), 8, 8))); g.Children.Add(new GeometryDrawing(ink, null, Geometry.Parse("M27.6,25.4 A1.5,1.5 0 0 1 29.9,24.1 L39.2,30.7 A1.6,1.6 0 0 1 39.2,33.3 L29.9,39.9 A1.5,1.5 0 0 1 27.6,38.6 Z")));
-            foreach (var x in new[] { 16.0, 45.4 }) g.Children.Add(new GeometryDrawing(ink, null, new RectangleGeometry(new Rect(x, 26, 2.6, 12), 1.3, 1.3)));
-            var i = new DrawingImage(g); i.Freeze(); return i;
-        }
+        public static ImageSource Mark => AppIcon.Of("clips");
     }
 
     /// <summary>Une vidéo en grand, avec sa pellicule : les deux poignées choisissent ce qu'on garde.</summary>

@@ -67,7 +67,7 @@ namespace Docks
 
         Finder(DockWindow dock) : base(dock, "Fichiers", "files", "files-", 214)
         {
-            MinWidth = 720; MinHeight = 380;
+            MinWidth = 720; MinHeight = 380; Icon = AppIcon.Of("fichiers");
             Button Tool(string glyph, string name, string id, Action click) { var b = Ui.Icon(glyph, name, click, 14); b.Focusable = false; b.ToolTip = name; AutomationProperties.SetAutomationId(b, "files-" + id); WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
             var side = new Border { Padding = new Thickness(0, 38, 0, 0), Child = new ScrollViewer { Content = places, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
 

@@ -64,7 +64,7 @@ namespace Docks
 
         Notes(DockWindow dock) : base(dock, "Notes", "notes", "notes-", 260)
         {
-            MinWidth = 640; MinHeight = 380; _ = All;
+            MinWidth = 640; MinHeight = 380; Icon = AppIcon.Of("notes"); _ = All;
             var plus = Ui.Icon("\uE70F", "Nouvelle note", New, 16); AutomationProperties.SetAutomationId(plus, "note-new"); WindowChrome.SetIsHitTestVisibleInChrome(plus, true); plus.Margin = new Thickness(0, 7, 8, 9); plus.HorizontalAlignment = HorizontalAlignment.Right;
             var top = plus;
             var look = new Grid(); var ask = Ui.Text("Rechercher", 13, false, "Fg2"); ask.IsHitTestVisible = false; ask.Margin = new Thickness(20, 0, 0, 10); look.Children.Add(search); look.Children.Add(ask); AutomationProperties.SetName(search, "Rechercher une note");

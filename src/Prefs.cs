@@ -47,7 +47,7 @@ namespace Docks
 
         Prefs(DockWindow dock) : base(dock, "Réglages du dock", "prefs", "set-", 236)
         {
-            MinWidth = 860; MinHeight = 520;
+            MinWidth = 860; MinHeight = 520; Icon = AppIcon.Of("reglages");
             var list = new StackPanel { Margin = new Thickness(8, 0, 8, 8) };
             foreach (var (id, name, glyph, color, _) in sections)
             {

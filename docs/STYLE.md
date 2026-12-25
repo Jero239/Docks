@@ -34,6 +34,10 @@ Le rayon du dedans est celui du dehors moins la marge.
 - Rouge : supprimer ou forcer. Vert, orange : un état.
 - Symboles d'une seule couleur, sans fond derrière, sauf dans le rond d'un bouton du centre de contrôle et les pastilles des rubriques.
 
+## Icônes des applications
+- Une application du dock (Clips, Paroles, Temps d'écran, Notes, Fichiers…) a une vraie icône : carré arrondi en dégradé, dessin en relief avec ombre et reflet, lisible à 48. Un simple outil garde son symbole.
+- Elles se dessinent dans `tools/icones.js` (`node tools/icones.js planche.png` pour les voir toutes) et se prennent avec `AppIcon.Of`.
+
 ## Contrôles
 - **Bouton** (`Ui.Pill`) : gélule grise ; bleue pour l'action principale, rouge pour ce qui ne se rattrape pas. Annuler à gauche, l'action à droite.
 - **Bouton à symbole** (`Ui.Icon`) : rond au survol. Dans une barre d'outils, ceux qui vont ensemble partagent une gélule (`Ui.Bunch`).

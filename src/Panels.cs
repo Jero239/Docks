@@ -459,26 +459,34 @@ namespace Docks
             const int Side = 100; var S = Settings.Current; var root = new StackPanel { Width = 3 * Side }; var grid = new WrapPanel { ItemWidth = Side };
             void Go(Func<PanelWindow, UIElement> page) => w.Navigate(x => ControlCenter.Page(x, "Outils", () => x.Navigate(y => Tools(y, dock)), page));
             void Shelf_() => Go(x => Tray(x, dock));
+            void App(string id, string icon, string name, Action click)
+            {
+                var i = new Image { Source = AppIcon.Of(icon), Width = 50, Height = 50, Margin = new Thickness(0, -2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(id, i, name, click);
+            }
             Button Add(string id, string glyph, string name, Action click, bool lit = false)
             {
                 var dot = new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(23), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Center }; dot.SetResourceReference(Border.BackgroundProperty, lit ? "Accent" : "Fill");
-                var g = Ui.Glyph(glyph, 19); g.HorizontalAlignment = HorizontalAlignment.Center; if (lit) g.Foreground = Brushes.White; dot.Child = g;
+                var g = Ui.Glyph(glyph, 19); g.HorizontalAlignment = HorizontalAlignment.Center; if (lit) g.Foreground = Brushes.White; dot.Child = g; return Put(id, dot, name, click);
+            }
+            Button Put(string id, UIElement face, string name, Action click)
+            {
                 var t = Ui.Text(name, 12); t.HorizontalAlignment = HorizontalAlignment.Center;
-                var b = new Button { Content = Ui.Stack(dot, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 8, 0, 7) };
+                var b = new Button { Content = Ui.Stack(face, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(0, 8, 0, 7) };
                 AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "tool-" + id); b.Click += (s, e) => click(); grid.Children.Add(b); return b;
             }
+            // Les applications d'abord, avec leur icône ; puis les outils.
+            App("files", "fichiers", "Fichiers", () => { w.Dismiss(); Finder.Call(dock); });
+            App("notes", "notes", "Notes", () => { w.Dismiss(); Notes.Open(dock); });
+            App("reels", "clips", "Clips", () => { w.Dismiss(); Reels.Open(dock); });
+            App("time", "temps", "Temps d'écran", () => { w.Dismiss(); TimeApp.Open(dock); });
+            App("mission", "fenetres", "Fenêtres", () => { w.Dismiss(); dock.ShowMission(); });
+            App("find", "rechercher", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             Add("pick", "\uEF3C", "Pipette", () => { w.Dismiss(); dock.PickColor(); }).MouseRightButtonUp += (s, e) => { e.Handled = true; Go(x => Colors(x, dock)); };
             if (S.Clips) Add("clips", "\uE77F", "Presse-papiers", () => Go(x => Clipboard(x, dock)));
-            Add("mission", "\uE7C4", "Fenêtres", () => { w.Dismiss(); dock.ShowMission(); });
-            Add("files", "\uE8B7", "Fichiers", () => { w.Dismiss(); Finder.Call(dock); });
-            Add("notes", "\uE70B", "Notes", () => { w.Dismiss(); Notes.Open(dock); });
             Add("tray", "\uE7B8", S.Tray.Count > 0 ? $"Étagère ({S.Tray.Count})" : "Étagère", () => { if (S.TrayLoose) { w.Dismiss(); Loose.Toggle(); } else Shelf_(); }, S.Tray.Count > 0);
             Add("memory", "\uE950", "Mémoire", () => Go(x => Memory_(x, dock)));
             Add("widgets", "\uF246", "Widgets", () => { w.Dismiss(); Prefs.Open(dock, "widgets"); });
             Add("last", "\uE81C", S.Replay ? "Garder " + (S.ReplaySeconds < 60 ? S.ReplaySeconds + " s" : S.ReplaySeconds / 60 + " min") : "Derniers instants", () => { w.Dismiss(); if (S.Replay) dock.KeepLast(); else Prefs.Open(dock, "keys"); }, S.Replay);
-            Add("reels", "\uE8B2", "Clips", () => { w.Dismiss(); Reels.Open(dock); });
-            Add("time", "\uE823", "Temps d'écran", () => { w.Dismiss(); TimeApp.Open(dock); });
-            Add("find", "\uE721", "Rechercher", () => { w.Dismiss(); dock.Find(); });
             root.Children.Add(Ui.Title("Outils")); root.Children.Add(grid); var catcher = Catch(w, root, dock, () => { if (S.TrayLoose) { w.Dismiss(); Loose.Open(); } else Shelf_(); }); if (S.Colors.Count == 0) return catcher;
             var row = new WrapPanel { ItemWidth = (3 * Side - 16) / 12.0, Margin = new Thickness(8, 0, 8, 0) }; root.Children.Add(Ui.Line()); root.Children.Add(row);
             foreach (var code in S.Colors)
