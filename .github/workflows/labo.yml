@@ -1,0 +1,18 @@
+name: Labo
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  labo:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build labo/Labo.csproj -c Release -o out
+      - shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          ./out/Labo.exe
+      - if: always()
+        shell: pwsh
+        run: foreach ($f in Get-ChildItem *.png) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
