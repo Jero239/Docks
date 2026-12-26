@@ -479,13 +479,13 @@ namespace Docks
 
         // ------------------------------------------------------------------ Applis et fichiers
 
-        static Image Pic(double side, Func<ImageSource> load, bool app = false) { var i = new Image { Width = side, Height = side, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() { try { i.Source = app ? await Tint.Of(Task.Run(load), 128) : await Task.Run(load); } catch (Exception e) { Log.Write("Image d'un widget", e); } } }
+        static Image Pic(double side, Func<ImageSource> load) { var i = new Image { Width = side, Height = side, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() { try { i.Source = await Task.Run(load); } catch (Exception e) { Log.Write("Image d'un widget", e); } } }
         static int Room(bool big) => big ? 8 : 4;
         static List<Favorite> Mine(Spot spot) => spot?.Apps ?? S.Favorites;
         static (UIElement, Action) Favorites(bool big, Spot spot) => Live(() => string.Join("|", Mine(spot).Select(f => f.Path)), () =>
         {
             if (Mine(spot).Count == 0) return Empty("\uE71D", "Aucun favori"); var g = new UniformGrid { Rows = 2, Columns = big ? 4 : 2 };
-            foreach (var f in Mine(spot).Take(Room(big))) { var b = Mid(Bare(Pic(46, () => Icons.Get(f.Path, 96), true), f.Name, () => Task.Run(() => Shell.Open(f.Path)))); b.ToolTip = f.Name; b.Padding = new Thickness(6); g.Children.Add(b); } return g;
+            foreach (var f in Mine(spot).Take(Room(big))) { var b = Mid(Bare(Pic(46, () => Icons.Get(f.Path, 96)), f.Name, () => Task.Run(() => Shell.Open(f.Path)))); b.ToolTip = f.Name; b.Padding = new Thickness(6); g.Children.Add(b); } return g;
         });
 
         static List<string> Recent(string dir) => !Directory.Exists(dir) ? new List<string>() : new DirectoryInfo(dir).GetFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).OrderByDescending(f => f.LastWriteTime).Take(4).Select(f => f.FullName).ToList();

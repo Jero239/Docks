@@ -42,7 +42,7 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 | Bulle du volume | Quand le son change (touches, molette du casque, autre application, Voicemeeter), une bulle montre le niveau, avec un casque ou un haut-parleur selon la sortie. Sa barre se règle à la souris. *Réglages › Raccourcis et captures › Son* : la couper, ou choisir son symbole |
 | Bulle de la luminosité | `Maj` avec les touches du volume, ou `Maj` avec la molette sur *Paramètres*, règle l'écran où est la souris et montre la même bulle, avec un soleil |
 | Touches changées | *Réglages › Touches* : on appuie sur une touche, puis on choisit ce qu'elle fait (musique, son, micro, luminosité, fenêtres, ouvrir une application, une autre touche, ou rien). En jeu, une touche n'en imite jamais une autre |
-| Temps d'écran | La case *Temps d'écran* du dock (ou *Outils*, ou son widget) ouvre une application à part : les applis à gauche, de la plus utilisée à la moins utilisée, et à droite les sept jours, ou les douze derniers mois (*Année*), de celle qu'on choisit, avec sa moyenne, son jour le plus long et sa part du total. Le bouton « … » arrête de compter ou efface tout. Seule celle qui est devant compte, et plus rien après 5 minutes sans clavier ni souris (sauf plein écran ou vidéo). Tout reste sur le PC, chiffré |
+| Temps d'écran | La case *Temps d'écran* du dock (ou *Outils*, ou son widget) ouvre une application à part : les applis à gauche, de la plus utilisée à la moins utilisée, et à droite les sept jours de celle qu'on choisit, avec sa moyenne, son jour le plus long et sa part du total. Le bouton « … » arrête de compter ou efface tout. Seule celle qui est devant compte, et plus rien après 5 minutes sans clavier ni souris (sauf plein écran ou vidéo). Tout reste sur le PC, chiffré |
 | Dossier partagé | *Réglages › Partage* : un dossier de ce PC, ouvert depuis un PC Linux du même réseau. « Fichier pour Linux » donne `partage-linux.sh`, à lancer une fois là-bas (`sh partage-linux.sh`, ou `--enlever`) : le dossier s'y ouvre ensuite tout seul, dans `~/Partage`. Il a son propre compte Windows, `docks-partage`, sans droit d'ouvrir une session ; éteindre l'interrupteur enlève tout, sauf les fichiers |
 | Toujours au premier plan | Clic droit sur une appli ouverte, ou avec une touche changée : sa fenêtre reste au-dessus des autres |
 | Processeur, Graphique, Mémoire | L'usage en direct ; un clic ouvre le Gestionnaire des tâches |
@@ -104,8 +104,6 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.
-
-**Couleur des icônes** : comme sur iPhone, toutes les applis d'une seule couleur. *Réglages › Apparence › Icônes* : une pastille (rouge, bleu, vert, noir…), puis *Teinte* pour n'importe quelle autre. Le fond prend la couleur, le dessin devient blanc, dans les docks, le menu Démarrer, la recherche, Mission Control et le widget des favoris. La première pastille rend à chacune ses couleurs.
 
 **Applis mises à jour** : quand une appli change d’icône ou de dossier en se mettant à jour, le dock suit dans la demi-minute.
 

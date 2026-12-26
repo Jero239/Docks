@@ -217,7 +217,7 @@ namespace Docks
             b.Click += (s, e) => { if (!e.Handled) Mission.Close(i.W.Hwnd); }; b.MouseLeftButtonUp += (s, e) => e.Handled = true; b.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) Shut(i); };
             b.Width = Math.Max(place.Width, 150); Canvas.SetLeft(b, (i.To.Left + i.To.Width / 2) / k - b.Width / 2); Canvas.SetTop(b, i.To.Top / k - Edge); return b;
         }
-        static async void Draw(Image i, AppWindow w) => i.Source = await Tint.Of(Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe)));
+        static async void Draw(Image i, AppWindow w) => i.Source = await Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe));
         static void Shut(Item i) => Native.PostMessage(i.W.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
 
         /// <summary>Les fenêtres fermées entre-temps s'en vont, et les autres prennent leur place.</summary>

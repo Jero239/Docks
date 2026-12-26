@@ -53,7 +53,7 @@ namespace Docks
                         AutomationProperties.SetName(b, a.Name); AutomationProperties.SetAutomationId(b, "start-app"); b.Click += (s, e) => Run(a); b.MouseRightButtonUp += (s, e) => { e.Handled = true; Choices(a); }; cells.Add((b, a)); grid.Children.Add(b);
                     }
                     if (cells.Count <= First) Anim.Cascade(grid, 0, 14);
-                    foreach (var (i, a) in pics) { if (gone) return; i.Source = await Tint.Of(Task.Run(() => Icons.Get(a.Path, 128)), 128); }
+                    foreach (var (i, a) in pics) { if (gone) return; i.Source = await Task.Run(() => Icons.Get(a.Path, 128)); }
                 }
                 catch (Exception e) { Log.Write("Menu Démarrer", e); }
             }

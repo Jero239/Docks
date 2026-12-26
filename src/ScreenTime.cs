@@ -21,7 +21,7 @@ namespace Docks
 
     /// <summary>
     /// Le temps passé dans chaque application : celle qui est devant, tant que quelqu'un est là.
-    /// Les sept derniers jours, puis un total par mois pendant un an, dans un fichier chiffré pour cette session de Windows ; rien ne sort du PC.
+    /// Les sept derniers jours seulement, dans un fichier chiffré pour cette session de Windows ; rien ne sort du PC.
     /// </summary>
     static class ScreenTime
     {
@@ -34,22 +34,12 @@ namespace Docks
         static IntPtr front; static uint owner; static string key;
 
         static string Id(DateTime d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        /// <summary>Un jour (« 2026-12-26 ») ou un mois entier (« 2026-12 ») : les jours récents du mois, et le total de ceux d'avant.</summary>
-        static IEnumerable<Spent> Of(string span) { Load(); return all.Where(d => d.Day.StartsWith(span, StringComparison.Ordinal)).SelectMany(d => d.Apps); }
-        public static bool Any { get { Load(); return all.Any(d => d.Apps.Count > 0); } }
-        public const int Year = 12;
-        /// <summary>Les douze mois, d'il y a onze mois à celui-ci.</summary>
-        public static DateTime[] Months { get { var m = DateTime.Today.AddDays(1 - DateTime.Today.Day); return Enumerable.Range(1 - Year, Year).Select(i => m.AddMonths(i)).ToArray(); } }
-        static string Month(DateTime d) => Id(d).Substring(0, 7);
-        /// <summary>Ces jours, ou ces mois, tels qu'ils sont rangés.</summary>
-        public static string[] Spans(IEnumerable<DateTime> dates, bool months) => dates.Select(d => months ? Month(d) : Id(d)).ToArray();
+        public static List<Spent> Of(DateTime day) { Load(); return all.FirstOrDefault(d => d.Day == Id(day))?.Apps ?? new List<Spent>(); }
         /// <summary>Les sept jours, d'il y a six jours à aujourd'hui.</summary>
         public static DateTime[] Week => Enumerable.Range(1 - Days, Days).Select(i => DateTime.Today.AddDays(i)).ToArray();
-        public static double Total(DateTime day, string app = null) => Total(Id(day), app);
-        public static double Total(string span, string app = null) => Of(span).Where(a => app == null || a.Name == app).Sum(a => a.Seconds);
-        public static List<Spent> Apps(params DateTime[] days) => Apps(Spans(days, false));
+        public static double Total(DateTime day, string app = null) => Of(day).Where(a => app == null || a.Name == app).Sum(a => a.Seconds);
         /// <summary>Les applications de ces jours, de la plus utilisée à la moins utilisée.</summary>
-        public static List<Spent> Apps(string[] spans) => spans.SelectMany(Of).GroupBy(a => a.Name).Select(g => new Spent { Name = g.Key, Path = g.Last().Path, Seconds = g.Sum(a => a.Seconds) }).OrderByDescending(a => a.Seconds).ToList();
+        public static List<Spent> Apps(params DateTime[] days) => days.SelectMany(Of).GroupBy(a => a.Name).Select(g => new Spent { Name = g.Key, Path = g.Last().Path, Seconds = g.Sum(a => a.Seconds) }).OrderByDescending(a => a.Seconds).ToList();
         public static string Say(double seconds) { int m = (int)(seconds / 60); return m >= 60 ? $"{m / 60} h {m % 60:00}" : m > 0 || seconds < 1 ? m + " min" : "< 1 min"; }
         public static void Clear() { Load(); all.Clear(); dirty = true; Save(); }
 
@@ -99,16 +89,7 @@ namespace Docks
             return !Running.Fullscreen(h) && (Awake.Active || CallNtPowerInformation(16, IntPtr.Zero, 0, out var state, 4) != 0 || (state & 2) == 0);
         }
 
-        /// <summary>Un jour de plus d'une semaine rejoint le total de son mois ; un mois de plus d'un an s'en va.</summary>
-        static void Trim()
-        {
-            var old = Id(DateTime.Today.AddDays(1 - Days)); var first = Month(Months[0]); all.RemoveAll(d => string.CompareOrdinal(d.Day, first) < 0);
-            foreach (var d in all.Where(d => d.Day.Length == 10 && string.CompareOrdinal(d.Day, old) < 0).ToList())
-            {
-                all.Remove(d); var id = d.Day.Substring(0, 7); var m = all.FirstOrDefault(x => x.Day == id); if (m == null) all.Add(m = new DaySpent { Day = id });
-                foreach (var a in d.Apps) { var had = m.Apps.FirstOrDefault(x => x.Name == a.Name); if (had == null) m.Apps.Add(a); else { had.Seconds += a.Seconds; had.Path = a.Path; } } dirty = true;
-            }
-        }
+        static void Trim() { var old = Id(DateTime.Today.AddDays(1 - Days)); all.RemoveAll(d => string.CompareOrdinal(d.Day, old) < 0); }
         static void Load()
         {
             if (all != null) return; all = new List<DaySpent>(); if (!File.Exists(File_)) return;
@@ -129,13 +110,13 @@ namespace Docks
         // ------------------------------------------------------------------ Dessins
 
         static Border Gray(Border b, bool lit) { b.SetResourceReference(Border.BackgroundProperty, lit ? "Accent" : "Fg2"); b.Opacity = lit ? 1 : .55; return b; }
-        /// <summary>Une barre par jour, ou par mois pour l'année.</summary>
+        /// <summary>Une barre par jour.</summary>
         /// <param name="chosen">Le jour en bleu ; -1 : tous.</param>
         /// <param name="pick">Avec un clic par jour, les heures et les lignes ; null pour un widget, tout simple.</param>
         /// <param name="tall">La hauteur d'où part chaque barre, puis celle où elle arrive ; NaN : elle y est déjà.</param>
-        public static UIElement Chart(string app, int chosen, double high, Action<int> pick = null, double[] tall = null, bool year = false)
+        public static UIElement Chart(string app, int chosen, double high, Action<int> pick = null, double[] tall = null)
         {
-            var days = year ? Months : Week; int Days = days.Length; var v = Spans(days, year).Select(d => Total(d, app)).ToArray(); double top = v.Max(), step = new[] { 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720, 1200, 1800, 3000, 6000, 12000, 24000 }.Select(x => x * 60.0).First(x => 2 * x >= Math.Min(top, year ? 2678400 : 86400)); top = pick == null ? Math.Max(top, 60) : 2 * step;
+            var days = Week; var v = days.Select(d => Total(d, app)).ToArray(); double top = v.Max(), step = new[] { 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720 }.Select(x => x * 60.0).First(x => 2 * x >= Math.Min(top, 86400)); top = pick == null ? Math.Max(top, 60) : 2 * step;
             var g = new Grid(); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(high + (pick == null ? 0 : 10)) /* la place du chiffre d'en haut */ }); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); foreach (var _ in days) g.ColumnDefinitions.Add(new ColumnDefinition());
             if (pick != null)
             {
@@ -149,11 +130,11 @@ namespace Docks
             for (int i = 0; i < Days; i++)
             {
                 int me = i; bool lit = chosen < 0 || chosen == i; var bar = Gray(new Border { CornerRadius = new CornerRadius(pick == null ? 2.5 : 4, pick == null ? 2.5 : 4, 0, 0), VerticalAlignment = VerticalAlignment.Bottom, Height = v[i] < 1 ? 0 : Math.Max(2, v[i] / top * (high - 1)), Margin = new Thickness(pick == null ? 2 : 0, 0, pick == null ? 2 : 0, 0) }, lit);
-                var name = Ui.Text(year ? days[i].ToString("MMM", Day.French).Replace(".", "") : days[i].ToString(pick == null ? "ddd" : "ddd d", Day.French).Substring(0, pick == null ? 1 : days[i].ToString("ddd d", Day.French).Length).Replace(".", ""), pick == null ? 10 : 11, pick != null && chosen == i, pick != null && chosen == i ? "Fg" : "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, pick == null ? 3 : 6, 0, 0); Grid.SetRow(name, 1);
+                var name = Ui.Text(days[i].ToString(pick == null ? "ddd" : "ddd d", Day.French).Substring(0, pick == null ? 1 : days[i].ToString("ddd d", Day.French).Length).Replace(".", ""), pick == null ? 10 : 11, pick != null && chosen == i, pick != null && chosen == i ? "Fg" : "Fg2"); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, pick == null ? 3 : 6, 0, 0); Grid.SetRow(name, 1);
                 Grid.SetColumn(name, i); g.Children.Add(name); if (pick == null) { Grid.SetColumn(bar, i); g.Children.Add(bar); continue; }
-                if (year) { bar.MaxWidth = 36; bar.Margin = new Thickness(5, 0, 5, 0); } else bar.Width = 36; if (tall != null) { if (Anim.On && !double.IsNaN(tall[i]) && Math.Abs(tall[i] - bar.Height) > 1) bar.BeginAnimation(FrameworkElement.HeightProperty, new System.Windows.Media.Animation.DoubleAnimation(tall[i], bar.Height, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out }); tall[i] = bar.Height; } var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
-                var say = Day.Cap(days[i].ToString(year ? "MMMM yyyy" : "dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 1), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Bottom, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
-                AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, (year ? "time-month-" : "time-day-") + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); g.Children.Add(b);
+                bar.Width = 36; if (tall != null) { if (Anim.On && !double.IsNaN(tall[i]) && Math.Abs(tall[i] - bar.Height) > 1) bar.BeginAnimation(FrameworkElement.HeightProperty, new System.Windows.Media.Animation.DoubleAnimation(tall[i], bar.Height, TimeSpan.FromMilliseconds(320)) { EasingFunction = Anim.Out }); tall[i] = bar.Height; } var inside = new Grid { Background = Brushes.Transparent, Height = high - 1 }; inside.Children.Add(bar); name.IsHitTestVisible = false;
+                var say = Day.Cap(days[i].ToString("dddd d MMMM", Day.French)) + " : " + Say(v[i]); var b = new Button { Content = inside, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(0), Margin = new Thickness(0, 0, 0, 1), MinHeight = 0, Height = high - 1, VerticalAlignment = VerticalAlignment.Bottom, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = say };
+                AutomationProperties.SetName(b, say); AutomationProperties.SetAutomationId(b, "time-day-" + i); AutomationProperties.SetItemStatus(b, chosen == i ? "activé" : "désactivé"); b.Click += (s, e) => pick(me); Grid.SetColumn(b, i); g.Children.Add(b);
             }
             return g;
         }
