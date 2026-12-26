@@ -60,18 +60,34 @@ namespace Docks
         /// <summary>L'endroit de l'écran, en pixels, et l'échelle de l'écran. Faux si Windows refuse son image.</summary>
         public bool Place(RECT r, double scale)
         {
-            this.scale = scale; var hide = Own(); if (thumb != IntPtr.Zero && r.Equals(area) && hide.SequenceEqual(without)) return true; if (!r.Equals(area)) laid = new Vector4(-1); area = r; without = hide;
-            int w = r.Right - r.Left, h = r.Bottom - r.Top, vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79), pad = Pad;
-            if (thumb == IntPtr.Zero)
+            var screen = new RECT { Left = GetSystemMetrics(76), Top = GetSystemMetrics(77) }; screen.Right = screen.Left + GetSystemMetrics(78); screen.Bottom = screen.Top + GetSystemMetrics(79); var hide = Own(); int pad;
+            lock (gate)
             {
-                // Le fond d'écran, puis toutes les fenêtres.
-                var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = new RECT { Right = vw, Bottom = vh }, from = new RECT { Right = vw, Bottom = vh }, opacity = 255, visible = 1 };
-                if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
-                if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
+                this.scale = scale; pad = Pad; bool first = thumb == IntPtr.Zero, fresh = first || !screen.Equals(whole) || !hide.SequenceEqual(without); if (!fresh && r.Equals(area)) return true; if (!r.Equals(area)) laid = new Vector4(-1); area = r; whole = screen; without = hide;
+                if (first)
+                {
+                    // Le fond d'écran, puis toutes les fenêtres.
+                    var size = new RECT { Right = screen.Right - screen.Left, Bottom = screen.Bottom - screen.Top }; var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = size, from = size, opacity = 255, visible = 1 };
+                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
+                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
+                }
+                if (fresh && !Ask()) return false;
             }
-            if (wall != null) wall.Offset = new Vector3(vx - r.Left + pad, vy - r.Top + pad, 0);
-            var from = new RECT { Left = r.Left - pad, Top = r.Top - pad, Right = r.Right + pad, Bottom = r.Bottom + pad }; var size = new Size_ { w = w + 2 * pad, h = h + 2 * pad }; if (DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, hide, hide.Length, ref from, ref size, 1) < 0) return false;
-            var whole = new Vector2(size.w, size.h); sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = whole; return true;
+            // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
+            var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
+            sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
+        }
+        readonly object gate = new object(); RECT whole; int print;
+        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0; }
+        /// <summary>Redemande l'image si une fenêtre a bougé derrière ce verre. Appelé par un autre fil.</summary>
+        internal bool Refresh(List<(IntPtr h, RECT r)> all)
+        {
+            lock (gate)
+            {
+                if (thumb == IntPtr.Zero) return false; int pad = Pad, n = 17;
+                foreach (var (h, r) in all) if (r.Left < area.Right + pad && r.Right > area.Left - pad && r.Top < area.Bottom + pad && r.Bottom > area.Top - pad && Array.IndexOf(without, h) < 0) n = unchecked((((n * 31 + h.GetHashCode()) * 31 + r.Left) * 31 + r.Top) * 31 + r.Right * 7 + r.Bottom);
+                if (n == print) return false; print = n; return Ask();
+            }
         }
         /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>
         IntPtr[] Own()
@@ -118,7 +134,7 @@ namespace Docks
             core.Size = size; ((CompositionSurfaceBrush)core.Brush).Offset = home; coreClip.Offset = new Vector2(at); coreClip.Size = size - new Vector2(2 * at); coreClip.CornerRadius = new Vector2(Math.Max(0, R - at)); Soften();
         }
 
-        public void Dispose() { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
+        public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
 
         // ---- Flou et couleurs plus vives : deux effets de Direct2D, décrits à la main
         static CompositionBrush Softened(CompositionBrush of, float dev, float vivid)

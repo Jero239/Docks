@@ -25,7 +25,7 @@ namespace Docks
         RECT area;
 
         public readonly IntPtr Hwnd;
-        DesktopWindowTarget target; ContainerVisual visual; CompositionRoundedRectangleGeometry shape; Liquid liquid; bool wet;
+        DesktopWindowTarget target; ContainerVisual visual; CompositionRoundedRectangleGeometry shape; Liquid liquid; bool wet, shown;
         /// <summary>Le vrai Liquid Glass, qui courbe ce qui est derrière. Si Windows le refuse, le flou ordinaire le remplace.</summary>
         public static bool Live => Theme.Liquid && Theme.Transparency && !refused && Queue() && Liquid.Compositor != null; static bool refused;
 
@@ -107,7 +107,7 @@ namespace Docks
                 {
                     var c = Liquid.Compositor; Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
                     ((ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(Hwnd, false, out var at); target = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at);
-                    liquid = new Liquid(Hwnd); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); return;
+                    liquid = new Liquid(Hwnd); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) Behind.Add(liquid); return;
                 }
                 catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; }
             if (mode == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
@@ -167,6 +167,7 @@ namespace Docks
         {
             if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
             bool visible = on && visual != null && (force || Theme.Transparency);
+            if (wet) { if (visible) Behind.Add(liquid); else Behind.Remove(liquid); } shown = visible;
             Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
         }
 
