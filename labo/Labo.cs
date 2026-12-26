@@ -20,7 +20,7 @@ static class Labo
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Say(Environment.OSVersion + " " + Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", ""));
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "verre") < 0) { Suit(); return; }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "verre") < 0) { Autres(); return; }
         var scene = new Scene(); scene.Show(); Pump(800); Shot("0-scene", new Rectangle(100, 100, 1000, 700));
         var o = new Q { size = 12, thread = 2, apart = 0 }; Say($"file : {CreateDispatcherQueueController(o, out queue):X8}");
         try { compositor = new Compositor(); Say("compositor ok"); } catch (Exception e) { Say("compositor " + e); return; }
@@ -35,6 +35,22 @@ static class Labo
         Say("fin");
     }
 
+    /// <summary>Les autres fenêtres du dock dans le nouveau verre.</summary>
+    static void Autres()
+    {
+        var dir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\Docks"; System.IO.Directory.CreateDirectory(dir);
+        System.IO.File.WriteAllText(dir + @"\settings.json", "{\"Liquid\":true,\"MainDocks\":true,\"Files\":true,\"FilesKey\":true,\"Mission\":true,\"Widgets\":[{\"Kind\":\"clock\",\"Big\":true,\"X\":300,\"Y\":60},{\"Kind\":\"calendar\",\"Big\":true,\"X\":300,\"Y\":300},{\"Kind\":\"perf\",\"Big\":true,\"X\":300,\"Y\":620}]}");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", "-NoProfile -Command Set-DisplayResolution -Width 1920 -Height 1080 -Force") { UseShellExecute = false }).WaitForExit(30000); Pump(1500); var all = SystemInformation.VirtualScreen;
+        foreach (var dark in new[] { true, false })
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) { k.SetValue("AppsUseLightTheme", dark ? 0 : 1); k.SetValue("SystemUsesLightTheme", dark ? 0 : 1); }
+            var t = dark ? "sombre" : "clair"; Cursor.Position = new Point(100, 700); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(10000); Shot(t + "-1-widgets", all);
+            var sc = new Scene { Bounds = new Rectangle(1000, 150, 740, 780) }; sc.Show(); foreach (var x in new[] { "Une première copie", "https://github.com", "Encore un texte copié, un peu plus long que les autres" }) { try { Clipboard.SetText(x); } catch { } Pump(700); }
+            Hit(0x5B, 0x56); Pump(2500); Shot(t + "-2-presse", all); Hit(0x1B); Pump(1000); Hit(0x12, 0x20); Pump(2000); Hit(0x50); Pump(200); Hit(0x41); Pump(2500); Shot(t + "-3-recherche", all); Hit(0x1B); Pump(300); Hit(0x1B); Pump(800);
+            Hit(0x5B, 0x45); Pump(5000); Shot(t + "-4-fichiers", all); sc.Close(); if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(1500);
+        }
+        if (System.IO.File.Exists(dir + @"\docks.log")) Say(System.IO.File.ReadAllText(dir + @"\docks.log")); Say("fin");
+    }
     /// <summary>Le verre du vrai dock suit-il ce qui bouge derrière lui ?</summary>
     static void Suit()
     {
