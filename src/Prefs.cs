@@ -125,10 +125,23 @@ namespace Docks
 
         // ------------------------------------------------------------------ Rubriques
 
+        /// <summary>La couleur de toutes les icônes : une pastille, puis au besoin n'importe quelle teinte.</summary>
+        UIElement Icons_()
+        {
+            var host = new Border(); var dots = new Border(); System.Windows.Threading.DispatcherTimer soon = null;
+            void Set(string hex) { S.Tint = hex; Settings.Save(); dots.Child = Tint.Dots(Pick); soon?.Stop(); dock.IconsChanged(); Widgets.Redraw(); }
+            void Pick(string hex) { Set(hex); Fill(); }
+            // En glissant, les icônes suivent quelques fois par seconde : les repeindre toutes à chaque pas ferait des à-coups.
+            void Turn(double h) { S.Tint = Tint.FromHue(h); dots.Child = Tint.Dots(Pick); if (soon == null) { soon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; soon.Tick += (s, e) => Set(S.Tint); } if (!soon.IsEnabled) soon.Start(); }
+            void Fill() => host.Child = Group("Icônes", Line3("Couleur", null, dots), Tint.On ? Slide("Teinte", 0, 359, Tint.Hue, Turn, () => Math.Round(Tint.Hue) + "°") : null, Tint.On ? null : Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }));
+            dots.Child = Tint.Dots(Pick); Fill(); return host;
+        }
+
         UIElement Look() => Ui.Stack(
             Group(null,
                 Slide("Taille des icônes", 28, 80, S.IconSize, v => { S.IconSize = Math.Round(v); dock.SettingsChanged(); }, () => S.IconSize + " px"),
                 Slide("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }, () => "× " + S.Zoom.ToString("0.0", Day.French))),
+            Icons_(),
             Group("Verre",
                 Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
                 Slide("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(S.Blur * 100) + " %" : "–", Theme.CanBlur),
@@ -136,7 +149,6 @@ namespace Docks
             Group("Calendrier", Among("Premier jour de la semaine", new[] { (1, "Lun"), (2, "Mar"), (3, "Mer"), (4, "Jeu"), (5, "Ven"), (6, "Sam"), (0, "Dim") }, () => S.FirstDay, v => { S.FirstDay = v; Settings.Save(); Widgets.Tick(); })),
             Group("Style",
                 Toggle("Mode sombre", Theme.Dark, v => Theme.SetDark(v)),
-                Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }),
                 Toggle("Dossiers de Windows façon Mac", S.MacFolders, async v => { S.MacFolders = v; Settings.Save(); await dock.Folders(true); if (last == "look" && IsVisible) Go("look"); }),
                 S.MacFolders != FolderIcons.Everywhere ? Way("\uE8B7", S.MacFolders ? "Changer aussi tous les autres dossiers…" : "Remettre aussi tous les autres dossiers…", async () => { await dock.Folders(true); if (last == "look" && IsVisible) Go("look"); }, Arrow()) : null));
 

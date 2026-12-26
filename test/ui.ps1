@@ -1402,6 +1402,14 @@ Keys 0x11 0x1B; Attendre 'le menu de Windows ouvert malgré tout (Ctrl + Échap)
 Stop-Process $jeu; Attendre 'il revient après' { Case-De 'main-start' }
 
 # Réglages : rendre la barre, la remplacer à nouveau
+# Toutes les icônes d'une seule couleur
+function Teinte($id) { $r = (Case-De $id).Current.BoundingRectangle; if (-not $r.Width) { $r = (Tile $id).Current.BoundingRectangle }; $im = New-Object Drawing.Bitmap 1, 1; [Drawing.Graphics]::FromImage($im).CopyFromScreen([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height * .14), 0, 0, $im.Size); $q = $im.GetPixel(0, 0); $im.Dispose(); $q }
+function Rouge($q) { $q.R -gt 190 -and $q.G -lt 120 -and $q.B -lt 120 }; function Verte($q) { $q.G -gt 150 -and $q.R -lt 120 -and $q.B -lt 140 }
+$avant = Teinte 'downloads'; Ouvrir 'look'; Shot 'DT-origine'; Click-Named-Button 'Rouge'; Start-Sleep 3; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot 'DT-rouge-reglages'
+foreach ($n in 'downloads', 'lyrics', 'trash') { $q = Teinte $n; "Teinte de $n : $($q.R) $($q.G) $($q.B)"; Check "$n en rouge" (Rouge $q) }; Fermer; Click-Tile 'tools'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2; Shot 'DT-rouge-outils'; Outside
+Keys 0x5B; Attendre 'le menu Démarrer s''ouvre' { (Applis).Count -gt 5 }; Start-Sleep 4; Shot 'DT-rouge-demarrer'; Keys 0x1B; Start-Sleep 1
+Ouvrir 'look'; foreach ($n in 'Noir', 'Jaune', 'Bleu') { Click-Named-Button $n; Start-Sleep 2; Shot "DT-$n" }; Regler 'Teinte' 120; Start-Sleep 2; $q = Teinte 'downloads'; "Teinte à 120 : $($q.R) $($q.G) $($q.B)"; Shot 'DT-teinte'; Check 'une teinte libre' (Verte $q)
+Click-Named-Button "Couleurs d'origine"; Start-Sleep 2; $q = Teinte 'downloads'; "Couleur rendue : $($q.Name), avant $($avant.Name)"; Check 'chacune retrouve ses couleurs' ($q.Name -eq $avant.Name); Fermer
 Ouvrir 'main'; Shot 'D8-reglages'; Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage coupé : la barre de Windows revient' { (Barre) -and @(Win 'main').Count -eq 0 }; Start-Sleep 2; "Bas : $(Bas)"; Shot 'D8-barre-rendue'; Check 'avec sa place' ((Bas) -eq 1032); Check 'et ses icônes' ((Promues) -eq $pr); $c = [Pe]::Point(1500, 1060); "Couleur de la barre : $('{0:X6}' -f $c)"; Check 'et on la voit' (($c -band 0xFF) -gt 200 -and (($c -shr 8) -band 0xFF) -gt 200); Check 'l''heure revient dans le dock de droite' ([bool](Tile 'clock'))
 Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage remis : le dock revient' { -not (Barre) -and @(Win 'main').Count -eq 1 }
 Regler 'Hauteur de la barre' 24; Regler 'Espace autour' 0; Start-Sleep 2; Shot 'D8-barre-fine'; "Bas, barre fine : $(Bas)"; Check 'une barre fine prend 32 pixels' ((Bas) -eq 1048); Regler 'Hauteur de la barre' 32; Regler 'Espace autour' 4; Start-Sleep 2; Shot 'D8-barre-moyenne'; Regler 'Hauteur de la barre' 42; Regler 'Espace autour' 7; Start-Sleep 2; Check 'et revient à sa hauteur' ((Bas) -eq 1010)

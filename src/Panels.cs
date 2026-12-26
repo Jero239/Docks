@@ -461,7 +461,7 @@ namespace Docks
             void Shelf_() => Go(x => Tray(x, dock));
             void App(string id, string icon, string name, Action click)
             {
-                var i = new Image { Source = AppIcon.Of(icon), Width = 50, Height = 50, Margin = new Thickness(0, -2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(id, i, name, click);
+                var i = new Image { Width = 50, Height = 50, Margin = new Thickness(0, -2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(id, i, name, click); Face(); async void Face() => i.Source = await Tint.Of(Task.FromResult(AppIcon.Of(icon)), 128);
             }
             Button Add(string id, string glyph, string name, Action click, bool lit = false)
             {

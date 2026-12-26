@@ -38,6 +38,8 @@ namespace Docks
         [DataMember] public bool Badges = true, Glance = true, Mission = true;
         /// <summary>Carré arrondi derrière chaque icône d'application, comme sur Mac.</summary>
         [DataMember] public bool Plates = true;
+        /// <summary>La couleur de toutes les icônes (#RRVVBB) ; null : chacune garde les siennes.</summary>
+        [DataMember] public string Tint;
         /// <summary>Où montrer la musique en cours : 0 dans Paramètres, 1 dans le dock, 2 les deux, 3 nulle part.</summary>
         [DataMember] public int Music;
         /// <summary>Win + Maj + S passe par le dock, qui range les captures en bas à droite.</summary>

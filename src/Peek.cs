@@ -49,7 +49,7 @@ namespace Docks
                 DwmUpdateThumbnailProperties(thumb, ref p);
             }
         }
-        async void Face(Image i, AppWindow w) => i.Source = await Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe));
+        async void Face(Image i, AppWindow w) => i.Source = await Tint.Of(Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe)), 64);
 
         /// <summary>Une des fenêtres montrées a été fermée.</summary>
         public bool Stale => shown.Any(x => !Native.IsWindowVisible(x.source));
