@@ -67,6 +67,7 @@ namespace Docks
             {
                 var shape = new RectangleGeometry(place, Radius, Radius); bool tint = Tint.On && ink != null; BitmapSource part = tint ? Inked() : new CroppedBitmap(icon, box);
                 if (tint) dc.DrawGeometry(Tint.Ground, null, shape);
+                if (tint && Tint.Clear) dc.DrawGeometry(null, Tint.Edge, new RectangleGeometry(new Rect(Inset + 2, Inset + 2, s - 4, s - 4), Radius - 2, Radius - 2));
                 if (full) { dc.PushClip(shape); dc.DrawImage(part, place); }
                 else
                 {

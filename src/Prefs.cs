@@ -133,7 +133,7 @@ namespace Docks
             void Pick(string hex) { Set(hex); Fill(); }
             // En glissant, les icônes suivent quelques fois par seconde : les repeindre toutes à chaque pas ferait des à-coups.
             void Turn(double h) { S.Tint = Tint.FromHue(h); dots.Child = Tint.Dots(Pick); if (soon == null) { soon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; soon.Tick += (s, e) => Set(S.Tint); } if (!soon.IsEnabled) soon.Start(); }
-            void Fill() { dots = new Border { Child = Tint.Dots(Pick) }; host.Child = Group("Icônes", Line3("Couleur", null, dots), Tint.On ? Slide("Teinte", 0, 359, Tint.Hue, Turn, () => Math.Round(Tint.Hue) + "°") : null, Tint.On ? null : Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); })); }
+            void Fill() { dots = new Border { Child = Tint.Dots(Pick) }; host.Child = Group("Icônes", Line3("Couleur", null, dots), Tint.Now != null ? Slide("Teinte", 0, 359, Tint.Hue, Turn, () => Math.Round(Tint.Hue) + "°") : null, Tint.On ? null : Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); })); }
             Fill(); return host;
         }
 
