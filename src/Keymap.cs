@@ -212,7 +212,7 @@ namespace Docks
             // Les applications ouvertes, et celle déjà choisie.
             UIElement Where(PanelWindow w)
             {
-                var apps = Running.Windows().Where(x => x.Exe != null && !x.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)).Select(x => (System.IO.Path.GetFileName(x.Exe), Icons.DisplayName(x.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(x.Exe))).GroupBy(x => x.Item1.ToLowerInvariant()).Select(g => g.First()).OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase).ToList();
+                var apps = Running.Windows().Where(x => x.Exe != null && !x.Exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)).Select(x => (System.IO.Path.GetFileName(x.Exe), Apps.Describe(x.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(x.Exe))).GroupBy(x => x.Item1.ToLowerInvariant()).Select(g => g.First()).OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase).ToList();
                 if (r.App != null && apps.All(x => !string.Equals(x.Item1, r.App, StringComparison.OrdinalIgnoreCase))) apps.Insert(0, (r.App, r.AppName)); apps.Insert(0, (null, "Toutes"));
                 return Ui.Menu(w, apps.Select(x => (x.Item2, (Action)(() => { r.App = x.Item1; r.AppName = x.Item1 == null ? null : x.Item2; if (S.Keymap.Contains(r)) Keep(); Fill(); }))).ToArray());
             }
