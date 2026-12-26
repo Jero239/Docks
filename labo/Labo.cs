@@ -28,7 +28,6 @@ static class Labo
         if (dcomp == IntPtr.Zero) Interop();
         if (dcomp == IntPtr.Zero) { Say("pas de DComp"); return; }
 
-        Varie();
         Essai("1-direct", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X, -r.Y, 0); return v; });
         Essai("2-direct-decale", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X - 60, -r.Y - 60, 0); return v; });
         Essai("3-surface", new Rectangle(300, 300, 520, 90), (w, r) => { var s = Surface(w, r); var v = compositor.CreateSpriteVisual(); v.Size = new Vector2(r.Width, r.Height); v.Brush = Brush(s); return v; });
@@ -91,6 +90,7 @@ static class Labo
     static void Essai(string name, Rectangle r, Func<IntPtr, Rectangle, Visual> make)
     {
         Say(name); var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20, "Static", "", 0x80000000, r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var on = Marshal.AllocHGlobal(4); Marshal.WriteInt32(on, 1); var wca = new Wca { what = 0xD, data = on, size = 4 }; if (name[0] != '1') SetWindowCompositionAttribute(w, ref wca); if (name[0] != '2') ShowWindow(w, 8);
         try
         {
             ((IDesktopInterop)(object)compositor).CreateDesktopWindowTarget(w, false, out var raw); var t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(raw); t.Root = make(w, r); ShowWindow(w, 8); Pump(900); Shot(name, new Rectangle(100, 100, 1000, 700)); t.Dispose();
