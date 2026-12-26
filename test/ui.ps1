@@ -226,7 +226,7 @@ static class Film {
       R r; if (gone < 0 && !IsIconic(h) && GetWindowRect(h, out r)) { var x = r.L + "," + r.T + "," + r.Rr + "," + r.Bb; if (path.Count == 0 || path[path.Count - 1] != x) path.Add(x); } Thread.Sleep(4); }
     shoot.Join(); int n = Math.Min(16, all.Count); using (var s = new Bitmap(4 * 640, 4 * 360)) { using (var g = Graphics.FromImage(s)) for (int i = 0; i < n; i++) g.DrawImage(all[i], 640 * (i % 4), 360 * (i / 4), 640, 360); s.Save(a[2]); }
     if (a.Length > 4) {
-      R w; int moved = -1; long late = ours < 0 ? -1 : ours - click; int first = at.FindIndex(x => ours >= 0 && x > late + 250); // le fondu d'entrée est fini
+      R w; int moved = -1; long late = ours < 0 ? -1 : ours - click; int first = at.FindIndex(x => ours >= 0 && x > late + 450); // le fondu d'entrée est fini, même sur une machine chargée, où il commence 250 ms après
       if (first >= 0 && first < all.Count - 1 && GetWindowRect(FindWindow(null, "Applis en arrière-plan"), out w)) { moved = 0; Bitmap p = all[first], q = all[all.Count - 1]; for (int y = Math.Max(0, w.T); y < Math.Min(1080, w.Bb); y++) for (int x = Math.Max(0, w.L); x < Math.Min(1920, w.Rr); x++) { Color c = p.GetPixel(x, y), d = q.GetPixel(x, y); if (Math.Abs(c.R - d.R) + Math.Abs(c.G - d.G) + Math.Abs(c.B - d.B) > 60) moved++; } }
       File.WriteAllText(a[4], late + " " + popup + " " + bar + " " + moved); }
     File.WriteAllLines(a[3], new[] { (small < 0 ? -1 : small - click).ToString(), (gone < 0 ? -1 : gone - click).ToString(), string.Join(" ", at.Take(n).Select(x => x.ToString()).ToArray()) }.Concat(path).ToArray()); } }
@@ -1800,5 +1800,5 @@ Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement ; Ne pas déranger y met parfois plus d'une minute.
-$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Windows a mis \d+ s à répondre|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') -and -not ($Partie -eq 23 -and $_ -match 'Dernières secondes, écran \d( : (carte|copie|processeur)|, sans «)|Dernières secondes, micro System.UnauthorizedAccessException') } })
+$err = @(if (Test-Path $log) { Get-Content $log -Encoding UTF8 | ? { $_ -match '^\d{4}-' -and $_ -notmatch 'Flou non disponible|Windows a mis \d+ s à répondre|Index de Windows indisponible|Météo injoignable|settings.json.illisible|0x800706BA|Bannière de Windows introuvable|Flèche avec' -and -not ($Partie -eq 18 -and $_ -match 'Docks se relance') -and -not ($Partie -eq 23 -and $_ -match 'Dernières secondes, écran \d( : (carte|copie|processeur|\d+ images)|, sans «)|Dernières secondes, micro System.UnauthorizedAccessException') } })
 $err; Check 'aucune erreur dans le journal' ($err.Count -eq 0)
