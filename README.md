@@ -102,7 +102,7 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 
 **Dossiers façon Mac** : Bureau, Documents, Téléchargements, Images, Musique et Vidéos deviennent bleus, avec leur symbole. Pour tous les autres dossiers, une notification le propose une fois : le réglage vaut pour tout l'ordinateur, Windows demande donc l'accord d'un administrateur. *Réglages › Apparence › Dossiers de Windows façon Mac* remet les icônes d'origine.
 
-**Liquid Glass** : *Réglages › Apparence › Style du verre* donne à tout le verre du dock l'allure de celui d'iOS : bien plus transparent, avec une lumière qui fait le tour du bord. Chaque style garde son opacité et son flou.
+**Liquid Glass** : *Réglages › Apparence › Style du verre* donne à tout le verre du dock l'allure de celui d'iOS : ce qu'il y a derrière se voit en direct, net au centre et courbé sur les bords comme dans une loupe, avec une lumière fine au bord. Plus une fenêtre est grande, plus son verre est épais et flou, pour rester lisible. Chaque style garde son opacité et son flou.
 
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 

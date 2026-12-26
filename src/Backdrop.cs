@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Windows;
 using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
 using WColor = Windows.UI.Color;
@@ -24,9 +25,9 @@ namespace Docks
         RECT area;
 
         public readonly IntPtr Hwnd;
-        readonly DesktopWindowTarget target;
-        readonly SpriteVisual visual;
-        readonly CompositionRoundedRectangleGeometry shape;
+        DesktopWindowTarget target; ContainerVisual visual; CompositionRoundedRectangleGeometry shape; Liquid liquid; bool wet, shown;
+        /// <summary>Le vrai Liquid Glass, qui courbe ce qui est derrière. Si Windows le refuse, le flou ordinaire le remplace.</summary>
+        public static bool Live => Theme.Liquid && Theme.Transparency && !refused && Queue() && Liquid.Compositor != null; static bool refused;
 
         /// <summary>
         /// Le flou dépend de la carte graphique et de la version de Windows ; en cas d'échec, Windows peint du noir.
@@ -68,13 +69,13 @@ namespace Docks
 
         // Tous les verres suivent le réglage « Flou » ; « level » est leur propre fondu, par-dessus.
         static readonly System.Collections.Generic.List<Backdrop> live = new System.Collections.Generic.List<Backdrop>(); double level = 1;
-        static double Strength => Settings.Current == null ? 1 : Theme.Blur;
-        public static void Follow() { foreach (var b in live) b.SetOpacity(b.level); }
+        double Strength => wet || Settings.Current == null ? 1 : Theme.Liquid ? Math.Min(1, 2 * Theme.Blur) : Theme.Blur;
+        public static void Follow() { foreach (var b in live.ToArray()) { if (b.wet != Live) b.Build(); if (b.wet) b.liquid.Blur(Theme.Blur); b.SetOpacity(b.level); } }
 
         /// <param name="under">Fenêtre ordinaire sous laquelle le verre reste ; sinon il est au premier plan, comme le dock.</param>
         public Backdrop(IntPtr under = default) : this(Current)
         {
-            this.under = under; live.Add(this); SetOpacity(1);
+            this.under = under; live.Add(this); if (Live) Build(); SetOpacity(1);
             if (under != IntPtr.Zero) Native.SetWindowPos(Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 2 /*NOMOVE*/);
         }
         readonly IntPtr under;
@@ -89,15 +90,31 @@ namespace Docks
                 Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST,
                 "Static", "", 0x80000000 /*WS_POPUP*/, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (m == Mode.Column) Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
-            if (m == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
+            Build();
+        }
+
+        static bool Queue()
+        {
+            if (queue != null) return true; var o = new DispatcherQueueOptions { size = Marshal.SizeOf<DispatcherQueueOptions>(), threadType = 2, apartmentType = 0 }; int r = CreateDispatcherQueueController(o, out queue); if (r < 0) Log.Write($"Flou indisponible : {r:X8}"); return r >= 0;
+        }
+
+        /// <summary>Peint le verre dans sa fenêtre : à la création, et quand on change de style.</summary>
+        void Build()
+        {
+            target?.Dispose(); liquid?.Dispose(); target = null; liquid = null; visual = null; var was = laid; laid = null; wet = Settings.Current != null && live.Contains(this) && Live;
+            if (wet)
+                try
+                {
+                    var c = Liquid.Compositor; Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
+                    ((ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(Hwnd, false, out var at); target = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at);
+                    liquid = new Liquid(Hwnd); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) Behind.Add(liquid); return;
+                }
+                catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; }
+            if (mode == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
+            if (mode == Mode.Tight) Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED);
             try
             {
-                if (compositor == null)
-                {
-                    var o = new DispatcherQueueOptions { size = Marshal.SizeOf<DispatcherQueueOptions>(), threadType = 2, apartmentType = 0 };
-                    Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(o, out queue));
-                    compositor = new Compositor();
-                }
+                if (!Queue()) return; if (compositor == null) compositor = new Compositor();
                 int on = 1;
                 Native.DwmSetWindowAttribute(Hwnd, 17 /*USE_HOSTBACKDROPBRUSH*/, ref on, 4);
 
@@ -106,10 +123,9 @@ namespace Docks
                 Marshal.Release(raw);
 
                 shape = compositor.CreateRoundedRectangleGeometry();
-                visual = compositor.CreateSpriteVisual();
-                visual.Brush = compositor.CreateHostBackdropBrush();
+                var blur = compositor.CreateSpriteVisual(); visual = blur; blur.Brush = compositor.CreateHostBackdropBrush();
                 visual.Clip = compositor.CreateGeometricClip(shape);
-                target.Root = visual;
+                target.Root = visual; if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r);
             }
             catch (Exception e) { Log.Write("Flou indisponible", e); }
         }
@@ -119,6 +135,7 @@ namespace Docks
         public void SetShape(double x, double y, double w, double h, double radius)
         {
             if (visual == null || laid == (x, y, w, h, radius)) return; laid = (x, y, w, h, radius);
+            if (wet) { var box = new Vector2((float)Math.Max(0, w), (float)Math.Max(0, h)); visual.Size = new Vector2(area.Width, area.Height); shape.Offset = new Vector2((float)x, (float)y); shape.Size = box; shape.CornerRadius = new Vector2((float)radius); liquid.Shape(x, y, box.X, box.Y, radius); return; }
             if (mode == Mode.Tight)
                 Native.SetWindowPos(Hwnd, under, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | (under == IntPtr.Zero ? 4u /*NOZORDER*/ : 0));
             else visual.Offset = new Vector3((float)x, (float)y, 0);
@@ -132,7 +149,7 @@ namespace Docks
         public void FadeIn(int ms)
         {
             if (visual == null) return;
-            var a = compositor.CreateScalarKeyFrameAnimation();
+            var a = visual.Compositor.CreateScalarKeyFrameAnimation();
             a.InsertKeyFrame(0, 0); a.InsertKeyFrame(1, (float)Strength); a.Duration = TimeSpan.FromMilliseconds(ms);
             visual.StartAnimation("Opacity", a);
         }
@@ -140,18 +157,23 @@ namespace Docks
         public void Place(RECT r)
         {
             area = r; laid = null;
-            if (mode != Mode.Tight) Native.SetWindowPos(Hwnd, under == IntPtr.Zero ? Native.HWND_TOPMOST : under, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
+            if (wet || mode != Mode.Tight) Native.SetWindowPos(Hwnd, under == IntPtr.Zero ? Native.HWND_TOPMOST : under, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); if (wet) Bring();
         }
+        /// <summary>Lui donne l'image de cet endroit de l'écran.</summary>
+        void Bring() { if (liquid.Place(area, GetDpiForWindow(Hwnd) / 96.0)) return; Log.Write("Liquid Glass refusé par Windows"); refused = true; Application.Current?.Dispatcher.BeginInvoke(new Action(() => { Theme.Glass(); Follow(); })); }
+        [DllImport("user32")] static extern int GetDpiForWindow(IntPtr h);
 
         public void Show(bool on, bool force = false)
         {
+            if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
             bool visible = on && visual != null && (force || Theme.Transparency);
+            if (wet) { if (visible) Behind.Add(liquid); else Behind.Remove(liquid); } shown = visible;
             Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
         }
 
         public void Dispose()
         {
-            live.Remove(this); target?.Dispose();
+            live.Remove(this); target?.Dispose(); liquid?.Dispose();
             Native.DestroyWindow(Hwnd);
         }
 

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Effects;
 using Windows.UI.Composition;
-using WColor = Windows.UI.Color;
 
 namespace Docks
 {
@@ -31,7 +31,7 @@ namespace Docks
         }
 
         readonly IntPtr hwnd; readonly ContainerVisual behind, sharp; readonly CompositionVisualSurface seen, soft; readonly SpriteVisual blurred, flat; readonly CompositionSurfaceBrush raw; IntPtr thumb;
-        readonly Ring[] rings = new Ring[Rings.Length]; readonly ShapeVisual light; readonly CompositionRoundedRectangleGeometry outline, edge, inner; double scale = 1, blur = -1; RECT area; Vector4 laid = new Vector4(-1); float round_;
+        readonly Ring[] rings = new Ring[Rings.Length]; double scale = 1, blur = -1, amount; RECT area; IntPtr[] without; Vector4 laid = new Vector4(-1); float round_;
         /// <summary>Tout le verre, sans découpe : elle se fait autour.</summary>
         public readonly ContainerVisual Root;
 
@@ -49,44 +49,65 @@ namespace Docks
                 Root.Children.InsertAtTop(r.Box);
             }
             var mid = c.CreateSpriteVisual(); core = mid; core.Brush = Plain(soft); coreClip = c.CreateRoundedRectangleGeometry(); core.Clip = c.CreateGeometricClip(coreClip); Root.Children.InsertAtTop(core);
-            tint = c.CreateSpriteVisual(); veil = c.CreateColorBrush(); tint.Brush = veil; Root.Children.InsertAtTop(tint);
-            light = c.CreateShapeVisual(); outline = c.CreateRoundedRectangleGeometry(); edge = c.CreateRoundedRectangleGeometry(); inner = c.CreateRoundedRectangleGeometry(); rim = Stroke(outline); glow = Stroke(edge); fade = Stroke(inner); Root.Children.InsertAtTop(light);
+           
         }
-        readonly SpriteVisual core, tint; readonly CompositionColorBrush veil; readonly CompositionRoundedRectangleGeometry coreClip; readonly CompositionSpriteShape rim, glow, fade;
+        readonly SpriteVisual core; readonly CompositionRoundedRectangleGeometry coreClip;
         static CompositionSurfaceBrush Plain(CompositionVisualSurface s) { var b = compositor.CreateSurfaceBrush(s); b.Stretch = CompositionStretch.None; b.HorizontalAlignmentRatio = b.VerticalAlignmentRatio = 0; return b; }
-        CompositionSpriteShape Stroke(CompositionGeometry g) { var s = compositor.CreateSpriteShape(g); light.Shapes.Add(s); return s; }
 
-        /// <summary>Cette fenêtre ne se voit pas dans ce que montre le verre.</summary>
-        public static void Hide(IntPtr h) { var on = Marshal.AllocHGlobal(4); Marshal.WriteInt32(on, 1); var a = new Attribute_ { what = 13 /*EXCLUDED_FROM_LIVEPREVIEW*/, data = on, size = 4 }; SetWindowCompositionAttribute(h, ref a); Marshal.FreeHGlobal(on); }
+        /// <summary>Sans cette marque, Windows refuse de lui donner l'image du bureau.</summary>
+        static void Hide(IntPtr h) { var on = Marshal.AllocHGlobal(4); Marshal.WriteInt32(on, 1); var a = new Attribute_ { what = 13 /*EXCLUDED_FROM_LIVEPREVIEW*/, data = on, size = 4 }; SetWindowCompositionAttribute(h, ref a); Marshal.FreeHGlobal(on); }
 
         /// <summary>L'endroit de l'écran, en pixels, et l'échelle de l'écran. Faux si Windows refuse son image.</summary>
         public bool Place(RECT r, double scale)
         {
-            this.scale = scale; if (thumb != IntPtr.Zero && r.Left == area.Left && r.Top == area.Top && r.Right == area.Right && r.Bottom == area.Bottom) return true; area = r; laid = new Vector4(-1);
-            int w = r.Right - r.Left, h = r.Bottom - r.Top, vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79), pad = Pad;
-            if (thumb == IntPtr.Zero)
+            var screen = new RECT { Left = GetSystemMetrics(76), Top = GetSystemMetrics(77) }; screen.Right = screen.Left + GetSystemMetrics(78); screen.Bottom = screen.Top + GetSystemMetrics(79); var hide = Own(); int pad;
+            lock (gate)
             {
-                // Le fond d'écran, puis toutes les fenêtres.
-                var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = new RECT { Right = vw, Bottom = vh }, from = new RECT { Right = vw, Bottom = vh }, opacity = 255, visible = 1 };
-                if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
-                if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
+                this.scale = scale; pad = Pad; bool first = thumb == IntPtr.Zero, fresh = first || !screen.Equals(whole) || !hide.SequenceEqual(without); if (!fresh && r.Equals(area)) return true; if (!r.Equals(area)) laid = new Vector4(-1); area = r; whole = screen; without = hide;
+                if (first)
+                {
+                    // Le fond d'écran, puis toutes les fenêtres.
+                    var size = new RECT { Right = screen.Right - screen.Left, Bottom = screen.Bottom - screen.Top }; var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = size, from = size, opacity = 255, visible = 1 };
+                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
+                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
+                }
+                if (fresh && !Ask()) return false;
             }
-            if (wall != null) wall.Offset = new Vector3(vx - r.Left + pad, vy - r.Top + pad, 0);
-            var from = new RECT { Left = r.Left - pad, Top = r.Top - pad, Right = r.Right + pad, Bottom = r.Bottom + pad }; var size = new Size_ { w = w + 2 * pad, h = h + 2 * pad }; if (DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, new[] { hwnd }, 1, ref from, ref size, 1) < 0) return false;
-            var whole = new Vector2(size.w, size.h); sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = whole; return true;
+            // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
+            var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
+            sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
         }
+        readonly object gate = new object(); RECT whole; int print;
+        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0; }
+        /// <summary>Redemande l'image si une fenêtre a bougé derrière ce verre. Appelé par un autre fil.</summary>
+        internal bool Refresh(List<(IntPtr h, RECT r)> all)
+        {
+            lock (gate)
+            {
+                if (thumb == IntPtr.Zero) return false; int pad = Pad, n = 17;
+                foreach (var (h, r) in all) if (r.Left < area.Right + pad && r.Right > area.Left - pad && r.Top < area.Bottom + pad && r.Bottom > area.Top - pad && Array.IndexOf(without, h) < 0) n = unchecked((((n * 31 + h.GetHashCode()) * 31 + r.Left) * 31 + r.Top) * 31 + r.Right * 7 + r.Bottom);
+                if (n == print) return false; print = n; return Ask();
+            }
+        }
+        /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>
+        IntPtr[] Own()
+        {
+            var l = new List<IntPtr> { hwnd }; var all = new List<IntPtr>(); EnumThreadWindows(GetCurrentThreadId(), (h, _) => { all.Add(h); return true; }, IntPtr.Zero);
+            foreach (var h in all) { var o = h; for (int i = 0; i < 6 && o != IntPtr.Zero; i++) if ((o = Native.GetWindow(o, 4 /*GW_OWNER*/)) == hwnd) { l.Add(h); break; } } return l.ToArray();
+        }
+        delegate bool Each(IntPtr h, IntPtr l); [DllImport("user32")] static extern bool EnumThreadWindows(uint thread, Each f, IntPtr l); [DllImport("kernel32")] static extern uint GetCurrentThreadId();
         /// <summary>L'image dépasse du verre, pour que le flou reste juste jusqu'au bord.</summary>
         int Pad => (int)Math.Ceiling(24 * scale); Visual wall, windows;
 
-        /// <summary>Le flou, de 0 à 1, et la lumière du bord.</summary>
-        public void Look(double amount, bool dark, WColor color)
+        /// <summary>Le flou, de 0 à 1. Un grand verre est plus épais, donc plus flou : on y lit du texte.</summary>
+        public void Blur(double v) { amount = v; Soften(); }
+        bool dark; static readonly CompositionEffectFactory[] made = new CompositionEffectFactory[2];
+        void Soften()
         {
-            veil.Color = color;
-            double dev = (.4 + 11 * amount * amount) * scale; if (Math.Abs(dev - blur) > .01) { blur = dev; var old = blurred.Brush; blurred.Brush = Softened(raw, (float)dev, 1.45f); if (old != raw) old?.Dispose(); }
-            float k = (float)scale; rim.StrokeThickness = k; glow.StrokeThickness = 2.5f * k; fade.StrokeThickness = 5 * k;
-            void Paint(CompositionSpriteShape s, params (float at, byte alpha)[] stops) { var b = compositor.CreateLinearGradientBrush(); b.StartPoint = new Vector2(0, 0); b.EndPoint = new Vector2(1, 1); b.MappingMode = CompositionMappingMode.Relative; foreach (var (at, alpha) in stops) b.ColorStops.Add(compositor.CreateColorGradientStop(at, WColor.FromArgb(alpha, 255, 255, 255))); var was = s.StrokeBrush; s.StrokeBrush = b; was?.Dispose(); }
-            byte A(double a) => (byte)(255 * a * (dark ? .8 : 1));
-            Paint(rim, (0, A(.85)), (.22f, A(.42)), (.5f, A(.14)), (.78f, A(.34)), (1, A(.7))); Paint(glow, (0, A(.26)), (.3f, A(.07)), (.5f, 0), (.7f, A(.05)), (1, A(.2))); Paint(fade, (0, A(.09)), (.3f, 0), (.7f, 0), (1, A(.07)));
+            double dev = (.4 + 11 * amount * amount) * scale * (Math.Min(laid.Z, laid.W) > 140 * scale ? 1.8 : 1); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
+            // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
+            if (blurred.Brush == null || dark != Theme.Dark) { dark = Theme.Dark; var old = blurred.Brush; blurred.Brush = Softened(raw, dark); old?.Dispose(); }
+            blur = dev; blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev);
         }
 
         /// <summary>De combien l'image est déviée à cette distance du bord.</summary>
@@ -113,24 +134,31 @@ namespace Docks
                     var v = g.Parts[n]; v.Offset = new Vector3(px, py, 0); v.Size = new Vector2(Math.Max(0, pw), Math.Max(0, ph)); var b = g.Brushes[n]; b.Scale = new Vector2(1 / zoom); b.Offset = zoom == 1 ? home - new Vector2(px, py) - shift : center + (home - center) / zoom - new Vector2(px, py);
                 }
             }
-            core.Size = size; ((CompositionSurfaceBrush)core.Brush).Offset = home; coreClip.Offset = new Vector2(at); coreClip.Size = size - new Vector2(2 * at); coreClip.CornerRadius = new Vector2(Math.Max(0, R - at));
-            tint.Size = size; light.Size = size; float s = (float)scale; void In(CompositionRoundedRectangleGeometry o, float by) { o.Offset = new Vector2(by); o.Size = Vector2.Max(Vector2.Zero, size - new Vector2(2 * by)); o.CornerRadius = new Vector2(Math.Max(0, R - by)); } In(outline, s / 2); In(edge, 1.75f * s); In(inner, 3.5f * s);
+            core.Size = size; ((CompositionSurfaceBrush)core.Brush).Offset = home; coreClip.Offset = new Vector2(at); coreClip.Size = size - new Vector2(2 * at); coreClip.CornerRadius = new Vector2(Math.Max(0, R - at)); Soften();
         }
 
-        public void Dispose() { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
+        public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
 
-        // ---- Flou et couleurs plus vives : deux effets de Direct2D, décrits à la main
-        static CompositionBrush Softened(CompositionBrush of, float dev, float vivid)
+        // ---- Flou et couleurs plus vives : des effets de Direct2D, décrits à la main. En sombre, ce qui est clair derrière s'assombrit, pour que le texte blanc se lise.
+        static CompositionBrush Softened(CompositionBrush of, bool dark)
         {
-            float s = vivid, r = .213f * (1 - s), g = .715f * (1 - s), b = .072f * (1 - s); var m = new[] { r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
-            var color = new Effect("921F03D6-641C-47DF-852D-B4BB6153AE11", m, 1u, false) { From = new CompositionEffectSourceParameter("s") }; var made = compositor.CreateEffectFactory(new Effect("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5", dev, 0u, 1u) { From = color }).CreateBrush(); made.SetSourceParameter("s", of); return made;
+            int n = dark ? 1 : 0;
+            if (made[n] == null)
+            {
+                float s = 1.4f, r = .213f * (1 - s), g = .715f * (1 - s), b = .072f * (1 - s); var m = new[] { r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
+                IGraphicsEffectSource from = new Effect("921F03D6-641C-47DF-852D-B4BB6153AE11", m, 1u, true) { From = new CompositionEffectSourceParameter("s") };
+                if (dark) from = new Effect("409444C4-C419-41A0-B0C1-8CD0C0A18E42", .66f, .85f, 0f, false, .66f, .85f, 0f, false, .66f, .85f, 0f, false, 1f, 1f, 0f, true, false) { From = from };
+                made[n] = compositor.CreateEffectFactory(new Effect("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5", 3f, 0u, 1u) { From = from, Name = "flou", Moves = "BlurAmount" }, new[] { "flou.BlurAmount" });
+            }
+            var brush = made[n].CreateBrush(); brush.SetSourceParameter("s", of); return brush;
         }
         [ComVisible(true)] public sealed class Effect : IGraphicsEffect, IGraphicsEffectSource, IEffectInterop
         {
-            readonly Guid id; readonly object[] values; internal IGraphicsEffectSource From; public string Name { get; set; } = ""; static readonly IValues make = (IValues)WindowsRuntimeMarshal.GetActivationFactory(typeof(Windows.Foundation.PropertyValue)); const int Bad = unchecked((int)0x80070057);
+            readonly Guid id; readonly object[] values; internal IGraphicsEffectSource From; internal string Moves; // sa première valeur, si elle change en route
+            public string Name { get; set; } = ""; static readonly IValues make = (IValues)WindowsRuntimeMarshal.GetActivationFactory(typeof(Windows.Foundation.PropertyValue)); const int Bad = unchecked((int)0x80070057);
             internal Effect(string id, params object[] v) { this.id = new Guid(id); values = v; }
             int IEffectInterop.GetEffectId(out Guid i) { i = id; return 0; }
-            int IEffectInterop.GetNamedPropertyMapping(string n, out uint i, out int m) { i = 0; m = 0; return Bad; }
+            int IEffectInterop.GetNamedPropertyMapping(string n, out uint i, out int m) { i = 0; m = n == Moves ? 1 /*telle quelle*/ : 0; return n == Moves ? 0 : Bad; }
             int IEffectInterop.GetPropertyCount(out uint n) { n = (uint)values.Length; return 0; }
             int IEffectInterop.GetProperty(uint i, out IntPtr v) { v = IntPtr.Zero; if (i >= values.Length) return Bad; switch (values[i]) { case float f: v = make.CreateSingle(f); break; case uint u: v = make.CreateUInt32(u); break; case bool b: v = make.CreateBoolean(b); break; case float[] l: v = make.CreateSingleArray(l.Length, l); break; } return 0; }
             int IEffectInterop.GetSource(uint i, out IGraphicsEffectSource s) { s = From; return i == 0 ? 0 : Bad; }
