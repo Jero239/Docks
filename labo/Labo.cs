@@ -20,6 +20,7 @@ static class Labo
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Say(Environment.OSVersion + " " + Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", ""));
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "verre") < 0) { Vrai(); return; }
         var scene = new Scene(); scene.Show(); Pump(800); Shot("0-scene", new Rectangle(100, 100, 1000, 700));
         var o = new Q { size = 12, thread = 2, apart = 0 }; Say($"file : {CreateDispatcherQueueController(o, out queue):X8}");
         try { compositor = new Compositor(); Say("compositor ok"); } catch (Exception e) { Say("compositor " + e); return; }
@@ -34,6 +35,21 @@ static class Labo
         Say("fin");
     }
 
+    /// <summary>Le vrai dock en Liquid Glass, devant un bureau chargé.</summary>
+    static void Vrai()
+    {
+        var dir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\Docks"; System.IO.Directory.CreateDirectory(dir); System.IO.File.WriteAllText(dir + @"\settings.json", "{\"Liquid\":true,\"MainDocks\":true}");
+        var sc = new Scene { Bounds = new Rectangle(1180, 200, 740, 880) }; sc.Show(); Pump(500); var all = SystemInformation.VirtualScreen;
+        foreach (var dark in new[] { true, false })
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) { k.SetValue("AppsUseLightTheme", dark ? 0 : 1); k.SetValue("SystemUsesLightTheme", dark ? 0 : 1); }
+            var t = dark ? "sombre" : "clair"; Cursor.Position = new Point(300, 500); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(9000); Shot(t + "-1-dock", all); var cpu = p.TotalProcessorTime; Pump(4000); Say($"{t} : dock {(p.TotalProcessorTime - cpu).TotalMilliseconds / 40:0.0} %");
+            Hit(0x11, 0x12, 0x44); Pump(2500); Shot(t + "-2-panneau", all); Hit(0x11, 0x12, 0x44); Pump(1200); Hit(0x5B); Pump(3500); Shot(t + "-3-demarrer", all); Hit(0x1B); Pump(1000);
+            if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(1500);
+        }
+        if (System.IO.File.Exists(dir + @"\docks.log")) Say(System.IO.File.ReadAllText(dir + @"\docks.log")); Say(System.IO.File.ReadAllText(dir + @"\settings.json")); Say("fin");
+    }
+    static void Hit(params byte[] k) { foreach (var x in k) { keybd_event(x, 0, 0, IntPtr.Zero); Pump(40); } Array.Reverse(k); foreach (var x in k) { keybd_event(x, 0, 2, IntPtr.Zero); Pump(40); } } [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
     [StructLayout(LayoutKind.Sequential)] struct Wca { public int what; public IntPtr data; public int size; } [DllImport("user32")] static extern bool SetWindowCompositionAttribute(IntPtr h, ref Wca a);
     static void Varie()
     {
@@ -120,8 +136,8 @@ static class Labo
         public Scene() { FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Bounds = new Rectangle(150, 150, 760, 520); BackColor = Color.White; DoubleBuffered = true; }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; for (int i = 0; i < 20; i++) using (var f = new Font("Segoe UI", 12)) g.DrawString("Le verre courbe la lumière sur ses bords, et laisse voir le texte au milieu.", f, Brushes.Black, 20, 10 + i * 25);
-            g.FillEllipse(Brushes.OrangeRed, 250, 120, 130, 130); g.FillEllipse(Brushes.RoyalBlue, 420, 160, 150, 150); for (int i = 0; i < 12; i++) g.FillRectangle(i % 2 == 0 ? Brushes.SeaGreen : Brushes.Gold, 560 + i * 16, 60, 16, 200);
+            var g = e.Graphics; for (int i = 0; i < 36; i++) using (var f = new Font("Segoe UI", 12)) g.DrawString("Le verre courbe la lumière sur ses bords, et laisse voir le texte au milieu.", f, Brushes.Black, 20, 10 + i * 25);
+            g.FillEllipse(Brushes.OrangeRed, 250, 120, 130, 130); for (int i = 0; i < 9; i++) g.FillRectangle(i % 2 == 0 ? Brushes.Teal : Brushes.Orange, Width - 90, 30 + i * 90, 90, 45); g.FillEllipse(Brushes.MediumVioletRed, Width - 260, Height - 90, 80, 80); g.FillEllipse(Brushes.RoyalBlue, 40, Height - 100, 110, 110); g.FillEllipse(Brushes.RoyalBlue, 420, 160, 150, 150); for (int i = 0; i < 12; i++) g.FillRectangle(i % 2 == 0 ? Brushes.SeaGreen : Brushes.Gold, 560 + i * 16, 60, 16, 200);
         }
     }
 
