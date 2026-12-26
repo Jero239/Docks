@@ -15,7 +15,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- À augmenter à chaque version livrée : la mise à jour en un clic compare ce numéro. -->
-    <Version>1.43.0</Version>
+    <Version>1.43.1</Version>
     <!-- Numéro de la version d'essai qui part de cette version-là. Compilée avec -p:Version=1.43.0.1, elle active ce qui est encore à l'essai (Updater.Trial). -->
     <Essai>1</Essai>
     <DebugType>embedded</DebugType>
