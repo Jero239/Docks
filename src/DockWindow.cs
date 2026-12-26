@@ -498,7 +498,7 @@ namespace Docks
             {
                 CheckGame();
             }
-            Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); Recorder.Replay.Fast = Playing.Screen; if (S.Replay && !S.ReplayAlways && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
+            Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); Recorder.Replay.Fast = Playing.Screen; if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && ControlCenter.Has("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);
@@ -679,7 +679,7 @@ namespace Docks
         {
             Recorder.Replay.Failed = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uE783", "Red"), "Un écran n'est pas enregistré", "Le détail est dans le journal du dock.")));
             Recorder.Replay.Mute = () => Dispatcher.BeginInvoke(new Action(() => Notify(() => Toast.Badge("\uF781", "Red"), "Micro non enregistré", "Autorise les applications de bureau dans Paramètres › Confidentialité › Microphone.")));
-            rewound = Playing.Near; Recorder.Replay.Sync(S.Replay && (S.ReplayAlways || rewound), S.ReplaySeconds, S.ReplayMic); Hotkey(!hiddenForGame);
+            rewound = Playing.Near; Recorder.Replay.Sync(S.Replay && (!S.ReplayGames || rewound), S.ReplaySeconds, S.ReplayMic); Hotkey(!hiddenForGame);
         }
         public async void KeepLast()
         {
