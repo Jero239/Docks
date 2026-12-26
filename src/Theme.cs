@@ -68,7 +68,7 @@ namespace Docks
             get
             {
                 var o = Liquid ? Settings.Current.LiquidOpacity : Settings.Current.Opacity;
-                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Liquid ? .35 /*ce qu'Apple conseille sous un verre clair*/ : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
+                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Liquid ? Dark ? .35 : .5 /*juste assez pour que les symboles se lisent*/ : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
             }
             set { if (Liquid) Settings.Current.LiquidOpacity = value; else Settings.Current.Opacity = value; }
         }
