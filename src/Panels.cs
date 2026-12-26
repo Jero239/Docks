@@ -319,7 +319,7 @@ namespace Docks
             AutomationProperties.SetName(box, "Rechercher une application");
             var hint = Ui.Text("Rechercher", 13, false, "Fg2").With(t => { t.IsHitTestVisible = false; t.Margin = new Thickness(12, 0, 0, 8); });
             var top = new Grid(); top.Children.Add(box); top.Children.Add(hint); DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-            var foot = Ui.Wrap("Clique pour ouvrir. Le bouton + garde l'application dans le dock."); DockPanel.SetDock(foot, Dock.Bottom); foot.Margin = new Thickness(8, 8, 8, 0); if (choose == null) root.Children.Add(foot);
+
             var list = new ListBox
             {
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemTemplate = (DataTemplate)Application.Current.Resources["AppTemplate"],

@@ -28,6 +28,7 @@ static class Labo
         if (dcomp == IntPtr.Zero) Interop();
         if (dcomp == IntPtr.Zero) { Say("pas de DComp"); return; }
 
+        Varie();
         Essai("1-direct", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X, -r.Y, 0); return v; });
         Essai("2-direct-decale", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X - 60, -r.Y - 60, 0); return v; });
         Essai("3-surface", new Rectangle(300, 300, 520, 90), (w, r) => { var s = Surface(w, r); var v = compositor.CreateSpriteVisual(); v.Size = new Vector2(r.Width, r.Height); v.Brush = Brush(s); return v; });
@@ -38,6 +39,19 @@ static class Labo
         Say("fin");
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct Wca { public int what; public IntPtr data; public int size; } [DllImport("user32")] static extern bool SetWindowCompositionAttribute(IntPtr h, ref Wca a);
+    static void Varie()
+    {
+        var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20, "Static", "", 0x80000000, 300, 300, 520, 90, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var on = Marshal.AllocHGlobal(4); Marshal.WriteInt32(on, 1); var c = new Wca { what = 0xD, data = on, size = 4 }; Say("caché des aperçus : " + SetWindowCompositionAttribute(w, ref c)); ShowWindow(w, 8); Pump(300);
+        Say($"créer {DwmpCreateSharedMultiWindowVisual(w, dcomp, out var v, out var id):X8}"); var scene = GetForegroundWindow(); var s = SystemInformation.VirtualScreen;
+        foreach (var f in new uint[] { 0, 1, 2, 3, 4 }) foreach (var (n, with, wo) in new (string, IntPtr[], IntPtr[])[] { ("rien", null, null), ("sauf 0", null, new[] { IntPtr.Zero }), ("sauf moi", null, new[] { w }), ("sauf moi et 0", null, new[] { w, IntPtr.Zero }), ("avec la scène", new[] { scene }, null), ("avec la scène, sauf 0", new[] { scene }, new[] { IntPtr.Zero }), ("avec la scène, sauf moi", new[] { scene }, new[] { w }) })
+        {
+            var src = new R { l = s.X, t = s.Y, r = s.Right, b = s.Bottom }; var size = new Sz { x = s.Width, y = s.Height }; int h = DwmpUpdateSharedMultiWindowVisual(id, with, with?.Length ?? 0, wo, wo?.Length ?? 0, ref src, ref size, f); Say($"  {f} {n} : {h:X8}");
+        }
+        DestroyWindow(w);
+    }
+    [DllImport("user32")] static extern IntPtr GetForegroundWindow();
     static void Interop()
     {
         int r = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, null, 0, 7, out var d3d, out _, out _); Say($"D3D matériel {r:X8}"); if (r < 0) { r = D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, null, 0, 7, out d3d, out _, out _); Say($"D3D logiciel {r:X8}"); }

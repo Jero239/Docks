@@ -40,7 +40,7 @@ namespace Docks
         {
             if (!Settings.Current.Assistant || DockWindow.Here == null) return; var w = Window; if (w == IntPtr.Zero) return; bool game = Shortcuts.Game;
             int what = (Shortcuts.StartOn ? 1 : 0) | (game ? 0 : (Shortcuts.SnipOn ? 2 : 0) | (Shortcuts.ClipsOn ? 4 : 0) | (Shortcuts.MissionOn ? 8 : 0) | (Shortcuts.FilesOn ? 16 : 0)) | (Shortcuts.Snipping ? 32 : 0);
-            Native.PostMessage(w, 0x8001, new IntPtr(what), DockWindow.Here.Handle); foreach (var r in Keymap.Rules.Where(r => r.Do != Keymap.Other)) Native.PostMessage(w, 0x8002, new IntPtr(r.Key | r.Mods << 8), IntPtr.Zero);
+            Native.PostMessage(w, 0x8001, new IntPtr(what), DockWindow.Here.Handle); foreach (var r in Keymap.Rules.Where(r => !Keymap.Types(r) && r.App == null && r.Mods < 16)) Native.PostMessage(w, 0x8002, new IntPtr(r.Key | r.Mods << 8), IntPtr.Zero);
         }
         /// <summary>L'assistant a vu une de ces touches.</summary>
         public static void Pressed(int chord, bool again)
