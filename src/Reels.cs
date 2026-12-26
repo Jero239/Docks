@@ -37,12 +37,12 @@ namespace Docks
         /// <summary>Appelé chaque seconde.</summary>
         public static void Tick()
         {
-            var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero) { Watch(h, false); return; } if (h != seen) { seen = h; known = Known(h); show = Show(h); }
-            bool full = Running.Fullscreen(h); if (known || full) { last = DateTime.UtcNow; where = System.Windows.Forms.Screen.FromHandle(h).DeviceName; } Watch(h, full);
+            var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero) { Watch(h, false); return; } if (h != seen) { seen = h; known = Known(h); show = Show(h); films = !show && (known || Kinds.Game(Exe(h))); }
+            bool full = Running.Fullscreen(h); if (films || full && !show) { last = DateTime.UtcNow; where = System.Windows.Forms.Screen.FromHandle(h).DeviceName; } Watch(h, full);
         }
 
         // ---- Le jeu ouvert, même quand on passe à une autre fenêtre : c'est lui qui fait venir le mode Jeu
-        static IntPtr game, maybe; static DateTime since; static DateTime? gone; static bool sure, show;
+        static IntPtr game, maybe; static DateTime since; static DateTime? gone; static bool sure, show, films /*un jeu, même en fenêtre*/;
         /// <summary>Le programme du jeu ouvert, ou 0.</summary>
         public static uint Game { get; private set; }
         static void Watch(IntPtr h, bool full)
@@ -63,17 +63,18 @@ namespace Docks
         // Ce qui se met en plein écran sans être un jeu : navigateurs, vidéos, présentations, bureaux à distance…
         static readonly HashSet<string> shows = new HashSet<string>(("chrome msedge msedgewebview2 firefox opera brave vivaldi arc zen librewolf waterfox thorium iexplore vlc mpc-hc mpc-hc64 mpc-be mpc-be64 mpv potplayer potplayermini potplayermini64 wmplayer microsoft.media.player video.ui kodi plex stremio applicationframehost "
             + "spotify powerpnt soffice.bin photos microsoft.photos acrobat acrord32 obs64 discord ms-teams teams zoom mstsc msrdc vmconnect vmware virtualboxvm code devenv windowsterminal explorer searchhost startmenuexperiencehost shellexperiencehost lockapp systemsettings taskmgr claude docks").Split(' '), StringComparer.OrdinalIgnoreCase);
-        static bool Show(IntPtr h) { Native.GetWindowThreadProcessId(h, out var pid); var exe = pid == 0 ? null : Running.ExeOf(pid); return exe != null && shows.Contains(Path.GetFileNameWithoutExtension(exe)); }
+        static string Exe(IntPtr h) { Native.GetWindowThreadProcessId(h, out var pid); return pid == 0 ? null : Running.ExeOf(pid); }
+        static bool Show(IntPtr h) { var exe = Exe(h); return exe != null && shows.Contains(Path.GetFileNameWithoutExtension(exe)); }
 
         /// <summary>Le nom et le programme du jeu devant ; null si ce n'en est pas un.</summary>
         public static Spent Now()
         {
-            var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero || !Running.Fullscreen(h) && !Known(h)) return null;
+            var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero || Show(h) || !Running.Fullscreen(h) && !Known(h) && !Kinds.Game(Exe(h))) return null;
             Native.GetWindowThreadProcessId(h, out var pid); return ScreenTime.Look(h, pid);
         }
         static bool Known(IntPtr h)
         {
-            Native.GetWindowThreadProcessId(h, out var pid); var exe = pid == 0 ? null : Running.ExeOf(pid); if (exe == null) return false;
+            var exe = Exe(h); if (exe == null) return false;
             if (games == null || (DateTime.UtcNow - read).TotalMinutes > 1) { read = DateTime.UtcNow; games = Read(); } return games.Contains(exe);
         }
         /// <summary>Les jeux que Windows a déjà reconnus, pour sa propre barre de jeu.</summary>

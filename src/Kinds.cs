@@ -71,6 +71,10 @@ namespace Docks
             (Media, Any("music,musique,video,vidéo,player,lecteur,radio,podcasts?,tv")), (Talk, Any("chat,messages?,people,contacts")), (Web, Any("browser,navigateur,vpn,remote desktop.*,bureau à distance.*")), (Games, Any("game,games,jeu,jeux,launcher .*game.*")), (Code, Any("sdk.*,debug.*,compiler,command prompt for.*,ide,ssh.*")), (Office, Any("notes,documents?,pdf")),
         };
         static readonly Regex played = new Regex(@"\\(steamapps\\common|epic games|riot games|xboxgames|gog galaxy\\games|gog games|ea games|rockstar games|ubisoft game launcher\\games|roblox|battle\.net|games|jeux)\\", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        /// <summary>Les dossiers où les magasins posent leurs jeux, sans leurs propres programmes.</summary>
+        static readonly Regex shelf = new Regex(@"\\(steamapps\\common|xboxgames|epic games\\(?!launcher\\|epic online services\\)[^\\]+|riot games\\(?!riot client\\)[^\\]+|gog galaxy\\games|gog games|ea games|rockstar games\\(?!launcher\\|social club\\)[^\\]+|ubisoft game launcher\\games)\\|\\robloxplayer[^\\]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        /// <summary>Ce programme est un jeu, d'après l'endroit où il est installé. Steam contient aussi des logiciels : leur nom les trahit.</summary>
+        public static bool Game(string exe) { if (exe == null || !shelf.IsMatch(exe)) return false; var name = Bare(Path.GetFileNameWithoutExtension(exe)); return !name.StartsWith("wallpaper", StringComparison.OrdinalIgnoreCase) && (sure.FirstOrDefault(s => s.names.Is(name)).kind ?? Games) == Games; }
         static readonly Regex plays = new Regex(@"^(steam|com\.epicgames\.launcher|uplay|origin2?|link2ea|battlenet|goggalaxy|roblox(-player)?|heroic|playnite):", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         static string Guess(AppInfo a, HashSet<string> games)

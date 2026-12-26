@@ -69,7 +69,7 @@ namespace Docks
         /// <summary>Le programme de chaque jeu dont une vidéo a été gardée, pour son icône.</summary>
         [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> Games;
         /// <summary>Garder les dernières secondes des écrans : en marche, seulement en jeu, combien, et le raccourci (Ctrl + Alt + R au départ).</summary>
-        [DataMember] public bool Replay, ReplayGames, ReplayMic, ReplayShow = true; [DataMember] public double ReplayPc = 1, ReplayVoice = 1; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
+        [DataMember] public bool Replay, ReplayAlways /*même sans jeu*/, ReplayMic, ReplayShow = true; [DataMember] public double ReplayPc = 1, ReplayVoice = 1; [DataMember] public int ReplaySeconds = 30, ReplayMods = 3, ReplayKey = 0x52;
         [DataMember(EmitDefaultValue = false)] bool? Notify; // versions d'avant : un seul interrupteur, pour la batterie
         [DataMember] public string Monitor = "";
         [DataMember] public List<string> Hidden = new List<string>();
