@@ -160,7 +160,7 @@ namespace Docks
             if (wet || mode != Mode.Tight) Native.SetWindowPos(Hwnd, under == IntPtr.Zero ? Native.HWND_TOPMOST : under, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); if (wet) Bring();
         }
         /// <summary>Lui donne l'image de cet endroit de l'écran.</summary>
-        void Bring() { if (liquid.Place(area, GetDpiForWindow(Hwnd) / 96.0)) return; Log.Write("Liquid Glass refusé par Windows"); refused = true; Application.Current?.Dispatcher.BeginInvoke(new Action(() => { Theme.Glass(); Follow(); })); }
+        void Bring() { if (liquid.Place(area, GetDpiForWindow(Hwnd) / 96.0) || Liquid.Worked /*refusé un instant : il redemandera*/) return; Log.Write("Liquid Glass refusé par Windows"); refused = true; Application.Current?.Dispatcher.BeginInvoke(new Action(() => { Theme.Glass(); Follow(); })); }
         [DllImport("user32")] static extern int GetDpiForWindow(IntPtr h);
 
         public void Show(bool on, bool force = false)
@@ -173,7 +173,7 @@ namespace Docks
 
         public void Dispose()
         {
-            live.Remove(this); target?.Dispose(); liquid?.Dispose();
+            live.Remove(this); target?.Dispose(); liquid?.Dispose(); target = null; liquid = null; visual = null; wet = false; // une animation de sa fenêtre peut encore le placer
             Native.DestroyWindow(Hwnd);
         }
 

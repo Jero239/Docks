@@ -71,14 +71,16 @@ namespace Docks
                     if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
                     if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
                 }
-                if (fresh && !Ask()) return false;
+                if (fresh && !Ask()) { print = 0; return false; }
             }
             // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
             var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
             sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
         }
         readonly object gate = new object(); RECT whole; int print;
-        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0; }
+        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
+        /// <summary>Windows a déjà donné son image une fois.</summary>
+        public static bool Worked { get; private set; }
         /// <summary>Redemande l'image si une fenêtre a bougé derrière ce verre. Appelé par un autre fil.</summary>
         internal bool Refresh(List<(IntPtr h, RECT r)> all)
         {
@@ -86,7 +88,7 @@ namespace Docks
             {
                 if (thumb == IntPtr.Zero) return false; int pad = Pad, n = 17;
                 foreach (var (h, r) in all) if (r.Left < area.Right + pad && r.Right > area.Left - pad && r.Top < area.Bottom + pad && r.Bottom > area.Top - pad && Array.IndexOf(without, h) < 0) n = unchecked((((n * 31 + h.GetHashCode()) * 31 + r.Left) * 31 + r.Top) * 31 + r.Right * 7 + r.Bottom);
-                if (n == print) return false; print = n; return Ask();
+                if (n == print) return false; bool got = Ask(); print = got ? n : 0; return got;
             }
         }
         /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>

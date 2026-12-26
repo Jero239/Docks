@@ -892,6 +892,7 @@ public static unsafe class Ecoute {
     C(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, Guid*, int>)S(t, 24))(t, &a, &b)); C(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, Guid*, int>)S(t, 24))(t, &c, &d)); C(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, IntPtr, int>)S(r, 7))(r, 0xFFFFFFFD, IntPtr.Zero, t));
     var all = new List<short>();
     while (true) { uint i, f; long at; IntPtr s, m; C(((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, uint*, uint*, long*, IntPtr*, int>)S(r, 9))(r, 0xFFFFFFFD, 0, &i, &f, &at, &s)); if (s != IntPtr.Zero) { C(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)S(s, 41))(s, &m)); byte* p; uint n; C(((delegate* unmanaged[Stdcall]<IntPtr, byte**, uint*, uint*, int>)S(m, 3))(m, &p, null, &n)); for (int k = 0; k + 3 < n; k += 4) all.Add(*(short*)(p + k)); Marshal.Release(m); Marshal.Release(s); } if ((f & 2) != 0) break; }
+    Marshal.Release(t); Marshal.Release(r); // sans quoi la vidéo reste ouverte, et ne peut plus aller à la corbeille
     Haut = 0; for (int k = all.Count / 4; k < all.Count * 3 / 4; k++) Haut = Math.Max(Haut, Math.Abs((int)all[k]));
     int fort = 0, tranches = all.Count / 4800, passages = 0; for (int k = 0; k < tranches; k++) { int max = 0; for (int j = 0; j < 4800; j++) max = Math.Max(max, Math.Abs((int)all[k * 4800 + j])); if (max > 2000) fort++; } for (int k = 1; k < all.Count; k++) if (all[k - 1] < 0 && all[k] >= 0) passages++;
     // Un son pur obéit à une règle exacte d'un échantillon à l'autre : là où elle est rompue, il y a un accroc.
