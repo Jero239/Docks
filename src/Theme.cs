@@ -68,19 +68,19 @@ namespace Docks
             get
             {
                 var o = Liquid ? Settings.Current.LiquidOpacity : Settings.Current.Opacity;
-                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Liquid ? Dark ? .35 : .5 /*juste assez pour que les symboles se lisent*/ : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
+                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Liquid ? Dark ? .3 : .42 /*juste assez pour que les symboles se lisent*/ : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
             }
             set { if (Liquid) Settings.Current.LiquidOpacity = value; else Settings.Current.Opacity = value; }
         }
         public static bool Liquid => Settings.Current.Liquid && !SystemParameters.HighContrast;
-        public static double Blur { get => Liquid ? Settings.Current.LiquidBlur : Settings.Current.Blur; set { if (Liquid) Settings.Current.LiquidBlur = value; else Settings.Current.Blur = value; } }
+        public static double Blur { get => Liquid ? Settings.Current.LiquidSoft : Settings.Current.Blur; set { if (Liquid) Settings.Current.LiquidSoft = value; else Settings.Current.Blur = value; } }
         /// <summary>Le flou est peint par Windows ; il manque si les effets de transparence sont coupés ou sans carte graphique adaptée.</summary>
-        public static bool CanBlur => Transparency && Backdrop.Current != Backdrop.Mode.None;
+        public static bool CanBlur => Transparency && (Backdrop.Current != Backdrop.Mode.None || Backdrop.Live);
 
         public static void Glass()
         {
             // Même opacité partout. Là où il y a du texte, un minimum pour qu'il se lise : plus le flou est fort, plus ça peut être transparent.
-            double o = Opacity, least = CanBlur ? .7 - .25 * Blur : .7;
+            double o = Opacity, least = !CanBlur ? .7 : Liquid ? .6 - .25 * Blur : .7 - .25 * Blur;
             // Jamais tout à fait nul : Windows laisserait passer les clics entre les cases.
             Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
             Set("PageTint", $"#{(int)(Math.Max(CanBlur ? .82 - .2 * Blur : .93, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9")); // une grande page, faite pour être lue
