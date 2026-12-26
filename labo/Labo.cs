@@ -20,7 +20,7 @@ static class Labo
     {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         Say(Environment.OSVersion + " " + Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuild", ""));
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "verre") < 0) { Vrai(); return; }
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "verre") < 0) { Suit(); return; }
         var scene = new Scene(); scene.Show(); Pump(800); Shot("0-scene", new Rectangle(100, 100, 1000, 700));
         var o = new Q { size = 12, thread = 2, apart = 0 }; Say($"file : {CreateDispatcherQueueController(o, out queue):X8}");
         try { compositor = new Compositor(); Say("compositor ok"); } catch (Exception e) { Say("compositor " + e); return; }
@@ -35,6 +35,19 @@ static class Labo
         Say("fin");
     }
 
+    /// <summary>Le verre suit-il ce qui bouge derrière lui ?</summary>
+    static void Suit()
+    {
+        var o = new Q { size = 12, thread = 2, apart = 0 }; CreateDispatcherQueueController(o, out queue); compositor = Docks.Liquid.Compositor; Say("liquide " + (compositor != null));
+        var sc = new Scene(); sc.Show(); Pump(800); var r = new Rectangle(250, 300, 520, 64); var zone = new Rectangle(100, 100, 900, 600);
+        var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20 | 0x80000, "Static", "", 0x80000000, r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); SetLayeredWindowAttributes(w, 0, 255, 2);
+        ((IDesktopInterop)(object)compositor).CreateDesktopWindowTarget(w, false, out var raw); var t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(raw); var g = new Docks.Liquid(w); bool Put(int dx) => g.Place(new Docks.RECT { Left = r.X + dx, Top = r.Y, Right = r.Right + dx, Bottom = r.Bottom }, 1);
+        Say("place " + Put(0)); g.Look(.2, true, Windows.UI.Color.FromArgb(40, 0, 0, 0)); g.Shape(0, 0, r.Width, r.Height, 20); var box = compositor.CreateContainerVisual(); box.Size = new Vector2(r.Width, r.Height); box.Clip = compositor.CreateInsetClip(); box.Children.InsertAtTop(g.Root); t.Root = box; ShowWindow(w, 8);
+        Pump(900); Shot("a-debut", zone); sc.BackColor = Color.Yellow; Pump(700); Shot("b-couleur", zone); sc.Left += 140; Pump(700); Shot("c-bouge", zone);
+        var n = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(380, 250, 160, 160), BackColor = Color.DeepPink }; n.Show(); Pump(700); Shot("d-nouvelle", zone);
+        Put(1); Put(0); g.Shape(0, 0, r.Width, r.Height, 20); Pump(700); Shot("e-refait", zone); n.Close(); Pump(700); Shot("f-fermee", zone); var s0 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 200; i++) Put(i % 2); Say($"mise à jour : {s0.Elapsed.TotalMilliseconds / 200:0.000} ms"); Say("fin");
+    }
+    [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
     /// <summary>Le vrai dock en Liquid Glass, devant un bureau chargé.</summary>
     static void Vrai()
     {
