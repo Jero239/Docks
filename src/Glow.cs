@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using WinForms = System.Windows.Forms;
 
 namespace Docks
@@ -25,6 +26,12 @@ namespace Docks
             }
             catch (Exception e) { Log.Write("Luminosité au clavier", e); }
             finally { reading = false; waiting = 0; }
+        }
+        /// <summary>Tous les écrans à cette luminosité, de 0 à 1.</summary>
+        public static async Task<bool> All(double v)
+        {
+            var all = await Brightness.Read(); screen = null; void Put(float x) { foreach (var s in all) { s.Value = s.Min + (int)Math.Round((s.Max - s.Min) * Math.Max(0, Math.Min(1, x))); Brightness.Set(s, s.Value); } }
+            if (all.Count == 0) return false; Put((float)v); LoudBubble.Shine(v, Put); return true;
         }
         static void Go(int steps) { Set((float)(Math.Round(level * 20 + steps) / 20)); LoudBubble.Shine(level, Set); }
         static void Set(float v)

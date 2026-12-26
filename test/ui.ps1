@@ -92,7 +92,10 @@ Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 if ($Partie -ne 16) { $env:DOCKS_DOSSIERS = "1" } # sans la notification qui propose les dossiers façon Mac
 if ($Partie -notin 14, 24) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
 if ($Partie -in 1, 3) { $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; $l = "$env:WINDIR\explorer.exe;0.8;0", "$env:ProgramFiles\Google\Chrome\Application\chrome.exe;0.45;0", "$env:ProgramFiles\Mozilla Firefox\firefox.exe;1;1"; if ($Partie -eq 3) { $l += 'notepad', 'taskmgr', 'write', 'calc', 'mspaint' | % { "$env:WINDIR\System32\$_.exe;0.6;0" } }; Set-Content $env:DOCKS_APPLIS $l -Encoding UTF8 } # des applis qui font du son
-if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
+if ($Partie -in 0, 8, 11) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
+if ($Partie -in 0, 11) { # des taux de change qui ne bougent pas
+  $x = "$env:TEMP\taux.xml"; Set-Content $x '<E xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2026-12-24"><Cube currency="USD" rate="1.1"/><Cube currency="GBP" rate="0.85"/><Cube currency="JPY" rate="170.5"/><Cube currency="CHF" rate="0.93"/><Cube currency="CAD" rate="1.6"/></Cube></Cube></E>'; $env:DOCKS_TAUX = "file:///$($x.Replace('\', '/'))"
+}
 if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai installe un pilote
   $env:DOCKS_VOICEMEETER = "$env:TEMP\vm"; New-Item -ItemType Directory -Force $env:DOCKS_VOICEMEETER | Out-Null; Set-Content "$env:DOCKS_VOICEMEETER\ouvert.txt" 0
   gcc -shared -O1 -o "$env:DOCKS_VOICEMEETER\VoicemeeterRemote64.dll" "$PSScriptRoot\voicemeeter\faux.c"; if ($LASTEXITCODE -ne 0) { throw 'Faux Voicemeeter non compilé' }
@@ -797,6 +800,19 @@ Check 'le dock ne se referme pas pendant qu''on glisse' ($max -lt 1890); $l = @(
 [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 4; Check 'puis le dock se range' ($cle.Current.BoundingRectangle.X -ge 1920)
 $c = Center (Tile 'settings'); [U]::SetCursorPos(1919, [int]$c[1]) | Out-Null; Start-Sleep 1; "Bord touché : la case est à $($cle.Current.BoundingRectangle.X)"; Check 'et ressort quand la souris touche le bord' ($cle.Current.BoundingRectangle.X -lt 1890); Shot '8I-ressorti'; Click-At 1885 ([int]$c[1]); Start-Sleep 1; Click-Tile 'cc-settings'; Start-Sleep 1; Click-Tile 'set-dock'; Start-Sleep 1; Click-Named 'Masquer automatiquement'; Fermer; Start-Sleep 1
 Outil 'tray'; Start-Sleep 2; Shot '8H-deux-images'; Click-Row 'Vider l''étagère'; Start-Sleep 1; Outside; Check 'étagère vidée' (@((Conf).Tray | ? { $_ }).Count -eq 0)
+# Tenu sur une appli ouverte, ce qu'on glisse fait passer sa fenêtre devant, et on l'y dépose sans relâcher
+Add-Type 'using System; using System.Runtime.InteropServices; public static class W2 { [DllImport("user32")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r); }'
+$bn = Start-Process notepad -PassThru; Start-Sleep 4; $bn.Refresh(); $hn = $bn.MainWindowHandle; [void][W2]::MoveWindow($hn, 900, 200, 700, 500, $true); $src.Refresh(); $hs = $src.MainWindowHandle
+$caseN = { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*notepad*') { return $e } } } }
+foreach ($de in @(380, 'un fichier'), @(600, 'une image sans fichier')) {
+  Mettre-Devant $hs; Check "$($de[1]) : la source est devant" ([Ex]::GetForegroundWindow() -eq $hs); $q = & $caseN; "Case du Bloc-notes : $($q.Current.AutomationId)"; $c = Center $q; $av = @((Conf).Favorites).Count
+  [U]::SetCursorPos($de[0], 380) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 100
+  1..20 | % { [U]::SetCursorPos([int]($de[0] + ($c[0] - $de[0]) * $_ / 20), [int](380 + ($c[1] - 380) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }
+  Start-Sleep -Milliseconds 200; $tot = [Ex]::GetForegroundWindow() -eq $hn; Start-Sleep 1; Shot "8J-tenir-$($de[0])"; Check "$($de[1]) : pas tout de suite" (-not $tot); Check "$($de[1]) : tenu dessus, la fenêtre passe devant" ([Ex]::GetForegroundWindow() -eq $hn)
+  1..20 | % { [U]::SetCursorPos([int]($c[0] + (1200 - $c[0]) * $_ / 20), [int]($c[1] + (450 - $c[1]) * $_ / 20)) | Out-Null; Start-Sleep -Milliseconds 25 }; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2
+  $bn.Refresh(); if ($de[0] -eq 380) { "Bloc-notes : $($bn.MainWindowTitle)"; Check 'le fichier est déposé dans la fenêtre' ($bn.MainWindowTitle -like 'photo.png*') }; Check "$($de[1]) : rien n'est ajouté au dock" (@((Conf).Favorites).Count -eq $av)
+}
+Stop-Process $bn -ErrorAction SilentlyContinue; Start-Sleep 2
 # Détachée du dock : une fenêtre à part, qui reste ouverte, se déplace et revient après un redémarrage
 function Loose-At { (@(Win 'loose-tray')[0]).Current.BoundingRectangle }
 Outil 'tray'; Start-Sleep 1; Click-Tile 'tray-off'; Start-Sleep 1; Shot 'S8A-detachee'; Check 'l''étagère se détache' (@(Win 'loose-tray').Count -eq 1 -and -not (Tile 'cc-back')); Outside; Check 'elle reste ouverte quand on clique ailleurs' (@(Win 'loose-tray').Count -eq 1)
@@ -1146,6 +1162,19 @@ $docs = [Environment]::GetFolderPath('MyDocuments'); New-Item -ItemType Director
 Keys 0x12 0x20; Check 'et la referme' (-not (Tile 'find')); Keys 0x12 0x20; Keys 0x1B; Check 'Échap aussi' (-not (Tile 'find'))
 Keys 0x12 0x20; Ecrire 'notep'; Attendre 'une application' { (Noms 'find-app') -contains 'Notepad' }; Start-Sleep 2; Shot 'S2-application'; $n = @(Get-Process notepad).Count; Keys 0x0D; Start-Sleep 2; Check 'Entrée l''ouvre' (@(Get-Process notepad).Count -eq $n + 1); Check 'la recherche se ferme' (-not (Tile 'find'))
 Keys 0x12 0x20; Ecrire '1250*3'; Attendre 'un calcul' { (Noms 'find-sum') -eq '= 3 750' }; Shot 'S3-calcul'; Keys 0x0D; Start-Sleep 1; Check 'Entrée copie le résultat' ($CB::GetText() -eq '3750')
+# Conversions
+Keys 0x12 0x20; Ecrire '5 km en miles'; Attendre 'une conversion' { (Noms 'find-unit') -eq '= 3,1069 miles' }; Shot 'S3A-conversion'; Keys 0x0D; Start-Sleep 1; Check 'Entrée copie le nombre' ($CB::GetText() -eq '3,1069')
+Keys 0x12 0x20; Ecrire '20 $ en euros'; Attendre 'une monnaie, taux arrivés après coup' { (Noms 'find-unit') -eq '= 18,18 €' }; Shot 'S3B-monnaie'; Keys 0x1B; Check 'les taux sont gardés' (Test-Path "$env:APPDATA\Docks\taux.xml")
+Keys 0x12 0x20; Ecrire '20 livres'; Attendre 'sans dire vers quoi' { (Noms 'find-unit') -eq '= 9,0718 kg' }; Keys 0x1B
+try { $r = Invoke-WebRequest 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml' -UseBasicParsing -TimeoutSec 20; $v = $mb.Assembly.GetType('Docks.Rates').GetMethod('Parse', [Reflection.BindingFlags]'NonPublic, Static').Invoke($null, @([string]$r.Content)); "Vrais taux : $($v.Item2.ToString('yyyy-MM-dd')), $($v.Item1.Count) monnaies, 1 € = $($v.Item1['USD']) $"; Check 'les vrais taux se lisent' ($v.Item1.Count -gt 20 -and $v.Item1['USD'] -gt .5) } catch { "Vrais taux non essayés : $_" }
+# Commandes
+Keys 0x12 0x20; Ecrire 'luminosite 40'; Attendre 'une commande' { (Noms 'find-do') -eq 'Luminosité à 40 %' }; Shot 'S3C-commande'; Check 'elle est en premier' (@(By-Id 'find-do')[0].Current.ItemStatus -eq 'choisi'); Keys 0x0D; Start-Sleep 3; Shot 'S3D-luminosite'; Check 'Entrée la fait' ((Get-Content $env:DOCKS_ECRAN) -eq '40')
+$cle = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; function Clair { (Get-ItemProperty $cle -ErrorAction SilentlyContinue).AppsUseLightTheme }; $c0 = Clair; $autre = if ($c0 -eq 0) { 'clair' } else { 'sombre' }
+Keys 0x12 0x20; Ecrire "mode $autre"; Attendre 'mode sombre ou clair' { (Noms 'find-do') -eq "Mode $autre" }; Keys 0x0D; Start-Sleep 3; "Thème : $c0 puis $(Clair)"; Check 'le thème change' ((Clair) -ne $c0); Keys 0x12 0x20; $retour = if ($autre -eq 'clair') { 'sombre' } else { 'clair' }; Ecrire "mode $retour"; Start-Sleep 2; Shot 'S3E-autre-theme'; Keys 0x0D; Start-Sleep 3; Check 'et revient' ((Clair) -eq $c0)
+Keys 0x12 0x20; Ecrire 'mode j'; Attendre 'le début suffit' { (Noms 'find-do') -eq 'Mode Jeu' }; Keys 0x1B
+Keys 0x12 0x20; Ecrire 'wifi off'; Start-Sleep 2; "Wi-Fi sur cette machine : $((Noms 'find-do') -join ', ')"; Check 'pas de Wi-Fi : rien n''est proposé' (-not (Noms 'find-do')); Keys 0x1B
+Keys 0x12 0x20; Ecrire 'vol 30'; Attendre 'le son' { (Noms 'find-do') -eq 'Volume à 30 %' }; Keys 0x1B
+Keys 0x12 0x20; Ecrire 'eteindre'; Attendre 'éteindre' { (Noms 'find-do') -eq 'Éteindre le PC…' }; Keys 0x0D; Start-Sleep 2; Shot 'S3F-eteindre'; Check 'demande d''abord' ([bool](By-Name 'Éteindre le PC ?')); Keys 0x1B; Start-Sleep 1; Check 'Échap annule' (-not (By-Name 'Éteindre le PC ?'))
 Keys 0x12 0x20; Ecrire 'devis'; Attendre 'des fichiers' { (By-Id 'find-file').Count -eq 2 }; Shot 'S4-fichiers'; "Trouvés : $((Noms 'find-file') -join ', ')"; Ecrire ' cui'; Attendre 'chaque mot affine' { (By-Id 'find-file').Count -eq 1 }
 Keys 0x28; Check 'la flèche passe au suivant' (@(By-Id 'find-web')[0].Current.ItemStatus -eq 'choisi'); Keys 0x26; Keys 0x0D; Start-Sleep 3; Check 'le fichier s''ouvre' ([bool](Get-Process notepad | ? { $_.MainWindowTitle -like 'Devis*cuisine*' }))
 Keys 0x12 0x20; Ecrire 'ete'; Attendre 'sans les accents' { (Noms 'find-file') -like '*été cuisine*' }; Keys 0x1B

@@ -94,7 +94,7 @@ namespace Docks
             {
                 Native.GetCursorPos(out var at); Native.GetWindowRect(hwnd, out var r); FadeBubble(0);
                 if ((WinForms.Control.MouseButtons & WinForms.MouseButtons.Left) != 0 && at.X >= r.Right - (ColumnWidth + 2 * Edge) * pxScale && at.X <= r.Right && at.Y >= r.Top && at.Y <= r.Bottom) return;
-                dragOut.Stop(); if (!IsMouseOver) Leave();
+                dragOut.Stop(); aim = null; if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); Rewind(); }));
@@ -538,6 +538,11 @@ namespace Docks
         {
             if (hiddenForGame || Snip.Open || Scroller.On) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Seeker); panel?.Dismiss(); if (same) return;
             HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Seeker, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
+        }
+        /// <summary>Une question au milieu de l'écran où est la souris.</summary>
+        public void Ask(string title, string detail, string yes, Action run)
+        {
+            panel?.Dismiss(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(p => Ui.Confirm(p, title, detail, yes, run), area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
         }
         UIElement Seeker(PanelWindow w) => Search.Panel(w, this);
         public void CopyNumber(string n) { bool ok = Shots.Copy(n.Replace(" ", "")); Notify(() => Toast.Badge("\uE8EF", ok ? "Accent" : "Red"), n, ok ? "Résultat copié." : "Non copié : un autre programme utilise le presse-papiers.", keep: false); }
@@ -1038,10 +1043,13 @@ namespace Docks
         readonly DispatcherTimer dragOut = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
 
         // ---- Déposer des fichiers, applis ou dossiers depuis l'Explorateur
+        Tile aim; double aimSince;
         void OnDragOver(object s, DragEventArgs e)
         {
             e.Handled = true; var p = e.GetPosition(canvas); slideGoal = 0; main.ZoomGoal = 0; dragOut.Stop(); Wake();
             var t = Under(p);
+            // Tenu sur une application ouverte : sa fenêtre passe devant, pour l'y déposer.
+            double now = clock.Elapsed.TotalSeconds; if (t != aim) { aim = t; aimSince = now; } else if (t != null && now - aimSince > .6 && t.Windows.Count > 0) { aimSince = double.MaxValue; Running.Activate(t.Windows[0].Hwnd); }
             // Une image sans fichier (navigateur, discussion) ne peut aller que sur l'étagère.
             if (!e.Data.GetDataPresent(DataFormats.FileDrop) && !(Drops.Any(e.Data) && (t?.Id == "tray" || t?.Id == "tools"))) { e.Effects = DragDropEffects.None; FadeBubble(0); return; }
             bool trash = t?.Id == "trash", tray = t?.Id == "tray" || t?.Id == "tools";
@@ -1060,7 +1068,7 @@ namespace Docks
         }
         void OnDrop(object s, DragEventArgs e)
         {
-            e.Handled = true; dragOut.Stop(); var t = Under(e.GetPosition(canvas));
+            e.Handled = true; dragOut.Stop(); aim = null; var t = Under(e.GetPosition(canvas));
             if (t?.Id == "tray" || t?.Id == "tools") { if (Shelve(e)) { Notice(t, 1.6); if (S.TrayLoose) Loose.Open(); } Leave(); return; }
             if (!(e.Data.GetData(DataFormats.FileDrop) is string[] files)) { e.Effects = DragDropEffects.None; Leave(); return; }
             // L'effet « None » empêche l'Explorateur de supprimer l'original lui-même.

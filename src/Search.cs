@@ -14,10 +14,10 @@ using System.Windows.Media;
 
 namespace Docks
 {
-    /// <summary>La recherche au milieu de l'écran : une application, un fichier, un calcul, ou le web.</summary>
+    /// <summary>La recherche au milieu de l'écran : une application, un fichier, un calcul, une conversion, une commande, ou le web.</summary>
     static class Search
     {
-        class Hit { public string Title, Sub, Glyph; public Func<ImageSource> Icon; public Action Run; public string Id; }
+        class Hit { public string Title, Sub, Glyph; public Func<ImageSource> Icon; public Action Run; public string Id; public bool Sum => Id == "find-sum" || Id == "find-unit"; }
 
         /// <param name="below">Ce qui va sous la zone de saisie, autour des résultats ; seulement les résultats si absent.</param>
         public static UIElement Panel(PanelWindow w, DockWindow dock, double wide = 616, Func<StackPanel, TextBox, UIElement> below = null)
@@ -44,9 +44,13 @@ namespace Docks
                 int me = ++turn; var text = box.Text.Trim(); if (text == "") { at = 0; Fill(new List<Hit>()); return; }
                 var first = new List<Hit>(); var sum = Calc.Solve(text);
                 if (sum != null) first.Add(new Hit { Id = "find-sum", Title = "= " + sum, Sub = text, Glyph = "\uE8EF", Run = () => dock.CopyNumber(sum) });
-                var all = await apps; var used = await usage; if (me != turn) return;
+                var made = Units.Solve(text, out bool money); if (made is var (n, unit, from)) first.Add(new Hit { Id = "find-unit", Title = "= " + n + " " + unit, Sub = from + (money ? $"  ·  taux du {Rates.Day.ToString("d MMMM", Day.French)}" : ""), Glyph = "\uE8AB", Run = () => dock.CopyNumber(n) });
+                if (money) Paid(me);
+                var orders = Orders.Find(text, dock); var all = await apps; var used = await usage; var (sure, maybe) = await orders; if (me != turn) return;
+                Hit Do(Order o) => new Hit { Id = "find-do", Title = o.Title, Glyph = o.Glyph, Run = o.Run }; first.AddRange(sure.Select(Do));
                 foreach (var a in all.Select(a => (a, r: Rank(a.Name, text))).Where(x => x.r < 9).OrderBy(x => x.r > 2).ThenByDescending(x => Math.Round(used(x.a))).ThenBy(x => x.r).ThenBy(x => x.a.Name.Length).Take(5)) // les plus utilisées d'abord
                     first.Add(new Hit { Id = "find-app", Title = a.a.Name, Sub = "Application", Icon = () => Icons.Get(a.a.Path, 64), Run = () => { Usage.Opened(a.a); Task.Run(() => Shell.Open(a.a.Path)); } });
+                first.AddRange(maybe.Select(Do));
                 var web = new Hit { Id = "find-web", Title = $"Chercher « {text} » sur le web", Glyph = "\uE774", Run = () => Shell.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(text)) };
                 // Les fichiers déjà trouvés pour les lettres d'avant restent s'ils conviennent encore : la liste ne saute pas à chaque lettre.
                 var kept = now.Where(h => h.Id == "find-file" && Words(text).All(m => Has(h.Title, m))).ToList(); at = 0; Fill(first.Concat(kept).Append(web).ToList());
@@ -54,6 +58,8 @@ namespace Docks
                 var files = await Task.Run(() => Files.Find(text, () => me != turn)); if (me != turn) return;
                 Fill(first.Concat(files.Select(p => new Hit { Id = "find-file", Title = Path.GetFileName(p), Sub = Short(Path.GetDirectoryName(p)), Icon = () => Icons.Preview(p, 64), Run = () => dock.OpenFile(p) })).Append(web).ToList());
             }
+            // Les taux de change arrivent un instant après.
+            async void Paid(int me) { if (await Rates.Refresh() && me == turn) Look(); }
             void Fill(List<Hit> l)
             {
                 bool first = now.Count == 0; now = l; at = Math.Min(at, Math.Max(0, l.Count - 1)); rows.Children.Clear(); if (l.Count > 0 && below == null) rows.Children.Add(Ui.Line());
@@ -61,7 +67,7 @@ namespace Docks
                 {
                     var d = new DockPanel(); FrameworkElement pic; if (h.Glyph != null) pic = Ui.Glyph(h.Glyph, 18, "Accent"); else { var i = new Image(); RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Show(i, h.Icon, h.Id == "find-app"); pic = i; }
                     pic.Width = 30; pic.Height = h.Glyph != null ? double.NaN : 30; pic.Margin = new Thickness(0, 0, 12, 0); if (pic is TextBlock g) g.TextAlignment = TextAlignment.Center; d.Children.Add(pic);
-                    d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Id == "find-sum" ? 17 : 13, h.Id == "find-sum"), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
+                    d.Children.Add(Ui.Stack(Ui.Text(h.Title, h.Sum ? 17 : 13, h.Sum), string.IsNullOrEmpty(h.Sub) ? null : Ui.Text(h.Sub, 11, false, "Fg2")).With(s => s.VerticalAlignment = VerticalAlignment.Center));
                     var b = new Button { Content = d, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 10, 5), MinHeight = 42, Focusable = false }; AutomationProperties.SetName(b, h.Title); AutomationProperties.SetAutomationId(b, h.Id); b.Click += (s, e) => Go(h); rows.Children.Add(b);
                 }
                 Mark(); if (first) Anim.Cascade(rows, 0, -8);
@@ -139,7 +145,7 @@ namespace Docks
             try { int i = 0; bool pct = false; double v = Sum(s, ref i, ref pct); if (i != s.Length || double.IsNaN(v) || double.IsInfinity(v)) return null; return Text(v); }
             catch (FormatException) { return null; }
         }
-        static string Text(double v)
+        public static string Text(double v)
         {
             double a = Math.Abs(v); if (a >= 1e15 || a > 0 && a < 1e-9) return v.ToString("0.######E+0", CultureInfo.GetCultureInfo("fr-FR"));
             return Math.Round((decimal)v, 10).ToString("#,0.##########", new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = " ", NegativeSign = "-" });

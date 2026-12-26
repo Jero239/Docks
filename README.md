@@ -14,6 +14,7 @@ S'il reste plusieurs copies de `Docks.exe` sur le PC, la plus récente prend tou
 
 | Case | Clic | Autres gestes |
 | --- | --- | --- |
+| Une application ouverte | Y tenir un fichier ou une image fait passer sa fenêtre devant, pour l'y déposer | |
 | Applications | Toutes tes applis, avec recherche ; **+** les garde dans le dock | |
 | Favoris et applis ouvertes | Ouvre, passe devant, ou réduit | Clic droit : fenêtres, épingler, quitter. Clic avec `Maj`, ou clic molette : nouvelle fenêtre |
 | Heure (quand elle n'est pas déjà dans un dock du bas) | L'heure en grand, les minutes dessous, puis la date et la météo si une ville est choisie ; un clic montre la météo des prochains jours et le calendrier | Molette sur le calendrier : changer de mois |
@@ -52,7 +53,7 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 
 **Choisir ses favoris** : bouton **+** dans Applications, clic droit › *Garder dans le dock*, ou glisser une appli, un dossier ou un fichier depuis l'Explorateur. **Ranger le dock** : glisse n'importe quelle case vers le haut ou vers le bas, même d'un groupe à l'autre (*Réglages › Dock › Remettre l'ordre de départ* annule tout). Glisse une appli vers la gauche pour la retirer. **Tout bloquer** : clic droit sur le dock › *Bloquer les emplacements* ; plus rien ne bouge ni ne part en glissant, dans les deux docks. Une appli retirée ne revient pas, même ouverte ; pour la revoir : *Réglages › Dock*. Pour n'afficher que tes favoris, désactive *Montrer les applications ouvertes*.
 
-**Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier ou un calcul (`1250*3`, `80 - 15%`), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Les applications que tu utilises le plus passent en premier. Le raccourci se change dans *Réglages › Raccourcis*, et il est rendu aux jeux pendant une partie.
+**Rechercher** : `Alt + Espace` ouvre une barre au milieu de l'écran. Écris le début d'une application, un mot d'un nom de fichier, un calcul (`1250*3`, `80 - 15%`), une conversion (`5 km en miles`, `70 °F`, `20 $ en €`) ou une commande (`volume 30`, `luminosité 40`, `wifi off`, `mode sombre`, `mode jeu`, `titre suivant`, `verrouiller`, `éteindre`…), puis `Entrée` ; les flèches choisissent un autre résultat, et le dernier cherche sur le web. Les applications que tu utilises le plus passent en premier. Le raccourci se change dans *Réglages › Raccourcis*, et il est rendu aux jeux pendant une partie. Les taux de change sont ceux du jour de la Banque centrale européenne : le dock les demande seulement quand on convertit une monnaie, sans rien envoyer d'autre.
 
 **Capture qui défile** : `Win + Maj + S`, puis *Défiler*, puis la zone ou la fenêtre. La page descend toute seule et tout est réuni dans une seule grande image ; une conversation déjà en bas est prise en remontant. *Terminer*, ou bouger la souris, arrête en gardant ce qui est fait ; `Échap` annule.
 
