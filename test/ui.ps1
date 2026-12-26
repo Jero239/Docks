@@ -1162,6 +1162,7 @@ $docs = [Environment]::GetFolderPath('MyDocuments'); New-Item -ItemType Director
 Keys 0x12 0x20; Check 'et la referme' (-not (Tile 'find')); Keys 0x12 0x20; Keys 0x1B; Check 'Échap aussi' (-not (Tile 'find'))
 Keys 0x12 0x20; Ecrire 'notep'; Attendre 'une application' { (Noms 'find-app') -contains 'Notepad' }; Start-Sleep 2; Shot 'S2-application'; $n = @(Get-Process notepad).Count; Keys 0x0D; Start-Sleep 2; Check 'Entrée l''ouvre' (@(Get-Process notepad).Count -eq $n + 1); Check 'la recherche se ferme' (-not (Tile 'find'))
 Keys 0x12 0x20; Ecrire '1250*3'; Attendre 'un calcul' { (Noms 'find-sum') -eq '= 3 750' }; Shot 'S3-calcul'; Keys 0x0D; Start-Sleep 1; Check 'Entrée copie le résultat' ($CB::GetText() -eq '3750')
+function By-Name($n) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $n)); if ($e) { return $e } } }
 # Conversions
 Keys 0x12 0x20; Ecrire '5 km en miles'; Attendre 'une conversion' { (Noms 'find-unit') -eq '= 3,1069 miles' }; Shot 'S3A-conversion'; Keys 0x0D; Start-Sleep 1; Check 'Entrée copie le nombre' ($CB::GetText() -eq '3,1069')
 Keys 0x12 0x20; Ecrire '20 $ en euros'; Attendre 'une monnaie, taux arrivés après coup' { (Noms 'find-unit') -eq '= 18,18 €' }; Shot 'S3B-monnaie'; Keys 0x1B; Check 'les taux sont gardés' (Test-Path "$env:APPDATA\Docks\taux.xml")

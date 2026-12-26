@@ -279,7 +279,7 @@ namespace Docks
             var g = new Grid { Margin = new Thickness(8, 8, 8, 2) };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             var no = Pill("Annuler", w.Dismiss); var ok = Pill(yes, () => { w.Dismiss(); run(); }, "Red"); Grid.SetColumn(ok, 2);
-            no.Loaded += (s, e) => no.Focus();
+            no.Loaded += async (s, e) => { no.Focus(); await System.Threading.Tasks.Task.Delay(450); System.Windows.Documents.AdornerLayer.GetAdornerLayer(no)?.Update(); }; // l'anneau, posé pendant l'arrivée du panneau, se remet sur le bouton
             g.Children.Add(no); g.Children.Add(ok);
             return Stack(Title(title), Wrap(detail), g).With(s => s.Width = Wide);
         }

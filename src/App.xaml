@@ -9,6 +9,10 @@
       <Rectangle RadiusX="9" RadiusY="9" Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="-1"/>
     </ControlTemplate></Setter.Value></Setter></Style>
 
+    <Style x:Key="FocusPill"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+      <Rectangle RadiusX="15" RadiusY="15" Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="-1"/>
+    </ControlTemplate></Setter.Value></Setter></Style>
+
     <!-- Ligne cliquable d'un panneau ou d'un menu -->
     <Style x:Key="Row" TargetType="Button">
       <Setter Property="d:Anim.Press" Value="0.97"/>
@@ -90,7 +94,7 @@
     <!-- Bouton plein (gris ou accentué via Background) -->
     <Style x:Key="Pill" TargetType="Button">
       <Setter Property="d:Anim.Press" Value="0.95"/>
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusPill}"/>
       <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
       <Setter Property="Background" Value="{DynamicResource Fill}"/>
       <Setter Property="MinHeight" Value="28"/>
