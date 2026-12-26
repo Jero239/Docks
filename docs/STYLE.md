@@ -47,7 +47,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - **Un choix parmi 2 à 6 mots** (`Segments`) : une seule gélule, avec une plaque claire qui glisse. Les onglets du menu Démarrer peuvent en avoir plus : un seul mot chacun. Ailleurs, au-delà de 6, une liste avec une coche bleue à droite (`Ui.Tick`) ; le symbole de la ligne ne change pas.
 - **Interrupteur** : à droite de la ligne, bleu quand il est actif, bouton en gélule.
 - **Curseur** : la grosse barre bleue à rond blanc, partout le même.
-- **Barre de défilement** : un rail fin avec un rond à attraper.
+- **Barre de défilement** : un trait arrondi, sans rail, là quand on défile ; plus large sous la souris, puis elle s'efface.
 - Taille à viser : 28 ; jamais moins de 20.
 
 ## Fenêtres

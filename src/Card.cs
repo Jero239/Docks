@@ -126,13 +126,15 @@ namespace Docks
         /// <summary>Faux : elle apparaît sur place, en fondu.</summary>
         protected virtual bool Slides => true;
         protected virtual void Gone() { }
+        /// <summary>Le temps de son départ, en millièmes de seconde.</summary>
+        protected virtual int Leaving => 260;
         public void Dismiss(bool slide)
         {
             if (closing) return;
             closing = true; IsHitTestVisible = false; Gone();
             if (!slide || !Theme.Motion || !IsVisible) { End(); return; }
             // Déjà lancée par la souris, elle ne ralentit pas avant de repartir.
-            bool thrown = (double)GetValue(Shift) > 1; Slide(Fades ? 0 : Away, 0, thrown ? 180 : 260, thrown ? EasingMode.EaseOut : EasingMode.EaseIn, End);
+            bool thrown = (double)GetValue(Shift) > 1; Slide(Fades ? 0 : Away, 0, thrown ? 180 : Leaving, thrown ? EasingMode.EaseOut : EasingMode.EaseIn, End);
         }
         void End() { backdrop.Show(false); Close(); backdrop.Dispose(); }
 

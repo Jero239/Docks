@@ -960,7 +960,7 @@ namespace Docks
         {
             await CloseStart(); var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
             bool same = panel != null && panelTile == t && !panel.IsMenuOf(page); panel?.Dismiss(); if (same) return;
-            HideBubble(); var p = Show(t); p.Over(x, bottom); p.Open(page, x, bottom, area, k);
+            HideBubble(); if (!S.AutoHide && !hiddenForGame && Screen.Bounds == area) area.Width -= (int)((ColumnWidth + Edge) * pxScale); var p = Show(t); p.Over(x, bottom); p.Open(page, x, bottom, area, k);
         }
         PanelWindow Show(Tile t)
         {

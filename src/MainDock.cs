@@ -117,10 +117,11 @@ namespace Docks
         static void Ghost(IntPtr h, bool on)
         {
             int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE); bool layered = (ex & Native.WS_EX_LAYERED) != 0;
-            if (on) { if (layered && GetLayeredWindowAttributes(h, out _, out byte a, out uint f) && a == 0 && (f & 2) != 0) return; if (!layered) Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
+            if (on) { if (Ghostly(h)) return; if (!layered) Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(h, 0, 0, 2); }
             else if (layered) { Native.SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex & ~Native.WS_EX_LAYERED); }
         }
 
+        static bool Ghostly(IntPtr h) => (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_LAYERED) != 0 && GetLayeredWindowAttributes(h, out _, out byte a, out uint f) && a == 0 && (f & 2) != 0;
         [DllImport("user32")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
 
         static int State { get { var d = Data(); return (int)Native.SHAppBarMessage(4, ref d); } set { var d = Data(); d.lParam = new IntPtr(value); Native.SHAppBarMessage(10, ref d); } }
@@ -185,10 +186,13 @@ namespace Docks
         /// <summary>Ouvre la fenêtre des icônes au-dessus d'une case, ou la referme.</summary>
         public static async void Icons(int x, int bottom)
         {
-            if (popping || Lent || seeking) return; if (Overflow != IntPtr.Zero) { Native.Press(0x1B); return; }
+            if (popping || Lent || seeking) return; bool ours = HiddenApps.Shut(); var last = Overflow; void Away() { if (Native.GetForegroundWindow() != last) Native.SetForegroundWindow(last); Native.Press(0x1B); }
+            if (last != IntPtr.Zero && (ours || !Ghostly(last))) { Away(); return; } if (ours) return;
             popping = true; bool ok = false;
             try
             {
+                // Celle de Windows met un moment à se refermer, sans qu'on la voie : on attend qu'elle ait fini pour la rouvrir.
+                for (int i = 0; i < 40 && Overflow != IntPtr.Zero; i++) { if (i == 18) Away(); await System.Threading.Tasks.Task.Delay(20); }
                 ok = await System.Threading.Tasks.Task.Run(() => { if (Tuck()) System.Threading.Thread.Sleep(400); return arrow != null && Pop(x, bottom); });
                 // La flèche de Windows ne se trouve que sur une barre affichée : la première fois, elle l'est un instant, toujours transparente.
                 if (!ok && Native.FindWindow("Shell_TrayWnd", null) is var tray && tray != IntPtr.Zero)
@@ -280,7 +284,7 @@ namespace Docks
 
     class MainDock : Window
     {
-        const double Gap = 5, SepSize = 15, Above = 46;
+        const double Gap = 5, Above = 46;
         /// <summary>L'espace entre les cases et le bord du dock suit leur taille ; celui entre le dock et l'écran se règle.</summary>
         static double Margin_(double size) => Math.Round(size / 6);
         /// <summary>L'épaisseur du dock pour cette taille de cases.</summary>
@@ -288,9 +292,10 @@ namespace Docks
         double Pad => Margin_(size); static double Edge => S.MainGap; double Radius => Math.Min(20, Math.Round(Thick * .36));
         static Settings S => Settings.Current;
         public readonly string Device; readonly DockWindow dock;
-        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
-        readonly Border glass = new Lens { BorderThickness = new Thickness(1) }, outer = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
-        readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
+        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(), side = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
+        /// <summary>Un verre du dock : celui des applications au milieu, celui de l'heure dans le coin.</summary>
+        class Plate { public readonly Border Glass = new Lens { BorderThickness = new Thickness(1) }, Rim = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false }; public readonly Rectangle Low = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) }; public Backdrop Blur; public double X, W; }
+        readonly Plate middle, corner;
         readonly Border bubble = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
         readonly Stopwatch clock = Stopwatch.StartNew();
@@ -303,9 +308,10 @@ namespace Docks
             this.dock = dock; Device = device; Title = "Dock principal"; WindowStyle = WindowStyle.None; Thin.Dress(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true; AutomationProperties.SetAutomationId(this, "main");
             SetResourceReference(FontFamilyProperty, "Font");
-            glass.SetResourceReference(Border.BackgroundProperty, "Tint"); glass.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
+            middle = new Plate { Blur = drop }; corner = new Plate { Blur = side }; drop.Over(side);
+            foreach (var p in new[] { middle, corner }) { p.Glass.SetResourceReference(Border.BackgroundProperty, "Tint"); p.Glass.SetResourceReference(Border.BorderBrushProperty, "Stroke"); p.Rim.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); canvas.Children.Add(p.Low); canvas.Children.Add(p.Rim); canvas.Children.Add(p.Glass); }
             bubble.SetResourceReference(Border.BackgroundProperty, "Bubble"); bubble.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); bubbleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); bubble.Child = bubbleText; Panel.SetZIndex(bubble, 10);
-            canvas.Children.Add(hotEdge); canvas.Children.Add(outer); canvas.Children.Add(glass); canvas.Children.Add(bubble); Content = canvas;
+            canvas.Children.Add(bubble); Content = canvas;
             new WindowInteropHelper(this).Owner = drop.Hwnd;
             SourceInitialized += (s, e) =>
             {
@@ -319,7 +325,7 @@ namespace Docks
                     return IntPtr.Zero;
                 });
             };
-            Loaded += (s, e) => { Place(); drop.Show(!hidden); };
+            Loaded += (s, e) => { Place(); Glass(); };
             settle.Tick += (s, e) => { settle.Stop(); Reserve(); }; peeking.Tick += (s, e) => WatchPeek();
             MouseMove += (s, e) => Move(e.GetPosition(canvas)); MouseLeave += (s, e) => { if (!dragging) Leave(); };
             MouseLeftButtonDown += (s, e) => { pressAt = e.GetPosition(canvas); pressed = Under(pressAt); Wake(); if (pressed == null) { dock.ClosePanel(); return; } EndPeek(); restSince = double.MaxValue; startWas = Running.InStart(Native.GetForegroundWindow()); pressed.Opacity = .7; CaptureMouse(); };
@@ -340,14 +346,13 @@ namespace Docks
             Native.SetWindowPos(hwnd, IntPtr.Zero, b.Left + b.Width / 2, b.Bottom - 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); px = Native.GetDpiForWindow(hwnd) / 96.0;
             Fit(b.Width / px); int high = (int)Math.Ceiling((Edge + Thick + S.MainSize * (S.Zoom - 1) + Above) * px);
             var r = new RECT { Left = b.Left, Top = b.Bottom - high, Right = b.Right, Bottom = b.Bottom };
-            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); drop.Place(r); Backdrop.Follow();
+            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); side.Place(r); drop.Place(r); Backdrop.Follow();
             placed = true; settle.Stop(); settle.Start(); Wake();
         }
         /// <summary>Les cases rétrécissent quand il y en a trop pour la largeur de l'écran.</summary>
         void Fit(double width)
         {
-            var on = tiles.Where(t => !t.Leaving).ToList(); int n = on.Count(t => !t.IsSeparator), sep = on.Count - n;
-            double room = width - 60 - 2 * Pad - sep * (SepSize + Gap) - n * Gap; size = Math.Max(20, Math.Min(S.MainSize, Math.Floor(room / Math.Max(1, on.Where(t => !t.IsSeparator).Sum(t => t.Long) + 1.7 * (S.Zoom - 1)))));
+            var on = tiles.Where(t => !t.Leaving).ToList(); double room = width - 60 - 4 * Pad - on.Count * Gap; size = Math.Max(20, Math.Min(S.MainSize, Math.Floor(room / Math.Max(1, on.Sum(t => t.Long) + 1.7 * (S.Zoom - 1)))));
         }
         public void Forgotten() { bar = false; barKey = null; settle.Stop(); settle.Start(); }
         void Reserve()
@@ -364,7 +369,7 @@ namespace Docks
         {
             settle.Stop(); peeking.Stop(); peek?.Dismiss(false); DeregisterShellHookWindow(hwnd); if (rendering) CompositionTarget.Rendering -= Frame;
             if (bar) { var d = new Native.APPBARDATA { cbSize = Marshal.SizeOf<Native.APPBARDATA>(), hWnd = hwnd }; Native.SHAppBarMessage(1, ref d); }
-            follow?.On(IntPtr.Zero); drop.Dispose(); base.OnClosed(e);
+            follow?.On(IntPtr.Zero); drop.Dispose(); side.Dispose(); base.OnClosed(e);
         }
 
         /// <summary>Il s'efface devant un jeu ou une vidéo en plein écran sur son écran, et revient avec le menu Démarrer.</summary>
@@ -374,12 +379,12 @@ namespace Docks
             var by = Running.InStart(fg) || dock.Called ? IntPtr.Zero : Running.Covers(fg, b) ? fg : hidden && Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2) is IntPtr under && Running.Covers(under, b) ? under : IntPtr.Zero; bool full = by != IntPtr.Zero;
             bool start = Running.InStart(fg); if (start != starting) { starting = start; Rest(); } // masqué, il vient avec le menu Démarrer de Windows
             (follow = follow ?? new Follow(dock.FullScreen)).On(by); if (full == hidden) return;
-            hidden = full; if (full) EndPeek(); Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); drop.Show(!full);
+            hidden = full; if (full) EndPeek(); Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); Glass();
             if (!full) { Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Rest(); }
         }
         Follow follow; bool starting;
-        public void Glass() { drop.Show(!hidden); }
-        public void Raise() { if (hidden) return; EndPeek(); foreach (var h in new[] { drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); }
+        public void Glass() { side.Show(!hidden); drop.Show(!hidden); }
+        public void Raise() { if (hidden) return; EndPeek(); foreach (var h in new[] { side.Hwnd, drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); }
         public void IconsChanged() { foreach (var t in tiles) t.Repaint?.Invoke(); }
 
         // ------------------------------------------------------------------ Cases
@@ -423,7 +428,7 @@ namespace Docks
             Reuse("main-find", () => new Tile("main-find", TileKind.Control, new ControlFace("\uE721")) { LabelText = () => "Rechercher" }.With(t => t.Click = dock.Find));
             foreach (var f in Pins) Reuse("pin:" + f.Path, () => App("pin:" + f.Path, () => f.Name, f.Path, null)).Fav = f;
             foreach (var (key, ws) in loose) Reuse("win:" + key, () => { var w = ws[0]; var shell = w.Aumid != null ? Apps.AppsFolder + w.Aumid : null; var name = (shell != null ? Icons.DisplayName(shell) : null) ?? (w.Exe != null ? Apps.Describe(w.Exe) : null) ?? w.Title; return App("win:" + key, () => name, shell ?? w.Exe, w.Exe); });
-            Reuse("main-sep", () => new Tile("main-sep", TileKind.Separator, null).With(t => { t.Width = 1; t.Height = Tile.Design; }));
+            // Le coin de l'écran, comme sur la barre de Windows.
             if (Screen.Primary) Reuse("main-more", () => new Tile("main-more", TileKind.Control, new ControlFace("\uE70E")) { LabelText = () => "Applis en arrière-plan" }.With(t => t.Click = () => { dock.ClosePanel(); Hush(); var (x, y) = Over(t); WindowsBar.Icons(x, y); }));
             Reuse("main-state", () => new Tile("main-state", TileKind.Control, state) { Long = 1.5, LabelText = () => clock.Elapsed.TotalSeconds < soundUntil ? Sound() : "Paramètres" }.With(t => { t.Click = () => Open(t, w => ControlCenter.Build(w, dock)); t.Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; Volume(t); }; }));
             Reuse("main-time", () => new Tile("main-time", TileKind.Control, time) { Long = TimeFace.Wide, LabelText = Day.Label }.With(t => t.Click = () => Open(t, Day.Panel)));
@@ -480,7 +485,9 @@ namespace Docks
 
         // ------------------------------------------------------------------ Souris
 
-        Tile Under(Point p) => p.Y < ActualHeight - Edge - Thick - size * (S.Zoom - 1) ? null : tiles.FirstOrDefault(t => !t.IsSeparator && !t.Leaving && p.X >= t.Top - Gap / 2 && p.X < t.Top + t.Size * t.Long + Gap / 2);
+        /// <summary>Rangée dans le coin de l'écran, et non avec les applications.</summary>
+        static bool Aside(Tile t) => t.Id == "main-more" || t.Id == "main-state" || t.Id == "main-time";
+        Tile Under(Point p) => p.Y < ActualHeight - Edge - Thick - size * (S.Zoom - 1) ? null : tiles.FirstOrDefault(t => !t.Leaving && p.X >= t.Top - Gap / 2 && p.X < t.Top + t.Size * t.Long + Gap / 2);
         void Move(Point p)
         {
             mouseX = p.X; if (!WindowsBar.Lent) slideGoal = 0;
@@ -583,29 +590,34 @@ namespace Docks
         void Cut(bool busy)
         {
             if (!Thin.On || ActualHeight < 10) return; if (pressed != null || aim != null) { Thin.Cut(hwnd, ref cut, Thin.Px(0, 0, ActualWidth, ActualHeight, px)); return; }
-            double gx = Canvas.GetLeft(glass) - 2, gw = glass.Width + 4, more = busy ? size : 0, grown = busy || zoom > 0 ? size * Math.Max(S.Zoom - 1, .45) : 0, high = Math.Max(2, Thick + Edge + 2 - (busy ? 0 : slide * (Thick + Edge + 4))) + grown;
-            var strip = Thin.Px(Math.Max(0, gx - more), ActualHeight - high, gw + 2 * more, high, px);
-            if (bubble.Tag == null && notice == null && !busy) Thin.Cut(hwnd, ref cut, strip); else Thin.Cut(hwnd, ref cut, strip, Thin.Px(Canvas.GetLeft(bubble) - 60, Canvas.GetTop(bubble) - 2, bubble.DesiredSize.Width + 120, bubble.DesiredSize.Height + 4, px));
+            double gx = middle.X - 2, gw = middle.W + 4, more = busy ? size : 0, grown = busy || zoom > 0 ? size * Math.Max(S.Zoom - 1, .45) : 0, high = Math.Max(2, Thick + Edge + 2 - (busy ? 0 : slide * (Thick + Edge + 4))) + grown;
+            Int32Rect strip = Thin.Px(Math.Max(0, gx - more), ActualHeight - high, gw + 2 * more, high, px), end = Thin.Px(corner.X - 2 - more, ActualHeight - high, ActualWidth - corner.X + 2 + more, high, px);
+            if (bubble.Tag == null && notice == null && !busy) Thin.Cut(hwnd, ref cut, strip, end); else Thin.Cut(hwnd, ref cut, strip, end, Thin.Px(Canvas.GetLeft(bubble) - 60, Canvas.GetTop(bubble) - 2, bubble.DesiredSize.Width + 120, bubble.DesiredSize.Height + 4, px));
         }
         double Slot(Tile t, double s) => (s * t.Long + Gap) * t.Appear;
         void Arrange(double now, ref bool busy)
         {
-            int n = tiles.Count; if (n == 0 || ActualWidth < 10) return;
-            // Au repos : au milieu de l'écran. Survolées, les cases voisines de la souris grandissent sans que celle-ci change de case.
-            var rest = new double[n]; double total = 0; for (int i = 0; i < n; i++) { rest[i] = total; total += Slot(tiles[i], tiles[i].IsSeparator ? SepSize : size); }
-            double start = (ActualWidth - (total - Gap)) / 2, reach = 2.7 * (size + Gap), mx = Math.Max(start, Math.Min(start + total - Gap, mouseX)), sum = 0, anchor = start; bool found = false; var big = new double[n]; var left = new double[n];
+            if (tiles.Count == 0 || ActualWidth < 10) return; var apps = tiles.Where(t => !Aside(t)).ToList(); var aside = tiles.Where(Aside).ToList(); double Long(List<Tile> l) => l.Sum(t => Slot(t, size)) - Gap;
+            // Au milieu de l'écran, ou un peu plus à gauche si le coin prend la place.
+            double end = ActualWidth - Edge - Pad - Long(aside), wide = Long(apps), start = Math.Max(Edge + Pad, Math.Min((ActualWidth - wide) / 2, end - 2 * Pad - 12 - wide));
+            Lay(aside, end, false, corner, now, ref busy); Lay(apps, start, true, middle, now, ref busy);
+        }
+        /// <summary>Pose des cases sur leur verre. Au repos, elles partent de « start » ; survolées, les voisines de la souris grandissent sans que celle-ci change de case.</summary>
+        void Lay(List<Tile> row, double start, bool grow, Plate plate, double now, ref bool busy)
+        {
+            int n = row.Count; if (n == 0) return; var rest = new double[n]; double total = 0; for (int i = 0; i < n; i++) { rest[i] = total; total += Slot(row[i], size); }
+            double reach = 2.7 * (size + Gap), mx = Math.Max(start, Math.Min(start + total - Gap, mouseX)), sum = 0, anchor = start; bool found = false; var big = new double[n]; var left = new double[n];
             for (int i = 0; i < n; i++)
             {
-                var t = tiles[i]; double r0 = start + rest[i], b = t.IsSeparator ? SepSize : size, slot = Slot(t, b), d = Math.Abs(mx - (r0 + b * t.Long / 2)), f = t.IsSeparator || t.Id == "main-time" || t.Id == "main-state" || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
-                big[i] = b * (1 + (S.Zoom - 1) * zoom * f); double wide = Slot(t, big[i]);
+                var t = row[i]; double r0 = start + rest[i], slot = Slot(t, size), d = Math.Abs(mouseX - (r0 + size * t.Long / 2)), f = !grow || d >= reach ? 0 : (Math.Cos(Math.PI * d / reach) + 1) / 2;
+                big[i] = size * (1 + (S.Zoom - 1) * zoom * f); double wide = Slot(t, big[i]);
                 if (!found && (mx < r0 + slot || i == n - 1)) { found = true; double k = slot > 0 ? Math.Max(0, Math.Min(1, (mx - r0) / slot)) : 0; anchor = mx - (sum + k * wide); }
                 left[i] = sum; sum += wide;
             }
             double bottom = ActualHeight - Edge - Pad + slide * (Thick + Edge + 4);
             for (int i = 0; i < n; i++)
             {
-                var t = tiles[i]; double a = t.Appear, x = anchor + left[i] + t.Offset, full = big[i] * (t.IsSeparator ? 1 : a), sz = full * (1 - .12 * t.Push), jump = 0; t.Top = x; t.Size = big[i];
-                if (t.IsSeparator) { t.Scale.ScaleY = (size - 8) / Tile.Design; t.Opacity = a; Canvas.SetLeft(t, x + SepSize / 2); Canvas.SetTop(t, bottom - size + 4); continue; }
+                var t = row[i]; double a = t.Appear, x = anchor + left[i] + t.Offset, full = big[i] * a, sz = full * (1 - .12 * t.Push), jump = 0; t.Top = x; t.Size = big[i];
                 if (t.BounceStart >= 0)
                 {
                     double el = now - t.BounceStart; bool done = el > (t.Windows.Count > 0 ? .55 : 6) || !Theme.Motion; if (done) t.BounceStart = -1; else { jump = Math.Abs(Math.Sin(el / .6 * Math.PI)) * size * .42 * (el > 3 ? .5 : 1) * (1 - slide); busy = true; }
@@ -614,10 +626,10 @@ namespace Docks
                 t.Scale.ScaleX = t.Scale.ScaleY = Math.Max(.001, sz / Tile.Design); Canvas.SetLeft(t, x + (full - sz) * t.Long / 2); Canvas.SetTop(t, y); if (t.Leaving) t.Opacity = Math.Min(t.Opacity, a);
                 if (t.Dot != null) { Canvas.SetLeft(t.Dot, anchor + left[i] + t.Offset + big[i] / 2 - t.Dot.Width / 2); Canvas.SetTop(t.Dot, bottom + Pad / 2 - t.Dot.Height / 2); }
             }
-            if (glass.CornerRadius.TopLeft != Radius) { glass.CornerRadius = new CornerRadius(Radius); outer.CornerRadius = new CornerRadius(Radius + 1); }
-            double gx = anchor - Pad, gy = bottom + Pad - Thick, gw = sum - Gap + 2 * Pad; Put(glass, gx, gy, gw, Thick); Put(outer, gx - 1, gy - 1, gw + 2, Thick + 2); drop.SetShape(gx * px, gy * px, gw * px, Thick * px, Radius * px);
+            if (plate.Glass.CornerRadius.TopLeft != Radius) { plate.Glass.CornerRadius = new CornerRadius(Radius); plate.Rim.CornerRadius = new CornerRadius(Radius + 1); }
+            double gx = plate.X = anchor - Pad, gy = bottom + Pad - Thick, gw = plate.W = sum - Gap + 2 * Pad; Put(plate.Glass, gx, gy, gw, Thick); Put(plate.Rim, gx - 1, gy - 1, gw + 2, Thick + 2); plate.Blur.SetShape(gx * px, gy * px, gw * px, Thick * px, Radius * px);
             // Jusqu'au bord de l'écran : on vise une case en poussant la souris à fond vers le bas.
-            double e = slide > .5 ? 2 : Edge; Put(hotEdge, gx, ActualHeight - e, gw, e); hotEdge.Visibility = WindowsBar.Lent ? Visibility.Hidden : Visibility.Visible;
+            double e = slide > .5 ? 2 : Edge; Put(plate.Low, gx, ActualHeight - e, gw + (grow ? 0 : Edge), e); plate.Low.Visibility = WindowsBar.Lent ? Visibility.Hidden : Visibility.Visible;
         }
         static void Put(FrameworkElement e, double x, double y, double w, double h) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); e.Width = Math.Max(0, w); e.Height = Math.Max(0, h); }
 

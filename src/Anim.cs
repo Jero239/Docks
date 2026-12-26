@@ -120,6 +120,19 @@ namespace Docks
         });
         public static double GetHeld(DependencyObject o) => (double)o.GetValue(HeldProperty); public static void SetHeld(DependencyObject o, double v) => o.SetValue(HeldProperty, v);
 
+        /// <summary>La barre de défilement : là quand on défile ou qu'on arrive sur la liste, plus large sous la souris, effacée ensuite.</summary>
+        public static readonly DependencyProperty RollProperty = Part("Roll", (part, owner, v) =>
+        {
+            if (!(owner is ScrollBar bar) || !(bar.Template.FindName("PART_Track", bar) is System.Windows.Controls.Primitives.Track track)) return; var rail = (UIElement)((Panel)part).Children[0]; var hide = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.1) };
+            bool Busy() => bar.IsMouseOver || track.Thumb.IsDragging;
+            void Show() { Glide(part, UIElement.OpacityProperty, 1, 120); hide.Stop(); hide.Start(); }
+            void Wide(bool on) { Glide(rail, UIElement.OpacityProperty, on ? 1 : 0, 160); if (VisualTreeHelper.GetChildrenCount(track.Thumb) > 0 && VisualTreeHelper.GetChild(track.Thumb, 0) is Panel p && p.Children[0] is FrameworkElement line) { Glide(line, FrameworkElement.WidthProperty, on ? 10 : 7, 160); Glide(line, UIElement.OpacityProperty, on ? .6 : .42, 160); } }
+            hide.Tick += (s, e) => { if (Busy()) return; hide.Stop(); Glide(part, UIElement.OpacityProperty, 0, 320); }; bar.Unloaded += (s, e) => hide.Stop();
+            bar.ValueChanged += (s, e) => Show(); bar.MouseEnter += (s, e) => { Show(); Wide(true); }; bar.MouseLeave += (s, e) => { if (!track.Thumb.IsDragging) Wide(false); }; track.Thumb.DragCompleted += (s, e) => { if (!bar.IsMouseOver) Wide(false); };
+            if (bar.TemplatedParent is ScrollViewer list) list.MouseEnter += (s, e) => Show(); bar.IsVisibleChanged += (s, e) => { if (bar.IsVisible) Show(); }; Show();
+        });
+        public static double GetRoll(DependencyObject o) => (double)o.GetValue(RollProperty); public static void SetRoll(DependencyObject o, double v) => o.SetValue(RollProperty, v);
+
         /// <summary>L'anneau de la zone de texte où l'on écrit se resserre autour d'elle.</summary>
         public static readonly DependencyProperty RingProperty = Part("Ring", (part, owner, v) =>
         {

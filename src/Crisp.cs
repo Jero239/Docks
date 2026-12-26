@@ -23,7 +23,7 @@ namespace Docks
         static readonly int Want = 48 * (int)Math.Ceiling(System.Drawing.Graphics.FromHwnd(IntPtr.Zero).DpiX / 96);
 
         /// <summary>La grande image de cette icône, ou null. En profondeur : aussi dans les fichiers voisins du programme, plus long, donc à préparer d'avance.</summary>
-        public static BitmapSource Larger(string exe, byte[] png, BitmapSource shot, bool deep)
+        public static BitmapSource Larger(string exe, byte[] png, BitmapSource shot, bool deep, List<IntPtr> windows = null)
         {
             if (shot.PixelWidth >= Want) return null; var key = exe + "|" + png.Aggregate(17, (h, x) => unchecked(h * 31 + x)) + "|" + png.Length;
             if (larger.TryGetValue(key, out var had) && (had.img != null || had.deep || !deep)) return had.img;
@@ -47,8 +47,17 @@ namespace Docks
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException || e is FileFormatException || e is ArgumentException || e is OverflowException || e is COMException) { /* fichier illisible : on passe */ }
                     if (best < 1) break;
                 }
+            // À défaut, celle que l'appli donne à sa fenêtre.
+            if (found == null && deep && windows != null && Seen(shot)) foreach (var h in windows.Take(20)) if (OfWindow(h) is BitmapSource i && i.PixelWidth > w) { var (mean, off) = Far(i, shot); if (mean < best && off <= .04 * w * h2) { best = mean; found = i; } }
             larger[key] = (found, deep); return found;
         }
+
+        static BitmapSource OfWindow(IntPtr h)
+        {
+            if (SendMessageTimeout(h, 0x7F /*WM_GETICON*/, new IntPtr(1) /*la grande*/, IntPtr.Zero, 2 /*ABORTIFHUNG*/, 60, out var i) == IntPtr.Zero || i == IntPtr.Zero) return null;
+            try { var b = new FormatConvertedBitmap(Imaging.CreateBitmapSourceFromHIcon(i, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()), PixelFormats.Pbgra32, null, 0); b.Freeze(); return b; } catch (Exception e) when (e is COMException || e is ArgumentException) { return null; }
+        }
+        [DllImport("user32")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr got);
 
         /// <summary>Où une appli range ses icônes : dans son programme, sinon à côté.</summary>
         static IEnumerable<string> Near(string exe, bool deep)
@@ -66,6 +75,8 @@ namespace Docks
                 }
                 else
                 {
+                    // Une appli faite avec Electron (Discord, par exemple) garde ses images dans des archives.
+                    foreach (var d in new[] { Path.Combine(dir, "resources") }.Concat(Directory.Exists(Path.Combine(dir, "modules")) ? Directory.GetDirectories(Path.Combine(dir, "modules")).SelectMany(m => Directory.GetDirectories(m)) : new string[0]).Where(Directory.Exists)) list.AddRange(Directory.GetFiles(d, "*.asar"));
                     var kinds = new[] { ".ico", ".png", ".exe", ".dll" }; var rooms = new[] { "resources", "assets", "images", "icons", "img", "res" };
                     list.AddRange(new[] { dir }.Concat(Directory.GetDirectories(dir).Where(d => rooms.Contains(Path.GetFileName(d).ToLowerInvariant()))).SelectMany(d => Directory.GetFiles(d)).Where(f => kinds.Contains(Path.GetExtension(f).ToLowerInvariant())).OrderBy(f => Array.IndexOf(kinds, Path.GetExtension(f).ToLowerInvariant())).Take(80));
                 }
@@ -83,6 +94,7 @@ namespace Docks
                 if (new FileInfo(file).Length > 1 << 20) return; BitmapDecoder d; using (var s = File.OpenRead(file)) d = BitmapDecoder.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                 each(d.Frames.Where(f => f.PixelWidth == f.PixelHeight && f.PixelWidth <= 512).Select(f => { if (f.CanFreeze) f.Freeze(); return new Entry { Size = f.PixelWidth, Bits = f.Format.BitsPerPixel, Read = () => f }; }).ToList()); return;
             }
+            if (kind == ".asar") { Archive(file, each); return; }
             var m = LoadLibraryEx(file, IntPtr.Zero, 0x22 /*données seulement*/); if (m == IntPtr.Zero) return;
             try
             {
@@ -100,6 +112,21 @@ namespace Docks
                 }, IntPtr.Zero);
             }
             finally { FreeLibrary(m); }
+        }
+        static readonly System.Text.RegularExpressions.Regex Packed = new System.Text.RegularExpressions.Regex("\"([^\"]*(?:tray|icon|logo|status|badge|notif|app)[^\"]*\\.(?:png|ico))\":\\{\"size\":(\\d+),\"offset\":\"(\\d+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        /// <summary>Une archive d'Electron : la liste des fichiers en tête, puis tous leurs octets à la suite.</summary>
+        static void Archive(string file, Action<List<Entry>> each)
+        {
+            using (var s = File.OpenRead(file)) using (var r = new BinaryReader(s))
+            {
+                if (r.ReadInt32() != 4) return; long start = 8L + r.ReadUInt32(); r.ReadInt32(); int n = r.ReadInt32(); if (n <= 0 || n > 32 << 20 || n > start) return; var names = System.Text.Encoding.UTF8.GetString(r.ReadBytes(n));
+                foreach (var m in Packed.Matches(names).Cast<System.Text.RegularExpressions.Match>().Where(m => m.Groups[2].Length < 7).OrderByDescending(m => m.Groups[1].Value.IndexOf("tray", StringComparison.OrdinalIgnoreCase) >= 0).Take(150))
+                {
+                    long at = start + long.Parse(m.Groups[3].Value); int size = int.Parse(m.Groups[2].Value); if (at + size > s.Length || size < 60) continue; s.Position = at; BitmapDecoder d;
+                    try { d = BitmapDecoder.Create(new MemoryStream(r.ReadBytes(size)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); } catch (Exception e) when (e is NotSupportedException || e is FileFormatException) { continue; }
+                    each(d.Frames.Where(f => f.PixelWidth == f.PixelHeight && f.PixelWidth <= 512).Select(f => { if (f.CanFreeze) f.Freeze(); return new Entry { Size = f.PixelWidth, Bits = f.Format.BitsPerPixel, Read = () => f }; }).ToList());
+                }
+            }
         }
         static BitmapSource One(IntPtr m, int id, int size)
         {

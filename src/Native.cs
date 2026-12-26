@@ -22,6 +22,7 @@ namespace Docks
         public delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
 
         [DllImport("user32")] public static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
         [DllImport("user32")] public static extern int SetWindowLong(IntPtr h, int i, int v);
         [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
         [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c);

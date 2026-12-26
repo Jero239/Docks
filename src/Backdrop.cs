@@ -78,6 +78,8 @@ namespace Docks
             if (under != IntPtr.Zero) Native.SetWindowPos(Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 2 /*NOMOVE*/);
         }
         readonly IntPtr under;
+        /// <summary>Reste toujours au-dessus de cet autre verre, qui suit donc le même premier plan.</summary>
+        public void Over(Backdrop other) => Native.SetWindowLongPtr(Hwnd, -8 /*GWLP_HWNDPARENT*/, other.Hwnd);
 
         Backdrop(Mode m)
         {

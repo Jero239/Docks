@@ -26,7 +26,7 @@ namespace Docks
         class Spot { public string Name; public RECT At; public BitmapSource Image; }
 
         const double Room = 8, Big = 24;
-        static HiddenApps open; static (List<Spot> spots, RECT over) last; readonly IntPtr real; readonly Canvas board = new Canvas(); readonly List<Border> cells = new List<Border>(); List<Spot> spots; RECT over; int beat, looking;
+        static HiddenApps open; static (List<Spot> spots, RECT over) last; readonly IntPtr real; readonly Canvas board = new Canvas(); readonly List<Border> cells = new List<Border>(); List<Spot> spots; RECT over; int beat, looking; bool front;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
 
         /// <summary>Tout de suite comme la dernière fois, si la fenêtre de Windows a la même taille : on n'attend pas de l'avoir relue.</summary>
@@ -39,8 +39,10 @@ namespace Docks
         {
             if (open != null && !open.closing && open.real == real && open.Update(found.Cast<Spot>().ToList())) return; var was = open; open = Native.IsWindowVisible(real) ? new HiddenApps(real) : null; if (open != null) open.Come(found.Cast<Spot>().ToList()); else WindowsBar.Unveil(real); was?.Dismiss(false);
         }
-        HiddenApps(IntPtr real) : base("hidden", "Applis en arrière-plan", new Thickness(0)) { this.real = real; Body = board; timer.Tick += (s, e) => Follow(); }
-        protected override bool Slides => false; protected override bool Fades => true;
+        HiddenApps(IntPtr real) : base("hidden", "Applis en arrière-plan", new Thickness(0)) { this.real = real; board.UseLayoutRounding = true; /* une petite image tombe pile sur les points de l'écran */ Body = board; timer.Tick += (s, e) => Follow(); }
+        protected override bool Slides => false; protected override bool Fades => true; protected override int Leaving => 90;
+        /// <summary>La referme tout de suite, sans attendre celle de Windows. Faux si elle n'était pas ouverte.</summary>
+        public static bool Shut() { if (open == null || open.closing) return false; open.Dismiss(true); return true; }
         protected override void Gone() { timer.Stop(); if (open != this) return; open = null; WindowsBar.Veil(real); }
 
         void Come(List<Spot> list)
@@ -76,7 +78,9 @@ namespace Docks
 
         void Follow()
         {
-            if (!Native.IsWindowVisible(real)) { Dismiss(true); return; }
+            var fg = Native.GetForegroundWindow(); if (fg == real) front = true;
+            // Dès qu'on clique ailleurs, elle part : celle de Windows reste encore là un moment. Le menu d'une appli, lui, la laisse ouverte.
+            if (!Native.IsWindowVisible(real) || front && fg != real && fg != IntPtr.Zero && !Native.IsWindowVisible(Native.FindWindow("#32768", null))) { Dismiss(true); return; }
             Native.GetCursorPos(out var p);
             for (int i = 0; i < cells.Count; i++)
             {
@@ -197,7 +201,7 @@ namespace Docks
         static BitmapSource Picture(Known k, bool deep = false)
         {
             BitmapSource f = null; if (k.Shot != null && k.Shot.Length > 0) try { f = BitmapFrame.Create(new MemoryStream(k.Shot), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); } catch (Exception e) when (e is NotSupportedException || e is IOException || e is FileFormatException) { /* image illisible */ }
-            if (f != null && Icons.Larger(k.Exe, k.Shot, f, deep) is BitmapSource big) return big;
+            if (f != null && Icons.Larger(k.Exe, k.Shot, f, deep, k.Windows) is BitmapSource big) return big;
             var own = Icons.Get(k.Exe, 48) as BitmapSource; return f == null || own != null && own.PixelWidth > f.PixelWidth && Twins(own, f) ? own : f;
         }
         static int warming;

@@ -204,6 +204,7 @@ function Regler($nom, $v) {
   ) -ne $null; if (-not $e) { Start-Sleep -Milliseconds 300 } } while (-not $e -and ((Get-Date) - $t0).TotalSeconds -lt 10)
   @($e)[0].GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).SetValue($v); Start-Sleep 1
 }
+function Curseur($nom) { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $nom), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Slider)))) }) -ne $null | Select-Object -First 1 }
 function Opacity($v) {
   Regler 'Opacité du fond' $v
   Check "opacité $v enregistrée" ([Math]::Abs((Get-Content "$env:APPDATA\Docks\settings.json" -Raw | ConvertFrom-Json).Opacity - $v) -lt .011)
@@ -343,7 +344,7 @@ function Poser($blocs) {
   [IO.File]::WriteAllText($f, ([regex]'"Panel":\[[^\]]*\]').Replace([IO.File]::ReadAllText($f), '"Panel":[' + $j + ']')); $script:p = Start-Process $Exe -PassThru; Start-Sleep 6; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3
 }
 Poser 'net 0 0 2 2', 'dnd 2 0 2 2', 'screen 0 2 2 1', 'sound 2 2 2 1', 'mic 0 3 2 1', 'dark 2 3 2 2', 'awake 0 4 1 2', 'mute 1 4 1 1', 'outs 1 5 3 1', 'modes 0 6 1 3', 'perf 1 6 3 2', 'bt 1 8 3 1'; Shot '1T-tailles'; Check 'gardées telles quelles' ((Bloc 'modes') -eq '0,6 1x3' -and (Tile 'cc-perf'))
-$r = (Named 'Luminosité').Current.BoundingRectangle; Click-At ([int]($r.X + $r.Width * .6)) ([int]($r.Y + $r.Height / 2)); Start-Sleep 1; $v = (Named 'Luminosité').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value; "Couché : $v"; Shot '1U-couche'; Check 'un curseur couché se règle' ([math]::Abs($v - .6) -lt .03); Regler 'Luminosité' 1
+$r = (Curseur 'Luminosité').Current.BoundingRectangle; Click-At ([int]($r.X + $r.Width * .6)) ([int]($r.Y + $r.Height / 2)); Start-Sleep 1; $v = (Curseur 'Luminosité').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value; "Couché : $v"; Shot '1U-couche'; Check 'un curseur couché se règle' ([math]::Abs($v - .6) -lt .03); Regler 'Luminosité' 1
 Poser 'mixer 0 0 4 3', 'screen 0 3 3 2', 'lock 3 3 1 2', 'outs 0 5 2 2', 'modes 2 5 2 2', 'perf 0 7 2 1', 'shot 2 7 2 2', 'pick 0 8 2 1'; Shot '1V-tailles'
 Poser 'mixer 0 0 2 3', 'sound 2 0 2 2', 'modes 2 2 2 3', 'net 0 3 2 3', 'dark 2 5 1 1', 'bt 3 5 1 1', 'perf 0 6 4 3'; Shot '1W-tailles'
 $lect = Lecteur; foreach ($z in '1 1', '2 1', '3 1', '1 2', '2 2', '3 2', '4 2', '2 3', '3 3', '4 3', '4 4') { Poser "music 0 0 $z"; Shot "1X-musique-$($z -replace ' ', 'x')" }; Stop-Process -Id $lect.Id -Force -ErrorAction SilentlyContinue
@@ -477,12 +478,12 @@ Click-Named 'Essai 01'; Check 'application coupée au démarrage' ((Run-State) -
 Check 'sans rien supprimer' ([bool](Get-ItemProperty $run).'Essai 01')
 $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 Click-Named 'Widgets (météo, actualités)'; Check 'widgets coupés' ((Get-ItemProperty $adv).TaskbarDa -eq 0); Click-Named 'Widgets (météo, actualités)'; Check 'widgets remis' ((Get-ItemProperty $adv).TaskbarDa -eq 1)
-# Le rond de la barre de défilement
+# La barre de défilement
 $sb = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::ScrollBar))) }
 $sb = @(@($sb) -ne $null)[0]; Check 'barre de défilement présente' ([bool]$sb); $th = $sb.FindFirst($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Thumb)))
 $v = { $sb.GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value }; $v0 = & $v; $c = Center $th; "Rond : $($th.Current.BoundingRectangle), barre : $($sb.Current.BoundingRectangle)"
 [U]::SetCursorPos([int]$c[0], [int]$c[1]) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..10 | % { [U]::SetCursorPos([int]$c[0], [int]($c[1] + 20 * $_)) | Out-Null; Start-Sleep -Milliseconds 40 }; Shot '33-defilement'; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 300
-"Défilement : $v0 -> $(& $v)"; Check 'le rond fait défiler' ((& $v) -gt $v0 + 5); Fermer
+"Défilement : $v0 -> $(& $v)"; Check 'la barre fait défiler' ((& $v) -gt $v0 + 5); Fermer
 }
 if ($Partie -in 0, 5) {
 # 8. Captures d'écran
@@ -538,7 +539,8 @@ Ouvrir 'look'; Opacity 0; Shot 'S57-opacite-reglages'; Fermer; [U]::SetCursorPos
 Keys 0x1B; Start-Sleep 1; Shot '48-fermer'; Check 'il demande avant de perdre les changements' ([bool]@(Win 'editor')[0]); Click-Row 'Ne pas enregistrer'; Start-Sleep 1; Check 'il se ferme' (@(Win 'editor').Count -eq 0)
 
 # Liste des applications : le rond de la barre de défilement
-Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot '49-applications'; Outside
+Click-Tile 'apps'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 2; Shot '49-applications'
+$sb = @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::ScrollBar))) }) | ? { $_.Current.BoundingRectangle.Height -gt 50 } | Select-Object -First 1; if ($sb) { $r = $sb.Current.BoundingRectangle; "Barre : $r"; [U]::SetCursorPos([int]($r.X - 60), [int]($r.Y + 80)) | Out-Null; [U]::mouse_event(0x800, 0, 0, -360, [IntPtr]::Zero); Start-Sleep -Milliseconds 400; Shot '49B-defile'; [U]::SetCursorPos([int]($r.X + 8), [int]($r.Y + 80)) | Out-Null; Start-Sleep -Milliseconds 600; Shot '49C-barre-survolee' }; Outside
 # Téléchargements : grandes vignettes, à glisser.
 $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl | Out-Null
 Copy-Item $f1.FullName "$dl\photo.png"; Set-Content "$dl\Guide du jeu avec un nom assez long.txt" 'x'; Set-Content "$dl\En cours.crdownload" 'x'; Compress-Archive "$dl\photo.png" "$dl\base.zip" -Force; New-Item -ItemType Directory -Force "$dl\Dossier" | Out-Null; 1..9 | % { Copy-Item $wp "$dl\fond $_.bmp"; (Get-Item "$dl\fond $_.bmp").LastWriteTime = (Get-Date).AddDays(-[int]($_ / 3)) }
@@ -1347,6 +1349,7 @@ function Suivre { $script:c1 = New-Object Windows.Automation.PropertyCondition $
 Attendre 'la barre de Windows est cachée' { -not (Barre) }; Start-Sleep 2; Shot 'D1-dock-principal'; "Cases : $((Cases) -join ', ')"; "Bas de la zone de travail : $(Bas)"
 Check 'un seul dock pour un seul écran' (@(Win 'main').Count -eq 1); Check 'la place est réservée au dock' ((Bas) -ge 1000 -and (Bas) -le 1016)
 Check 'Démarrer, recherche, icônes, réseau et heure y sont' (-not ('main-start', 'main-find', 'main-more', 'main-state', 'main-time' | ? { (Cases) -notcontains $_ })); Check 'l''heure n''est pas répétée à droite' (-not (Tile 'clock'))
+$h = (Case-De 'main-time').Current.BoundingRectangle; $d = (Case-De 'main-start').Current.BoundingRectangle; $l = (Case-De 'main-find').Current.BoundingRectangle; "Coin : $h ; milieu : $d à $l"; Check 'l''heure est dans le coin' ($h.Right -gt 1890 -and $h.Right -lt 1916); Check 'le reste au milieu' ([Math]::Abs(($d.X + $l.Right) / 2 - 960) -lt 4)
 Check 'le Bloc-notes, déjà dans le dock de droite, n''y est pas répété' (-not (Case-De 'win:*notepad*'))
 # Un seul logo par application, dans un seul dock
 function Droite { @(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.AutomationId -match '^(fav|run):') { $e.Current } } }) }
@@ -1444,7 +1447,7 @@ function Ouvrir-Icones($nom) {
   Remove-Item "$env:TEMP\film.txt", "$env:TEMP\icones.txt" -ErrorAction SilentlyContinue; Repos; $c = Center (Case-De 'main-more'); $f = Start-Process "$env:TEMP\Film.exe" "0 4500 `"$((Resolve-Path $Out).Path)\$nom.png`" `"$env:TEMP\film.txt`" `"$env:TEMP\icones.txt`"" -PassThru -WindowStyle Hidden; Start-Sleep 1; Click-At $c[0] $c[1]; $f.WaitForExit()
   $v = @((Get-Content "$env:TEMP\icones.txt") -split ' ' | % { [int]$_ }); "$nom : la nôtre après $($v[0]) ms ; celle de Windows vue $($v[1]) fois, sa barre $($v[2]) fois ; $($v[3]) points changés ensuite ; images à $(@(Get-Content "$env:TEMP\film.txt")[2]) ms"; Check "$nom : ouverte vite" ($v[0] -ge 0 -and $v[0] -lt 1500); Check "$nom : rien de Windows ne se montre" ($v[1] -eq 0 -and $v[2] -eq 0); Check "$nom : plus rien ne bouge" ($v[3] -ge 0 -and $v[3] -lt 40)
 }
-Ouvrir-Icones 'D6-ouvre-1'; Attendre 'la fenêtre des icônes s''ouvre' { Bulle }; $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; Attendre 'refermée' { -not (Bulle) }; Start-Sleep 1; Ouvrir-Icones 'D6-ouvre-2'; Start-Sleep 2; Shot 'D6-icones'; $sues = Icones-Sues 1; $sues; $grandes = @($sues | ? { $_ -match ', (\d+)x\d+$' -and [int]$matches[1] -ge 32 }).Count; Check "images plus grandes que leur place : $grandes" ($grandes -ge 4); $nf = Notre; Check 'dans la fenêtre du dock' ([bool]$nf); "La nôtre : $($nf.Current.BoundingRectangle)"; Set-Content "$env:TEMP\icone2" 1; Start-Sleep 2; Icones-Sues 2; Shot 'D6-icones-change'; $r = New-Object Bw+R; [void][Bw]::GetWindowRect((Bulle), [ref]$r); $c = Center (Case-De 'main-more'); "Icônes : $($r.L),$($r.T) à $($r.D),$($r.B) ; case en $($c[0]) ; devant : $(Devant)"
+Ouvrir-Icones 'D6-ouvre-1'; Attendre 'la fenêtre des icônes s''ouvre' { Bulle }; $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; Start-Sleep -Milliseconds 200; Check 'la nôtre part tout de suite' (-not (Notre)); Click-At $c[0] $c[1]; Attendre 'et se rouvre aussitôt' { Notre }; Start-Sleep 1; Click-At $c[0] $c[1]; Attendre 'refermée' { -not (Bulle) }; Start-Sleep 1; Ouvrir-Icones 'D6-ouvre-2'; Start-Sleep 2; Shot 'D6-icones'; $sues = Icones-Sues 1; $sues; $grandes = @($sues | ? { $_ -match ', (\d+)x\d+$' -and [int]$matches[1] -ge 32 }).Count; Check "images plus grandes que leur place : $grandes" ($grandes -ge 4); $nf = Notre; Check 'dans la fenêtre du dock' ([bool]$nf); "La nôtre : $($nf.Current.BoundingRectangle)"; Set-Content "$env:TEMP\icone2" 1; Start-Sleep 2; Icones-Sues 2; Shot 'D6-icones-change'; $r = New-Object Bw+R; [void][Bw]::GetWindowRect((Bulle), [ref]$r); $c = Center (Case-De 'main-more'); "Icônes : $($r.L),$($r.T) à $($r.D),$($r.B) ; case en $($c[0]) ; devant : $(Devant)"
 Check 'au-dessus de sa case' ($r.B -le 1012 -and $r.B -gt 960 -and [Math]::Abs(($r.L + $r.D) / 2 - $c[0]) -lt 25); Check 'sans la barre de Windows' (-not (Barre)); $noms = @($A::FromHandle((Bulle)).FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name } | ? { $_ }); "Dedans : $($noms -join ', ')"; Check 'les icônes y sont' ($noms -contains 'Icone essai'); Check 'même celles gardées sur la barre' ($pr -eq 0 -or ((Promues) -eq 0 -and $noms.Count -gt 2))
 $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; Attendre 'un second clic la referme' { -not (Bulle) }; Check 'la barre n''est pas revenue' (-not (Barre)); Start-Sleep 1
 $vue = $false; $c = Center (Case-De 'main-more'); Click-At $c[0] $c[1]; $t0 = Get-Date; while (((Get-Date) - $t0).TotalSeconds -lt 2) { if (Barre) { $vue = $true } }; Check 'rouverte aussitôt' ([bool](Bulle)); Check 'sans même un instant de barre' (-not $vue)
