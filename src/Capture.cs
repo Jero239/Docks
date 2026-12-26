@@ -100,14 +100,15 @@ namespace Docks
                 if (released != 0) keybd_event((byte)released, 0, released == 0xA5 ? 3u : 2u, IntPtr.Zero);
             });
         }
+        static async Task Released() { for (int i = 0; i < 60 && new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0); i++) await Task.Delay(25); }
         /// <summary>Fait Ctrl + V dans la fenêtre de devant, une fois les touches du raccourci relâchées.</summary>
         public static async Task Paste()
         {
-            for (int i = 0; i < 60 && new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0); i++) await Task.Delay(25);
+            await Released();
             keybd_event(0x11, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 2, IntPtr.Zero); keybd_event(0x11, 0, 2, IntPtr.Zero);
         }
         /// <summary>Demande le menu du dock comme si la touche Windows venait d'être tapée : c'est ce qui lui donne le droit de passer devant.</summary>
-        public static void AskStart() { keybd_event(0x5B, 0, 0, Mine); keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, Mine); }
+        public static async void AskStart() { await Released(); keybd_event(0x5B, 0, 0, Mine); keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, Mine); }
         static void Run(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
 
         delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
