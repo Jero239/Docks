@@ -35,17 +35,17 @@ static class Labo
         Say("fin");
     }
 
-    /// <summary>Le verre suit-il ce qui bouge derrière lui ?</summary>
+    /// <summary>Le verre du vrai dock suit-il ce qui bouge derrière lui ?</summary>
     static void Suit()
     {
-        var o = new Q { size = 12, thread = 2, apart = 0 }; CreateDispatcherQueueController(o, out queue); compositor = Docks.Liquid.Compositor; Say("liquide " + (compositor != null));
-        var sc = new Scene(); sc.Show(); Pump(800); var r = new Rectangle(250, 300, 520, 64); var zone = new Rectangle(100, 100, 900, 600);
-        var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20 | 0x80000, "Static", "", 0x80000000, r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); SetLayeredWindowAttributes(w, 0, 255, 2);
-        ((IDesktopInterop)(object)compositor).CreateDesktopWindowTarget(w, false, out var raw); var t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(raw); var g = new Docks.Liquid(w); bool Put(int dx) => g.Place(new Docks.RECT { Left = r.X + dx, Top = r.Y, Right = r.Right + dx, Bottom = r.Bottom }, 1);
-        Say("place " + Put(0)); g.Look(.2, true, Windows.UI.Color.FromArgb(40, 0, 0, 0)); g.Shape(0, 0, r.Width, r.Height, 20); var box = compositor.CreateContainerVisual(); box.Size = new Vector2(r.Width, r.Height); box.Clip = compositor.CreateInsetClip(); box.Children.InsertAtTop(g.Root); t.Root = box; ShowWindow(w, 8);
-        Pump(900); Shot("a-debut", zone); sc.BackColor = Color.Yellow; Pump(700); Shot("b-couleur", zone); sc.Left += 140; Pump(700); Shot("c-bouge", zone);
-        var n = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(380, 250, 160, 160), BackColor = Color.DeepPink }; n.Show(); Pump(700); Shot("d-nouvelle", zone);
-        Put(1); Put(0); g.Shape(0, 0, r.Width, r.Height, 20); Pump(700); Shot("e-refait", zone); n.Close(); Pump(700); Shot("f-fermee", zone); var s0 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 200; i++) Put(i % 2); Say($"mise à jour : {s0.Elapsed.TotalMilliseconds / 200:0.000} ms"); Say("fin");
+        var dir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\Docks"; System.IO.Directory.CreateDirectory(dir); System.IO.File.WriteAllText(dir + @"\settings.json", "{\"Liquid\":true,\"MainDocks\":true}");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", "-NoProfile -Command Set-DisplayResolution -Width 1920 -Height 1080 -Force") { UseShellExecute = false }).WaitForExit(30000); Pump(1500);
+        var zone = new Rectangle(1420, 100, 500, 900); Cursor.Position = new Point(300, 500); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(12000); Shot("a-rien", zone);
+        double Cpu(string n, int ms, Action f) { p.Refresh(); var c = p.TotalProcessorTime; var w = System.Diagnostics.Stopwatch.StartNew(); f(); while (w.ElapsedMilliseconds < ms) Pump(20); p.Refresh(); var v = (p.TotalProcessorTime - c).TotalMilliseconds / w.ElapsedMilliseconds * 100; Say($"{n} : dock {v:0.0} %"); return v; }
+        var sc = new Scene { Bounds = new Rectangle(1480, 200, 440, 700) }; sc.Show(); Pump(700); Shot("b-ouverte", zone); sc.BackColor = Color.Yellow; Pump(500); Shot("c-couleur", zone); Cpu("immobile", 4000, () => { });
+        Cpu("bouge", 4000, () => { for (int i = 0; i < 120; i++) { sc.Top = 200 + i; Pump(16); } }); sc.Top = 420; Pump(500); Shot("d-bougee", zone);
+        var n = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(1700, 300, 220, 220), BackColor = Color.DeepPink }; n.Show(); Pump(600); Shot("e-nouvelle", zone); n.Close(); Pump(600); Shot("f-fermee", zone); sc.WindowState = FormWindowState.Minimized; Pump(1200); Shot("g-reduite", zone);
+        if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(500); if (System.IO.File.Exists(dir + @"\docks.log")) Say(System.IO.File.ReadAllText(dir + @"\docks.log")); Say("fin");
     }
     [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
     /// <summary>Le vrai dock en Liquid Glass, devant un bureau chargé.</summary>
