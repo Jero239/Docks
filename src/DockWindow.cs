@@ -462,7 +462,7 @@ namespace Docks
         /// <summary>Pendant un jeu, la touche Windows fait venir les docks avec le menu Démarrer. Ils repartent avec lui, sauf si la souris est dessus.</summary>
         bool called, starting; public bool InPlay => hiddenForGame || called; public bool Called => called;
         int coming; // le menu s'ouvre : le jeu est encore devant pour un instant
-        public void Call() { called = true; coming = Environment.TickCount + 1500; CheckGame(); MainDocks.Front(); }
+        public void Call() { called = true; coming = Environment.TickCount + 4000; CheckGame(); MainDocks.Front(); }
         public bool Opened(Tile t) => panel != null && panelTile == t;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
         Follow follow;
@@ -473,6 +473,7 @@ namespace Docks
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
             bool start = Running.InStart(fg); if (start != starting) { starting = start; if (start) Reveal(); else if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
             if (mine && panel != null || coming - Environment.TickCount < 0) coming = 0;
+            if (hiddenForGame && mine && panel != null) called = true; // le menu est là : les docks l'accompagnent
             // Un jeu lancé en administrateur garde ses touches pour lui, et c'est le menu de Windows qui s'ouvre : celui du dock prend sa place.
             if (hiddenForGame && start) { called = true; if (startKey) Shortcuts.AskStart(); }
             else if (called && coming == 0 && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); Dispatcher.BeginInvoke(new Action(MainDocks.Front)); }

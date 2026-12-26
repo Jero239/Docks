@@ -1396,7 +1396,7 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 Keys 0x5B; Au-Jeu 'Windows à nouveau'; Shot 'D7-retour-au-jeu'
 Keys 0x5B; Attendre 'il revient encore' { (Applis).Count -gt 5 }; Keys 0x1B; Au-Jeu 'Échap'
 Keys 0x5B; Attendre 'et encore' { (Applis).Count -gt 5 }; Click-At 300 300; Au-Jeu 'un clic dans le jeu'
-Keys 0x11 0x1B; Attendre 'le menu de Windows ouvert malgré tout (Ctrl + Échap) : celui du dock prend sa place' { (Applis).Count -gt 5 -and (Devant) -ne 'Windows.UI.Core.CoreWindow' }; Start-Sleep 1; Shot 'D7-remplace'; Check 'et il reste ouvert' ((Applis).Count -gt 5); Keys 0x1B; Au-Jeu 'refermé'
+Keys 0x11 0x1B; Attendre 'le menu de Windows ouvert malgré tout (Ctrl + Échap) : celui du dock prend sa place' { (Applis).Count -gt 5 -and (Devant) -ne 'Windows.UI.Core.CoreWindow' }; Start-Sleep 1; Shot 'D7-remplace'; Check 'et il reste ouvert' ((Applis).Count -gt 5); Check 'avec les docks' ((Case-De 'main-start') -and (Tile 'settings')); Keys 0x1B; Au-Jeu 'refermé'
 Stop-Process $jeu; Attendre 'il revient après' { Case-De 'main-start' }
 
 # Réglages : rendre la barre, la remplacer à nouveau
