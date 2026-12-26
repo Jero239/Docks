@@ -101,10 +101,13 @@ namespace Docks
 
         /// <summary>Le flou, de 0 à 1. Un grand verre est plus épais, donc plus flou : on y lit du texte.</summary>
         public void Blur(double v) { amount = v; Soften(); }
+        bool dark; static readonly CompositionEffectFactory[] made = new CompositionEffectFactory[2];
         void Soften()
         {
-            double dev = (.4 + 11 * amount * amount) * scale * (Math.Min(laid.Z, laid.W) > 140 * scale ? 1.8 : 1); if (Math.Abs(dev - blur) < .01) return;
-            blur = dev; var old = blurred.Brush; blurred.Brush = Softened(raw, (float)dev, 1.4f); old?.Dispose();
+            double dev = (.4 + 11 * amount * amount) * scale * (Math.Min(laid.Z, laid.W) > 140 * scale ? 1.8 : 1); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
+            // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
+            if (blurred.Brush == null || dark != Theme.Dark) { dark = Theme.Dark; var old = blurred.Brush; blurred.Brush = Softened(raw, dark); old?.Dispose(); }
+            blur = dev; blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev);
         }
 
         /// <summary>De combien l'image est déviée à cette distance du bord.</summary>
@@ -136,18 +139,26 @@ namespace Docks
 
         public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
 
-        // ---- Flou et couleurs plus vives : deux effets de Direct2D, décrits à la main
-        static CompositionBrush Softened(CompositionBrush of, float dev, float vivid)
+        // ---- Flou et couleurs plus vives : des effets de Direct2D, décrits à la main. En sombre, ce qui est clair derrière s'assombrit, pour que le texte blanc se lise.
+        static CompositionBrush Softened(CompositionBrush of, bool dark)
         {
-            float s = vivid, r = .213f * (1 - s), g = .715f * (1 - s), b = .072f * (1 - s); var m = new[] { r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
-            var color = new Effect("921F03D6-641C-47DF-852D-B4BB6153AE11", m, 1u, false) { From = new CompositionEffectSourceParameter("s") }; var made = compositor.CreateEffectFactory(new Effect("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5", dev, 0u, 1u) { From = color }).CreateBrush(); made.SetSourceParameter("s", of); return made;
+            int n = dark ? 1 : 0;
+            if (made[n] == null)
+            {
+                float s = 1.4f, r = .213f * (1 - s), g = .715f * (1 - s), b = .072f * (1 - s); var m = new[] { r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
+                IGraphicsEffectSource from = new Effect("921F03D6-641C-47DF-852D-B4BB6153AE11", m, 1u, true) { From = new CompositionEffectSourceParameter("s") };
+                if (dark) from = new Effect("409444C4-C419-41A0-B0C1-8CD0C0A18E42", .66f, .85f, 0f, false, .66f, .85f, 0f, false, .66f, .85f, 0f, false, 1f, 1f, 0f, true, false) { From = from };
+                made[n] = compositor.CreateEffectFactory(new Effect("1FEB6D69-2FE6-4AC9-8C58-1D7F93E7A6A5", 3f, 0u, 1u) { From = from, Name = "flou", Moves = "BlurAmount" }, new[] { "flou.BlurAmount" });
+            }
+            var brush = made[n].CreateBrush(); brush.SetSourceParameter("s", of); return brush;
         }
         [ComVisible(true)] public sealed class Effect : IGraphicsEffect, IGraphicsEffectSource, IEffectInterop
         {
-            readonly Guid id; readonly object[] values; internal IGraphicsEffectSource From; public string Name { get; set; } = ""; static readonly IValues make = (IValues)WindowsRuntimeMarshal.GetActivationFactory(typeof(Windows.Foundation.PropertyValue)); const int Bad = unchecked((int)0x80070057);
+            readonly Guid id; readonly object[] values; internal IGraphicsEffectSource From; internal string Moves; // sa première valeur, si elle change en route
+            public string Name { get; set; } = ""; static readonly IValues make = (IValues)WindowsRuntimeMarshal.GetActivationFactory(typeof(Windows.Foundation.PropertyValue)); const int Bad = unchecked((int)0x80070057);
             internal Effect(string id, params object[] v) { this.id = new Guid(id); values = v; }
             int IEffectInterop.GetEffectId(out Guid i) { i = id; return 0; }
-            int IEffectInterop.GetNamedPropertyMapping(string n, out uint i, out int m) { i = 0; m = 0; return Bad; }
+            int IEffectInterop.GetNamedPropertyMapping(string n, out uint i, out int m) { i = 0; m = n == Moves ? 1 /*telle quelle*/ : 0; return n == Moves ? 0 : Bad; }
             int IEffectInterop.GetPropertyCount(out uint n) { n = (uint)values.Length; return 0; }
             int IEffectInterop.GetProperty(uint i, out IntPtr v) { v = IntPtr.Zero; if (i >= values.Length) return Bad; switch (values[i]) { case float f: v = make.CreateSingle(f); break; case uint u: v = make.CreateUInt32(u); break; case bool b: v = make.CreateBoolean(b); break; case float[] l: v = make.CreateSingleArray(l.Length, l); break; } return 0; }
             int IEffectInterop.GetSource(uint i, out IGraphicsEffectSource s) { s = From; return i == 0 ? 0 : Bad; }

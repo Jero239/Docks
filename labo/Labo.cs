@@ -46,8 +46,8 @@ static class Labo
             using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) { k.SetValue("AppsUseLightTheme", dark ? 0 : 1); k.SetValue("SystemUsesLightTheme", dark ? 0 : 1); }
             var t = dark ? "sombre" : "clair"; Cursor.Position = new Point(100, 700); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(10000); Shot(t + "-1-widgets", all);
             var sc = new Scene { Bounds = new Rectangle(1000, 150, 740, 780) }; sc.Show(); foreach (var x in new[] { "Une première copie", "https://github.com", "Encore un texte copié, un peu plus long que les autres" }) { try { Clipboard.SetText(x); } catch { } Pump(700); }
-            Hit(0x5B, 0x56); Pump(2500); Shot(t + "-2-presse", all); Hit(0x1B); Pump(1000); Hit(0x12, 0x20); Pump(2000); Hit(0x50); Pump(200); Hit(0x41); Pump(2500); Shot(t + "-3-recherche", all); Hit(0x1B); Pump(300); Hit(0x1B); Pump(800);
-            Hit(0x5B, 0x45); Pump(5000); Shot(t + "-4-fichiers", all); sc.Close(); if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(1500);
+            Hit(0x5B, 0x56); Pump(600); Shot(t + "-2a-presse", new Rectangle(1000, 150, 920, 780)); Pump(2000); Shot(t + "-2-presse", all); Hit(0x1B); Pump(1000); Hit(0x12, 0x20); Pump(2000); Hit(0x50); Pump(200); Hit(0x41); Pump(4000); Shot(t + "-3-recherche", all); Hit(0x1B); Pump(300); Hit(0x1B); Pump(800);
+            Hit(0x5B, 0x45); Pump(5000); Shot(t + "-4-fichiers", all); sc.Close(); Hit(0x11, 0x12, 0x44); Pump(2500); Shot(t + "-5-panneau", all); if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(1500);
         }
         if (System.IO.File.Exists(dir + @"\docks.log")) Say(System.IO.File.ReadAllText(dir + @"\docks.log")); Say("fin");
     }
