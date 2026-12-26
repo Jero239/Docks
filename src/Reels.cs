@@ -77,7 +77,7 @@ namespace Docks
             if (games == null || (DateTime.UtcNow - read).TotalMinutes > 1) { read = DateTime.UtcNow; games = Read(); } return games.Contains(exe);
         }
         /// <summary>Les jeux que Windows a déjà reconnus, pour sa propre barre de jeu.</summary>
-        static HashSet<string> Read()
+        public static HashSet<string> Read()
         {
             var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try

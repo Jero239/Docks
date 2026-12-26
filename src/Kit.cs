@@ -81,6 +81,10 @@ namespace Docks
             }
             Mark(now); SizeChanged += (s, e) => Slide(false); Loaded += (s, e) => Slide(false);
         }
+        /// <summary>Le choix qui se trouve sous un point, ou -1.</summary>
+        public int Under(Point p) => all.FindIndex(b => new Rect(b.TranslatePoint(new Point(), this), b.RenderSize).Contains(p));
+        /// <summary>Entoure un choix sur lequel on peut déposer ; -1 : aucun.</summary>
+        public void Offer(int i) { for (int n = 0; n < all.Count; n++) if (n == i) all[n].SetResourceReference(BackgroundProperty, "FillHover"); else all[n].ClearValue(BackgroundProperty); }
         void Mark(int i)
         {
             at = i; for (int n = 0; n < all.Count; n++) { AutomationProperties.SetItemStatus(all[n], n == i ? "activé" : "désactivé"); ((TextBlock)all[n].Content).FontWeight = n == i ? FontWeights.SemiBold : FontWeights.Normal; }

@@ -440,7 +440,7 @@ namespace Docks
         }
         // Comme dans l'Explorateur : déplacé sur le même disque, copié ailleurs (Ctrl : toujours copier).
         public static void Draggable(PanelWindow w, Button b, Func<string[]> paths, Func<ImageSource> image, Action<DragDropEffects> dropped) => Draggable(w, b, () => dropped(Dragging.Files(b, paths(), image(), DragDropEffects.Copy | DragDropEffects.Move)));
-        static void Draggable(PanelWindow w, Button b, Action drag)
+        public static void Draggable(PanelWindow w, Button b, Action drag)
         {
             Point? press = null;
             b.PreviewMouseLeftButtonDown += (s, e) => press = e.GetPosition(b);

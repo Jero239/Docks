@@ -44,7 +44,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - **Bouton à symbole** (`Ui.Icon`) : rond au survol. Dans une barre d'outils, ceux qui vont ensemble partagent une gélule (`Ui.Bunch`).
 - **Fermer un élément** (`Ui.Cross`) : petit rond gris avec une croix.
 - **Retour** (`ControlCenter.Page`) : un rond avec le chevron, puis le titre de la page.
-- **Un choix parmi 2 à 6 mots** (`Segments`) : une seule gélule, avec une plaque claire qui glisse. Au-delà, une liste avec une coche bleue à droite (`Ui.Tick`) ; le symbole de la ligne ne change pas.
+- **Un choix parmi 2 à 6 mots** (`Segments`) : une seule gélule, avec une plaque claire qui glisse. Les onglets du menu Démarrer peuvent en avoir plus : un seul mot chacun. Ailleurs, au-delà de 6, une liste avec une coche bleue à droite (`Ui.Tick`) ; le symbole de la ligne ne change pas.
 - **Interrupteur** : à droite de la ligne, bleu quand il est actif, bouton en gélule.
 - **Curseur** : la grosse barre bleue à rond blanc, partout le même.
 - **Barre de défilement** : un rail fin avec un rond à attraper.

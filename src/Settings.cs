@@ -101,6 +101,8 @@ namespace Docks
         public static void Lock() { Current.Locked = !Current.Locked; Save(); }
         /// <summary>Minutes passées dans chaque application, qui s'effacent avec le temps, et le jour où elles ont été comptées.</summary>
         [DataMember(EmitDefaultValue = false)] public Dictionary<string, double> Used; [DataMember(EmitDefaultValue = false)] public int UsedDay;
+        /// <summary>Applications rangées à la main dans une autre catégorie du menu Démarrer.</summary>
+        [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> Kinds;
         /// <summary>Ordre des cases du dock, choisi en les glissant ; null : celui de départ.</summary>
         [DataMember(EmitDefaultValue = false)] public List<string> Order;
         /// <summary>Modes en un clic (Jeu, Travail, Nuit au départ).</summary>
