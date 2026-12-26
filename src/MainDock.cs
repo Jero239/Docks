@@ -564,7 +564,7 @@ namespace Docks
         void Wake() { if (rendering || !placed) return; rendering = true; lastFrame = clock.Elapsed.TotalSeconds; CompositionTarget.Rendering += Frame; }
         void Frame(object s, EventArgs e)
         {
-            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.05, now - lastFrame); lastFrame = now; bool busy = false;
+            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.05, now - lastFrame); if (dt < Anim.Pace) return; lastFrame = now; bool busy = false;
             double Ease(double v, double goal, double speed) { if (!Theme.Motion || Math.Abs(goal - v) < .002) return goal; busy = true; return v + (goal - v) * (1 - Math.Exp(-speed * dt)); }
             zoom = Ease(zoom, S.Zoom > 1.01 && Theme.Motion ? zoomGoal : 0, 22); slide = Ease(slide, slideGoal, 14);
             foreach (var t in tiles.ToList())

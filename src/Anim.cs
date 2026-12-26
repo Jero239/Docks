@@ -16,6 +16,12 @@ namespace Docks
     static class Anim
     {
         public static bool On => Theme.Motion;
+        /// <summary>
+        /// Sur un écran à 144 ou 240 images par seconde, en suivre une sur deux ou trois se voit à peine et demande d'autant moins à la carte graphique :
+        /// chaque image d'une fenêtre transparente est dessinée par elle, relue, puis recomposée avec le flou.
+        /// </summary>
+        public const double Pace = .012;
+        public static void Limit() => Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new FrameworkPropertyMetadata(60));
         /// <summary>Part vite et se pose lentement.</summary>
         public static readonly IEasingFunction Out = Still(new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut });
         /// <summary>Dépasse à peine, puis revient, comme un ressort.</summary>

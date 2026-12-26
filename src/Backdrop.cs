@@ -112,10 +112,11 @@ namespace Docks
             catch (Exception e) { Log.Write("Flou indisponible", e); }
         }
 
+        (double, double, double, double, double)? laid; // Windows refait le flou à chaque changement, même pour rien
         /// <summary>Position du verre, en pixels physiques relatifs à la fenêtre.</summary>
         public void SetShape(double x, double y, double w, double h, double radius)
         {
-            if (visual == null) return;
+            if (visual == null || laid == (x, y, w, h, radius)) return; laid = (x, y, w, h, radius);
             if (mode == Mode.Tight)
                 Native.SetWindowPos(Hwnd, under, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | (under == IntPtr.Zero ? 4u /*NOZORDER*/ : 0));
             else visual.Offset = new Vector3((float)x, (float)y, 0);
@@ -136,7 +137,7 @@ namespace Docks
 
         public void Place(RECT r)
         {
-            area = r;
+            area = r; laid = null;
             if (mode != Mode.Tight) Native.SetWindowPos(Hwnd, under == IntPtr.Zero ? Native.HWND_TOPMOST : under, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         }
 

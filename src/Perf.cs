@@ -80,6 +80,21 @@ namespace Docks
             return (float)(engines.Values.Max() / 100);
         }
 
+        static IntPtr own, ownCounter;
+        /// <summary>Ce que le dock demande lui-même à la carte graphique pour dessiner, de 0 à 1, depuis l'appel d'avant. -1 si le PC ne le dit pas.</summary>
+        public static unsafe float Mine()
+        {
+            if (own == IntPtr.Zero && (PdhOpenQuery(null, IntPtr.Zero, out own) != 0 || PdhAddEnglishCounter(own, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out ownCounter) != 0)) ownCounter = IntPtr.Zero;
+            if (ownCounter == IntPtr.Zero || PdhCollectQueryData(own) != 0) return -1; int size = 0; if (PdhGetFormattedCounterArray(ownCounter, 0x200, ref size, out var n, null) != 0x800007D2 || size == 0) return -1;
+            string me; using (var p = System.Diagnostics.Process.GetCurrentProcess()) me = "pid_" + p.Id + "_"; double most = -1; var buf = new byte[size];
+            fixed (byte* p = buf)
+            {
+                if (PdhGetFormattedCounterArray(ownCounter, 0x200, ref size, out n, p) != 0) return -1;
+                for (int i = 0; i < n; i++) { byte* it = p + i * 24; if (*(uint*)(it + 8) > 1) continue; var name = Marshal.PtrToStringUni(*(IntPtr*)it); if (name.StartsWith(me) && name.EndsWith("engtype_3D")) most = Math.Max(most, *(double*)(it + 16)); }
+            }
+            return (float)(most / 100);
+        }
+
         /// <summary>Température donnée par le pilote, la même que dans le Gestionnaire des tâches. -1 si inconnue.</summary>
         static int Temperature(string luid)
         {

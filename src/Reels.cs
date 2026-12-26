@@ -30,13 +30,15 @@ namespace Docks
         static IntPtr seen; static bool known; static DateTime last = DateTime.MinValue; static HashSet<string> games; static DateTime read;
         /// <summary>Secondes où l'on compte encore comme en jeu : le temps de garder un moment après l'avoir quitté. Les essais le raccourcissent.</summary>
         static readonly int Lasts = int.TryParse(Environment.GetEnvironmentVariable("DOCKS_JEU"), out var n) ? n : 120;
+        /// <summary>L'écran du jeu en cours ; null sans jeu.</summary>
+        public static string Screen => Near ? where : null; static string where;
         public static bool Near => (DateTime.UtcNow - last).TotalSeconds < Lasts;
 
         /// <summary>Appelé chaque seconde.</summary>
         public static void Tick()
         {
             var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero) { Watch(h, false); return; } if (h != seen) { seen = h; known = Known(h); show = Show(h); }
-            bool full = Running.Fullscreen(h); if (known || full) last = DateTime.UtcNow; Watch(h, full);
+            bool full = Running.Fullscreen(h); if (known || full) { last = DateTime.UtcNow; where = System.Windows.Forms.Screen.FromHandle(h).DeviceName; } Watch(h, full);
         }
 
         // ---- Le jeu ouvert, même quand on passe à une autre fenêtre : c'est lui qui fait venir le mode Jeu

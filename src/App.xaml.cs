@@ -23,7 +23,7 @@ namespace Docks
 
         protected override async void OnStartup(StartupEventArgs e)
         {
-            base.OnStartup(e);
+            base.OnStartup(e); Anim.Limit();
             DispatcherUnhandledException += (s, a) => { Log.Write("Erreur", a.Exception); a.Handled = true; if (a.Exception.HResult == Revive.RenderThreadFailure) Revive.Restart("affichage perdu"); };
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, a) => { Log.Write("Erreur de tâche", a.Exception); a.SetObserved(); };
 

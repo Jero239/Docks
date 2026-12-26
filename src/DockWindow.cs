@@ -494,7 +494,7 @@ namespace Docks
             {
                 CheckGame();
             }
-            Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
+            Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); Recorder.Replay.Fast = Playing.Screen; if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && ControlCenter.Has("perf") || Widgets.Busy)) Perf.Sample();
             Widgets.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);
@@ -1086,7 +1086,7 @@ namespace Docks
 
         void Frame(object s, EventArgs e)
         {
-            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.05, now - lastFrame); lastFrame = now;
+            double now = clock.Elapsed.TotalSeconds, dt = Math.Min(.05, now - lastFrame); if (dt < Anim.Pace) return; lastFrame = now;
             bool busy = false;
             double Ease(double v, double goal, double speed)
             {

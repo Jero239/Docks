@@ -31,6 +31,10 @@ namespace Docks
             public static bool On { get; private set; } public static bool Busy => saving != 0;
             /// <summary>Combien de secondes garder.</summary>
             public static volatile int Seconds = 30;
+            /// <summary>L'écran où l'on joue : lui seul est filmé à 60 images par seconde, les autres à 30.</summary>
+            public static volatile string Fast;
+            /// <summary>Un écran immobile n'est repris que douze fois par seconde ; une image complète toutes les 36, trois secondes au plus, pour pouvoir y commencer une vidéo.</summary>
+            const int Calm = 12, Whole = 36;
             /// <summary>Un écran ne peut pas être filmé.</summary>
             public static Action Failed;
             /// <summary>Windows refuse le micro.</summary>
@@ -185,17 +189,17 @@ namespace Docks
                 {
                     var area = What.Bounds; int sw = area.Width & ~1, sh = area.Height & ~1; double fit = Math.Min(1, Math.Min(4096.0 / sw, 2304.0 / sh)); if (way == 0 && fit < 1) throw new NotSupportedException("Écran trop grand pour être confié à la carte graphique");
                     w = (int)(sw * fit) & ~1; h = (int)(sh * fit) & ~1; bool chip = Chip(); fps = way == 0 && chip ? 60 : 30; if (way == 1 && !chip) throw new NotSupportedException("Pas d'encodeur dans la carte graphique");
-                    Gpu gpu = null; Plain plain = null; Encoder to = null; long start = 0, shown = 0; Exception wrong = null;
+                    Gpu gpu = null; Plain plain = null; Encoder to = null; long start = 0, shown = 0, sent = -Second, due = 0; Exception wrong = null;
                     try
                     {
                         if (way == 0) gpu = new Gpu(What.DeviceName, w, h); else plain = new Plain(area, w, h, fit);
                         to = new Encoder(w, h, fps, way < 2, gpu?.Manager ?? IntPtr.Zero, (data, size, at, length) => { try { bool key = Look((byte*)data, size); if (head != null) { film.Add(data, size, start + at, length, key); shown = Now(); } } catch (Exception e) { wrong = e; } });
                         gpu?.Prepare(to.Input); start = shown = Now(); bool said = false; long begun = start;
-                        for (long n = 0; !quit; n++)
+                        while (!quit)
                         {
-                            long at = Now() - start; if (gpu != null) gpu.Send(to.Writer, at, Second / fps, area); else plain.Send(to.Writer, at, Second / fps);
+                            long at = Now() - start; bool must = at - sent >= Second / Calm; if (gpu != null ? gpu.Send(to.Writer, at, Second / fps, area, must) : plain.Send(to.Writer, at, Second / fps, must)) sent = at;
                             if (wrong != null) throw wrong; if (!said && head != null) { said = true; ready(); } if (Now() - shown > 8 * Second && (gpu == null || gpu.Sees)) throw new TimeoutException("L'encodeur ne rend plus d'images");
-                            n = Math.Max(n, (Now() - start) * fps / Second); long wait = (n + 1) * Second / fps - (Now() - start); if (wait > 0) Thread.Sleep((int)(wait / 10000)); // en retard, on saute des images
+                            due = Math.Max(due + Second / (What.DeviceName == Fast ? fps : Math.Min(fps, 30)), Now() - start); long wait = due - (Now() - start); if (wait > 0) Thread.Sleep((int)(wait / 10000)); // en retard, on saute des images
                         }
                     }
                     finally { to?.Dispose(); gpu?.Dispose(); plain?.Dispose(); }
@@ -226,7 +230,9 @@ namespace Docks
                         int video = Plug(writer, t, t), audio = noise.Count > 0 ? Voice(writer) : -1; Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 5))(writer));
                         // Le son du PC et le micro, mélangés par dixièmes de seconde, en même temps que les images.
                         var ears = noise.Select(c => new Ear(c.chunks, from, c.gain)).ToList(); long ended = noise.Select(c => c.chunks[c.chunks.Count - 1].To).Where(x => x > to - Second).DefaultIfEmpty(to).Min(), heard = 0, last = (Math.Min(to, ended) - from) * Rate / Second; var mix = new int[Rate / 10 * 2]; var wave = new short[mix.Length];
-                        foreach (var (all, piece) in Track.Read(parts)) { if (piece.At >= to) break; /* arrivée après l'appui, pendant qu'un autre écran s'écrivait */ Listen((piece.At - from) * Rate / Second + Rate / 2); fixed (byte* p = all) Write(writer, video, (IntPtr)(p + piece.From), piece.Size, piece.At - from, piece.Length, piece.Key); }
+                        // Chaque image dure jusqu'à la suivante : un écran immobile en a donné moins.
+                        (byte[] all, Piece piece) was = default; foreach (var it in Track.Read(parts)) { if (it.piece.At >= to) break; /* arrivée après l'appui, pendant qu'un autre écran s'écrivait */ Show(it.piece.At); was = it; } Show(to);
+                        void Show(long until) { if (was.all == null) return; var i = was.piece; Listen((i.At - from) * Rate / Second + Rate / 2); fixed (byte* p = was.all) Write(writer, video, (IntPtr)(p + i.From), i.Size, i.At - from, Math.Max(1, until - i.At), i.Key); }
                         Listen(last); if (audio >= 0) Write(writer, audio, IntPtr.Zero, 4096 * Block, heard * Second / Rate, 4096L * Second / Rate); // un peu de silence vide l'encodeur
                         void Listen(long until)
                         {
@@ -260,7 +266,7 @@ namespace Docks
             const string H264 = "34363248-0000-0010-8000-00AA00389B71", VideoType = "73646976-0000-0010-8000-00AA00389B71", AudioType = "73647561-0000-0010-8000-00AA00389B71";
             static IntPtr Film(int w, int h, int fps)
             {
-                var t = Type(VideoType, H264); Frame(t, w, h, fps); Set(t, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", (uint)Math.Max(2500000, Math.Min(30000000, (double)w * h * fps * .07))); Set(t, "ad76a80b-2d5c-4e0b-b375-64e520137036", 100); Set(t, "c16eb52b-73a1-476f-8d62-839d6a020652", (uint)fps); return t; // une image complète par seconde
+                var t = Type(VideoType, H264); Frame(t, w, h, fps); Set(t, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", (uint)Math.Max(2500000, Math.Min(30000000, (double)w * h * fps * .07))); Set(t, "ad76a80b-2d5c-4e0b-b375-64e520137036", 100); Set(t, "c16eb52b-73a1-476f-8d62-839d6a020652", Whole); return t;
             }
             static void Frame(IntPtr t, int w, int h, int fps) { Set(t, "e2724bb8-e676-4806-b4b2-a8d6efb44ccd", 2); Pair(t, "1652c33d-d6b2-4012-b834-72030849a37d", (uint)w, (uint)h); Pair(t, "c459a2e8-3d2c-4e44-b132-fee5156c7bb0", (uint)fps, 1); Pair(t, "c6376a1e-8d0a-4027-be45-6d9a0ad39bb6", 1, 1); }
             static int Plug(IntPtr writer, IntPtr to, IntPtr from)
@@ -306,8 +312,8 @@ namespace Docks
                         if (manager != IntPtr.Zero) { var k = new Guid("ec822da2-e1e9-4b29-a0d8-563c719f5269"); Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr, int>)Slot(a, 27))(a, &k, manager)); Set(a, "08b845d8-2b74-4afe-9d53-be16d2d5ae4f", 1); }
                         Check(MFCreateSinkWriterFromMediaSink(sink, a, out Writer));
                         Input = Type(VideoType, manager != IntPtr.Zero ? "00000015-0000-0010-8000-00AA00389B71" /*ARGB32*/ : "00000016-0000-0010-8000-00AA00389B71" /*RGB32*/); Frame(Input, w, h, fps); if (manager == IntPtr.Zero) Set(Input, "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", (uint)w * 4);
-                        // Une image complète par seconde, et jamais d'images dans le désordre.
-                        Check(MFCreateAttributes(out how, 2)); Set(how, "95f31b26-95a4-41aa-9303-246a7fc6eef1", (uint)fps); Set(how, "8d390aac-dc5c-4200-b57f-814d04babab2", 0);
+                        // Une image complète assez souvent, et jamais d'images dans le désordre.
+                        Check(MFCreateAttributes(out how, 2)); Set(how, "95f31b26-95a4-41aa-9303-246a7fc6eef1", Whole); Set(how, "8d390aac-dc5c-4200-b57f-814d04babab2", 0);
                         var plug = (delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, IntPtr, int>)Slot(Writer, 4); int hr = plug(Writer, 0, Input, how); if (hr < 0) { Log.Write($"Dernières secondes : réglages de l'encodeur refusés (0x{hr:X8})"); Check(plug(Writer, 0, Input, IntPtr.Zero)); }
                         Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(Writer, 5))(Writer)); // BeginWriting
                     }
@@ -325,17 +331,20 @@ namespace Docks
 
             class Plain : IDisposable
             {
-                IntPtr dc, screen, dib, old, px; readonly RECT area; readonly int w, h, sw, sh; readonly double fit;
+                IntPtr dc, screen, dib, old, px; byte[] was; readonly RECT area; readonly int w, h, sw, sh; readonly double fit;
                 public Plain(System.Drawing.Rectangle r, int w, int h, double fit)
                 {
                     area = new RECT { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom }; this.w = w; this.h = h; this.fit = fit; sw = r.Width & ~1; sh = r.Height & ~1; screen = GetDC(IntPtr.Zero); dc = CreateCompatibleDC(screen);
                     var info = new BITMAPINFO { size = 40, w = w, h = -h, planes = 1, bits = 32 }; dib = CreateDIBSection(dc, ref info, 0, out px, IntPtr.Zero, 0); if (dib == IntPtr.Zero) { Dispose(); throw new System.ComponentModel.Win32Exception(); }
                     old = SelectObject(dc, dib); if (fit < 1) SetStretchBltMode(dc, 4);
                 }
-                public void Send(IntPtr writer, long at, long length)
+                /// <summary>Faux si l'image, la même que la précédente, n'a pas été envoyée.</summary>
+                public bool Send(IntPtr writer, long at, long length, bool must)
                 {
-                    if (fit < 1) StretchBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, sw, sh, 0xCC0020); else BitBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, 0xCC0020); Cursor(dc, area, fit); GdiFlush(); Write(writer, 0, px, w * h * 4, at, length);
+                    if (fit < 1) StretchBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, sw, sh, 0xCC0020); else BitBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, 0xCC0020); Cursor(dc, area, fit); GdiFlush();
+                    int size = w * h * 4; was = was ?? new byte[size]; fixed (byte* p = was) if (must || memcmp((IntPtr)p, px, (UIntPtr)size) != 0) { Marshal.Copy(px, was, 0, size); Write(writer, 0, px, size, at, length); return true; } return false;
                 }
+                [DllImport("msvcrt", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(IntPtr a, IntPtr b, UIntPtr n);
                 public void Dispose() { if (old != IntPtr.Zero) SelectObject(dc, old); if (dib != IntPtr.Zero) Native.DeleteObject(dib); if (dc != IntPtr.Zero) DeleteDC(dc); if (screen != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screen); old = dib = dc = screen = IntPtr.Zero; }
             }
 
@@ -389,10 +398,11 @@ namespace Docks
                     finally { Free(a); }
                 }
 
-                public void Send(IntPtr writer, long at, long length, System.Drawing.Rectangle area)
+                /// <summary>Faux si rien n'a été envoyé : l'écran n'a pas bougé, ne se voit pas, ou l'encodeur est en retard.</summary>
+                public bool Send(IntPtr writer, long at, long length, System.Drawing.Rectangle area, bool must)
                 {
-                    Fetch(); if (!seen) return; Point(area);
-                    IntPtr sample; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)Slot(pool, 6))(pool, &sample); if (hr == unchecked((int)0xC00D4A3E)) return; Check(hr); // l'encodeur est en retard : cette image est sautée
+                    Fetch(); if (!seen || !Point(area) && !must) return false;
+                    IntPtr sample; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)Slot(pool, 6))(pool, &sample); if (hr == unchecked((int)0xC00D4A3E)) { fresh = true; return false; } Check(hr); // l'encodeur est en retard : cette image est sautée
                     IntPtr buffer = IntPtr.Zero, dx = IntPtr.Zero, to = IntPtr.Zero;
                     try
                     {
@@ -400,7 +410,7 @@ namespace Docks
                         var iid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); uint part; Check(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)Slot(dx, 3))(dx, &iid, &to)); Check(((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)Slot(dx, 4))(dx, &part));
                         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, IntPtr, void>)Slot(context, 46))(context, to, part, 0, 0, 0, pic, 0, IntPtr.Zero); // CopySubresourceRegion
                         uint most; Check(((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)Slot(buffer, 7))(buffer, &most)); Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(buffer, 6))(buffer, most));
-                        Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(sample, 36))(sample, at)); Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(sample, 38))(sample, length)); Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, int>)Slot(writer, 6))(writer, 0, sample));
+                        Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(sample, 36))(sample, at)); Check(((delegate* unmanaged[Stdcall]<IntPtr, long, int>)Slot(sample, 38))(sample, length)); Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, int>)Slot(writer, 6))(writer, 0, sample)); return true;
                     }
                     finally { Free(to); Free(dx); Free(buffer); Free(sample); }
                 }
@@ -421,12 +431,13 @@ namespace Docks
                 void Copy(IntPtr to, IntPtr from) { var box = stackalloc int[6] { 0, 0, 0, w, h, 1 }; ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, int*, void>)Slot(context, 46))(context, to, 0, 0, 0, 0, from, 0, box); }
                 bool drawn;
                 /// <summary>L'image de l'écran n'a pas le curseur : il est ajouté, quand il est là. Dans un jeu qui le cache, ça ne coûte rien.</summary>
-                void Point(System.Drawing.Rectangle area)
+                /// <returns>Vrai si l'image a changé.</returns>
+                bool Point(System.Drawing.Rectangle area)
                 {
-                    var c = new CURSORINFO { size = Marshal.SizeOf<CURSORINFO>() }; bool there = GetCursorInfo(ref c) && (c.flags & 1) != 0 && area.Contains(c.at.X, c.at.Y); bool moved = there && (c.at.X != mouse.X || c.at.Y != mouse.Y); if (!fresh && !moved && there == drawn) return;
-                    Copy(pic, desk); fresh = false; mouse = c.at; drawn = there; if (!there) return;
-                    IntPtr dc; if (((delegate* unmanaged[Stdcall]<IntPtr, int, IntPtr*, int>)Slot(surface, 11))(surface, 0, &dc) < 0) return;
-                    Cursor(dc, new RECT { Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom }, 1); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Slot(surface, 12))(surface, IntPtr.Zero);
+                    var c = new CURSORINFO { size = Marshal.SizeOf<CURSORINFO>() }; bool there = GetCursorInfo(ref c) && (c.flags & 1) != 0 && area.Contains(c.at.X, c.at.Y); bool moved = there && (c.at.X != mouse.X || c.at.Y != mouse.Y); if (!fresh && !moved && there == drawn) return false;
+                    Copy(pic, desk); fresh = false; mouse = c.at; drawn = there; if (!there) return true;
+                    IntPtr dc; if (((delegate* unmanaged[Stdcall]<IntPtr, int, IntPtr*, int>)Slot(surface, 11))(surface, 0, &dc) < 0) return true;
+                    Cursor(dc, new RECT { Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom }, 1); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Slot(surface, 12))(surface, IntPtr.Zero); return true;
                 }
                 public void Dispose()
                 {

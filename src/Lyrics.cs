@@ -276,11 +276,11 @@ namespace Docks
         static bool Still => !Anim.On || Modes.LyricsStyle == 2; static int Depth => Modes.LyricsStyle > 0 ? 2 : level; static bool Rich => !Still && Depth < 2; bool still, rich;
         static void Go(IAnimatable x, DependencyProperty p, double goal, int ms, int delay = 0, IEasingFunction f = null) => Anim.Glide(x, p, goal, Still ? 0 : ms, delay, f);
         TimeSpan spent; DateTime since;
-        /// <summary>Plus d'un demi-cœur pendant cinq secondes, c'est trop pour des paroles.</summary>
-        void Watch()
+        /// <summary>Plus d'un demi-cœur, ou d'un dixième de la carte graphique, pendant cinq secondes, c'est trop pour des paroles.</summary>
+        async void Watch()
         {
             if (level > 0 || chosen) return; var t = DateTime.UtcNow; double s = (t - since).TotalSeconds; if (s < 5) return; TimeSpan used; using (var me = System.Diagnostics.Process.GetCurrentProcess()) used = me.TotalProcessorTime;
-            if (s < 7 && (used - spent).TotalSeconds / s > .5) level = 1; spent = used; since = t;
+            if (s < 7 && (used - spent).TotalSeconds / s > .5) level = 1; spent = used; since = t; if (await Task.Run(Perf.Mine) > .1 && s < 7) level = 1;
         }
 
         Lyrics(DockWindow dock) : base(dock, "Paroles", "lyrics", "lyrics-", Cover + 60)
