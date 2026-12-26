@@ -27,7 +27,7 @@ La **pipette** : un clic sur une couleur copie son code. L'**étagère** garde l
 
 **Mémoire** : *Libérer* demande à Windows de reprendre ce que les programmes gardent sans s'en servir ; rien n'est fermé, et l'application que tu utilises n'est pas touchée. En dessous, les dix applications les plus lourdes : la croix les ferme comme d'habitude (elles peuvent proposer d'enregistrer) ; celles qui restent cachées en mémoire peuvent être forcées.
 
-Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du Mac. Le **crayon**, en bas à gauche, permet de le modifier : glisser un bloc le déplace (les autres lui font de la place), le coin en bas à droite change sa taille (le tirer, ou un clic), le rond « − » l'enlève, et ceux qu'on peut ajouter sont en dessous. *Disposition de départ* remet tout comme au début. Tout est gardé, dans la sauvegarde des réglages aussi.
+Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du Mac. Le **crayon**, en bas à gauche, permet de le modifier : glisser un bloc le déplace (les autres lui font de la place), tirer un de ses côtés ou de ses coins change sa taille, de 1 à 4 cases en largeur comme en hauteur (un simple clic sur le coin en bas à droite passe à la taille suivante), le rond « − » l'enlève, et ceux qu'on peut ajouter sont en dessous. *Disposition de départ* remet tout comme au début. Tout est gardé, dans la sauvegarde des réglages aussi.
 
 | Partie | Ce qu'on y fait |
 | --- | --- |

@@ -187,13 +187,13 @@ namespace Docks
         }
 
         /// <summary>La rangée de boutons du panneau Paramètres.</summary>
-        public static UIElement Row(PanelWindow w, Action<Func<PanelWindow, UIElement>> go)
+        public static UIElement Row(PanelWindow w, Action<Func<PanelWindow, UIElement>> go, bool down)
         {
-            var list = Settings.Current.Modes; var row = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 }; var all = new List<(Mode m, Slab b)>();
+            var list = Settings.Current.Modes; var row = new System.Windows.Controls.Primitives.UniformGrid(); if (down) row.Columns = 1; else row.Rows = 1; var all = new List<(Mode m, Slab b)>();
             foreach (var m in list)
             {
                 int at = row.Children.Count; Slab b = null;
-                b = new Slab(m.Glyph, "Mode " + m.Name, m.Name, "cc-mode-" + at, Pick, false, Metric.Tile - 6) { Margin = new Thickness(at == 0 ? 0 : 3, 0, at == list.Count - 1 ? 0 : 3, 0) }; async void Pick() { var done = Use(Active == m ? null : m); Show(); await done; Show(); }
+                b = new Slab(m.Glyph, "Mode " + m.Name, m.Name, "cc-mode-" + at, Pick, false, Metric.Tile - 6) { Margin = down ? new Thickness(0, at == 0 ? 0 : 3, 0, at == list.Count - 1 ? 0 : 3) : new Thickness(at == 0 ? 0 : 3, 0, at == list.Count - 1 ? 0 : 3, 0) }; async void Pick() { var done = Use(Active == m ? null : m); Show(); await done; Show(); }
                 b.MouseRightButtonUp += (s, e) => { e.Handled = true; go(x => Edit(x, m)); };
                 all.Add((m, b)); row.Children.Add(b);
             }

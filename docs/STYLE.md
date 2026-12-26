@@ -71,4 +71,4 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Le panneau Paramètres
 
-Un quadrillage de 4 cases de 78, espacées de 8 (`Board`). Un petit bloc est un `Slab` : symbole, nom, et tout le bloc coloré quand il est actif. En large : rond coloré, titre, état. Le son et la luminosité sont des barres debout (`Pillar`) qui se remplissent de blanc ; c'est le seul endroit où un curseur n'est pas bleu. Clic droit : le détail.
+Un quadrillage de 4 cases de 78, espacées de 8 (`Board`). Un petit bloc est un `Slab` : symbole, nom, et tout le bloc coloré quand il est actif. En large : rond coloré, titre, état. En grand : le rond en haut à gauche, les mots en bas (`Ui.Corners`). Un bloc doit être beau de 1 × 1 à 4 × 4 cases. Le son et la luminosité sont des barres (`Pillar`), debout ou couchées si le bloc est plus large que haut, qui se remplissent de blanc ; c'est le seul endroit où un curseur n'est pas bleu. Clic droit : le détail.

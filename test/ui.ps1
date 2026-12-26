@@ -327,6 +327,27 @@ Click-Tile 'cc-add-perf'; Start-Sleep 1; Click-Tile 'cc-add-shot'; Start-Sleep 1
 Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 7; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Click-Tile 'settings'; Start-Sleep 2; Check 'gardé après une relance' ((Bloc 'dnd') -eq $avant -and (Tile 'cc-perf') -and -not (Tile 'cc-mixer'))
 $c = Center (Tile 'cc-awake'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1M-clic-droit'; Check 'clic droit : le détail' ([bool](Tile 'cc-back')); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-edit'; Start-Sleep 1; Click-Tile 'cc-reset'; Start-Sleep 1; Click-Tile 'cc-done'; Start-Sleep 1; Check 'la disposition de départ revient' ((Tile 'cc-mixer') -and (Bloc 'music') -eq '2,0 2x2')
+# Chaque côté se tire ; celui d'en face ne bouge pas, et les autres blocs font de la place
+Click-Tile 'cc-edit'; Start-Sleep 1; $haut = (Coin 'net')[1]
+$c = Coin 'bt'; Drag ($c[0] + 3) ($c[1] + 39) ($c[0] - 80) ($c[1] + 39) '1Q-tirer-a-gauche'; "Bluetooth : $(Bloc 'bt')"; Check 'par la gauche' ((Bloc 'bt') -like '1,* 3x1')
+Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'dnd'; Drag ($c[0] + 75) ($c[1] + 39) ($c[0] + 75 + 172) ($c[1] + 39); "Silence : $(Bloc 'dnd')"; Check 'par la droite' ((Bloc 'dnd') -like '0,* 3x1')
+Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'outs'; Drag ($c[0] + 82) ($c[1] + 3) ($c[0] + 82) ($c[1] - 83); "Sortie : $(Bloc 'outs')"; Check 'par le haut' ((Bloc 'outs') -like '2,* 2x2')
+Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'mixer'; Drag ($c[0] + 160) ($c[1] + 161) ($c[0] + 160) ($c[1] + 161 + 172) '1R-tirer-en-bas'; "Mélangeur : $(Bloc 'mixer')"; Check 'par le bas, plus loin que le panneau' ((Bloc 'mixer') -like '0,* 4x4')
+Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'net'; Drag ($c[0] + 158) ($c[1] + 72) ($c[0] + 158 + 86) ($c[1] + 72 + 86) '1S-tirer-le-coin'; "Internet : $(Bloc 'net')"; Check 'par le coin, dans les deux sens' ((Bloc 'net') -eq '0,0 3x2'); Check 'le haut du panneau ne bouge pas' ([math]::Abs((Coin 'net')[1] - $haut) -le 3)
+$l = (Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Panel; $cases = @($l | % { $b = $_; foreach ($x in $b.X..($b.X + $b.W - 1)) { foreach ($y in $b.Y..($b.Y + $b.H - 1)) { "$x,$y" } } }); Check 'toujours rien qui se chevauche' ($cases.Count -eq @($cases | Select-Object -Unique).Count)
+$c = Coin 'net'; Drag ($c[0] + 3) ($c[1] + 80) ($c[0] + 3 + 172) ($c[1] + 80); "Internet : $(Bloc 'net')"; Check 'rétrécir par la gauche garde la droite' ((Bloc 'net') -eq '2,0 1x2')
+Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'sound'; Drag ($c[0] + 39) ($c[1] + 161) ($c[0] + 39) ($c[1] + 70); Check 'le son ne devient pas trop petit' ((Bloc 'sound') -like '* 1x2'); Click-Tile 'cc-done'; Start-Sleep 1
+# Les blocs à toutes les tailles
+function Poser($blocs) {
+  Stop-Process $p; Start-Sleep 1; $f = "$env:APPDATA\Docks\settings.json"; $j = ($blocs | % { $v = $_ -split ' '; '{"H":' + $v[4] + ',"Id":"' + $v[0] + '","W":' + $v[3] + ',"X":' + $v[1] + ',"Y":' + $v[2] + '}' }) -join ','
+  [IO.File]::WriteAllText($f, ([regex]'"Panel":\[[^\]]*\]').Replace([IO.File]::ReadAllText($f), '"Panel":[' + $j + ']')); $script:p = Start-Process $Exe -PassThru; Start-Sleep 6; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; Click-Tile 'settings'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 3
+}
+Poser 'net 0 0 2 2', 'dnd 2 0 2 2', 'screen 0 2 2 1', 'sound 2 2 2 1', 'mic 0 3 2 1', 'dark 2 3 2 2', 'awake 0 4 1 2', 'mute 1 4 1 1', 'outs 1 5 3 1', 'modes 0 6 1 3', 'perf 1 6 3 2', 'bt 1 8 3 1'; Shot '1T-tailles'; Check 'gardées telles quelles' ((Bloc 'modes') -eq '0,6 1x3' -and (Tile 'cc-perf'))
+$r = (Named 'Luminosité').Current.BoundingRectangle; Click-At ([int]($r.X + $r.Width * .6)) ([int]($r.Y + $r.Height / 2)); Start-Sleep 1; $v = (Named 'Luminosité').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value; "Couché : $v"; Shot '1U-couche'; Check 'un curseur couché se règle' ([math]::Abs($v - .6) -lt .03); Regler 'Luminosité' 1
+Poser 'mixer 0 0 4 3', 'screen 0 3 3 2', 'lock 3 3 1 2', 'outs 0 5 2 2', 'modes 2 5 2 2', 'perf 0 7 2 1', 'shot 2 7 2 2', 'pick 0 8 2 1'; Shot '1V-tailles'
+Poser 'mixer 0 0 2 3', 'sound 2 0 2 2', 'modes 2 2 2 3', 'net 0 3 2 3', 'dark 2 5 1 1', 'bt 3 5 1 1', 'perf 0 6 4 3'; Shot '1W-tailles'
+$lect = Lecteur; foreach ($z in '1 1', '2 1', '3 1', '1 2', '2 2', '3 2', '4 2', '2 3', '3 3', '4 3', '4 4') { Poser "music 0 0 $z"; Shot "1X-musique-$($z -replace ' ', 'x')" }; Stop-Process -Id $lect.Id -Force -ErrorAction SilentlyContinue
+Click-Tile 'cc-edit'; Start-Sleep 1; Click-Tile 'cc-reset'; Start-Sleep 1; Click-Tile 'cc-done'; Start-Sleep 1
 Click-Tile 'cc-dark'; Start-Sleep 2; Click-Tile 'cc-edit'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '1N-modifier-sombre'; Click-Tile 'cc-done'; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '1O-sombre'; Click-Tile 'cc-dark'; Start-Sleep 2
 Outside; Start-Sleep 1
 

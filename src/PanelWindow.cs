@@ -129,11 +129,13 @@ namespace Docks
         public void Turn(int left) { other = left; Place(); }
         int? other;
 
+        /// <summary>Le haut reste où il est quand le contenu grandit : pendant qu'on modifie les blocs, rien ne doit bouger sous la souris.</summary>
+        public bool Steady; int top;
         void Place()
         {
             if (hwnd == IntPtr.Zero || ActualWidth < 1) return;
             int w = (int)Math.Ceiling(ActualWidth * scale), h = (int)Math.Ceiling(ActualHeight * scale), m = (int)(8 * scale);
-            var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, centerY - h / 2)) };
+            var r = new RECT { Left = right - w, Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, Steady ? top : centerY - h / 2)) }; top = r.Top;
             if (alone) { r.Left = area.Left + (area.Width - w) / 2; r.Top = area.Top + area.Height / 5; } // au milieu, et sans bouger quand la liste s'allonge
             if (over is (int x, int bottom)) { r.Left = Math.Max(area.Left + m, Math.Min(area.Right - m - w, x - w / 2)); r.Top = Math.Max(area.Top + m, bottom - h); }
             if (corner is POINT c) { r.Left = c.X + w > area.Right - m ? Math.Max(area.Left + m, c.X - w) : c.X; r.Top = Math.Max(area.Top + m, Math.Min(area.Bottom - m - h, c.Y)); }
@@ -216,6 +218,12 @@ namespace Docks
         {
             var b = new Button { Content = Glyph(glyph, size), Style = (Style)Application.Current.Resources["Icon"] };
             AutomationProperties.SetName(b, name); b.Click += (s, e) => click(); return b;
+        }
+        /// <summary>Un grand bloc : le symbole en haut à gauche, les mots en bas.</summary>
+        public static Grid Corners(FrameworkElement sign, FrameworkElement texts)
+        {
+            sign.Width = sign.Height = 52; if (sign is Border b) b.CornerRadius = new CornerRadius(26); sign.HorizontalAlignment = HorizontalAlignment.Left; sign.VerticalAlignment = VerticalAlignment.Top; sign.Margin = new Thickness(0); texts.VerticalAlignment = VerticalAlignment.Bottom; texts.Margin = new Thickness(0);
+            return new Grid { Margin = new Thickness(14), Children = { sign, texts } };
         }
         /// <summary>La petite croix grise qui ferme ou retire un élément.</summary>
         public static Button Cross(string name, Action click)
