@@ -179,7 +179,7 @@ namespace Docks
 
         public Widget(Spot spot, DockWindow dock)
         {
-            Spot = spot; this.dock = dock; Title = "Widget"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
+            Spot = spot; this.dock = dock; Title = "Widget"; WindowStyle = WindowStyle.None; Thin.Dress(this); ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
             Border outer; (outer, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(12)); card.Height = Widgets.Small - 2; Content = outer;
             MouseLeftButtonDown += (s, e) => { Native.GetCursorPos(out var p); grip = p; from = new POINT { X = Area.X, Y = Area.Y }; moved = false; CaptureMouse(); };

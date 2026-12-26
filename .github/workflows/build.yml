@@ -6,22 +6,29 @@ permissions:
   contents: read
 jobs:
   windows:
+    name: windows (${{ matrix.partie }}${{ matrix.version == 'essai' && 'e' || '' }})
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
+        # La version d'essai passe les mêmes essais, quand le message du commit contient « [essai] ».
+        version: ${{ fromJSON(contains(github.event.head_commit.message, '[essai]') && '["normale","essai"]' || '["normale"]') }}
         partie: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - uses: actions/checkout@v4
       - name: Compiler
-        run: dotnet build src/Docks.csproj -c Release
+        shell: pwsh
+        run: |
+          $x = [xml](Get-Content src/Docks.csproj); $v = "$($x.Project.PropertyGroup.Version)".Trim(); $e = "$v." + "$($x.Project.PropertyGroup.Essai)".Trim()
+          if ('${{ matrix.version }}' -eq 'essai') { dotnet build src/Docks.csproj -c Release "-p:Version=$e" } else { dotnet build src/Docks.csproj -c Release; if ($LASTEXITCODE -eq 0 -and '${{ matrix.partie }}' -eq '3') { dotnet build src/Docks.csproj -c Release "-p:Version=$e" -o essai } }
+          exit $LASTEXITCODE
       - name: Compiler une fausse version 99, pour essayer la mise à jour
         if: matrix.partie == 3
-        run: dotnet build src/Docks.csproj -c Release -p:Version=99.0.0 -o maj
+        run: dotnet build src/Docks.csproj -c Release -p:Version=99.0.0${{ matrix.version == 'essai' && '.1' || '' }} -o maj
       - name: Essayer sur un vrai bureau Windows
         shell: pwsh
-        run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie ${{ matrix.partie }} ${{ matrix.partie == 3 && '-Maj maj/Docks.exe' || '' }}
+        run: ./test/ui.ps1 -Exe "$pwd/src/bin/Release/net48/Docks.exe" -Partie ${{ matrix.partie }} ${{ matrix.partie == 3 && '-Maj maj/Docks.exe' || '' }} ${{ matrix.partie == 3 && matrix.version == 'normale' && '-Essai essai/Docks.exe' || '' }}
       - name: Captures dans le journal, celles d'un échec, ou toutes si le message du commit contient « [captures] »
         if: always()
         shell: pwsh
@@ -38,7 +45,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Docks-${{ matrix.partie }}
+          name: Docks-${{ matrix.partie }}${{ matrix.version == 'essai' && 'e' || '' }}
           path: |
             src/bin/Release/net48/Docks.exe
             captures/*.png
@@ -76,3 +83,26 @@ jobs:
           if gh release view "$v" >/dev/null 2>&1; then echo "$v est déjà publiée"; exit 0; fi
           zip -j Docks.zip "$(find essai -name Docks.exe)"
           gh release create "$v" Docks.zip --target "$GITHUB_SHA" --title "Docks ${v#v}" --notes "Télécharge Docks.zip, ou laisse le dock se mettre à jour tout seul."
+
+  # La version d'essai, à part : GitHub ne la compte jamais comme la dernière version, et le dock ne la propose qu'à qui l'a choisie.
+  publier-essai:
+    needs: publier
+    if: contains(github.event.head_commit.message, '[essai]') && contains(github.event.head_commit.message, '[publier]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Docks-1e
+          path: essai
+      - name: Publier si le numéro est nouveau
+        run: |
+          lire() { sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p" src/Docks.csproj; }
+          v="$(lire Version)"; e="$(lire Essai)"; t="v$v-essai.$e"
+          if gh release view "$t" >/dev/null 2>&1; then echo "$t est déjà publiée"; exit 0; fi
+          zip -j Docks.zip "$(find essai -name Docks.exe)"
+          gh release create "$t" Docks.zip --prerelease --target "$GITHUB_SHA" --title "Docks $v Essai $e" --notes "Version d'essai : à choisir dans Réglages › Mise à jour. La version normale reste disponible au même endroit."

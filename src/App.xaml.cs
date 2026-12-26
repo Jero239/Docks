@@ -36,9 +36,15 @@ namespace Docks
             if (e.Args.Contains(Assistant.On_) || e.Args.Contains(Assistant.Off_)) { Shutdown(Assistant.Admin(e.Args)); return; }
 
             bool again = Revive.Asked(e.Args);
-            bool updated = e.Args.Contains("--updated");
+            bool back = e.Args.Contains(Updater.Returned), updated = back || e.Args.Contains("--updated");
+            // L'essai s'est fermé avant qu'on ait dit s'il s'affiche bien, ou on demande à revenir : la version normale reprend sa place.
+            if (Updater.Trial && (e.Args.Contains(Updater.Back) || Updater.Pending && !updated && !again))
+            {
+                foreach (var p in System.Diagnostics.Process.GetProcessesByName("Docks")) using (p) if (p.Id != System.Diagnostics.Process.GetCurrentProcess().Id) try { p.Kill(); p.WaitForExit(5000); } catch (Exception x) { Log.Write("Fermeture de la version d'essai", x); }
+                if (Updater.ToNormal(true) || Updater.ToNormal()) { Shutdown(); return; }
+            }
             if (!again && Updater.Better() is string better)
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better, updated ? "--updated" : "") { UseShellExecute = false }).Dispose(); Shutdown(); return; }
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(better, back ? Updater.Returned : updated ? "--updated" : "") { UseShellExecute = false }).Dispose(); Shutdown(); return; }
                 catch (Exception x) { Log.Write("Lancement de la copie la plus récente", x); }
 
             single = new Mutex(true, "Docks.SingleInstance", out var first);
@@ -55,10 +61,11 @@ namespace Docks
             dock = new DockWindow(updated);
             dock.Show();
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(MouseBattery.Start));
-            _ = Assistant.Begin(); Revive.Watch(); if (again) Revive.Resume(e.Args);
+            _ = System.Threading.Tasks.Task.Run(Updater.Safety); _ = Assistant.Begin(); Revive.Watch(); if (again) Revive.Resume(e.Args);
             if (updated)
             {
-                dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"La version {Updater.Current.ToString(3)} est installée.");
+                if (Updater.Trial && Updater.Pending) TrialCard.Ask(dock);
+                else dock.Notify(() => Toast.Badge("\uE73E", "Green"), back ? "Version normale remise" : "Docks est à jour", $"La version {Updater.Say(Updater.Current)} est installée.");
             }
             SystemEvents.UserPreferenceChanged += (s, a) =>
             {

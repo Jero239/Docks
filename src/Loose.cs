@@ -42,7 +42,7 @@ namespace Docks
 
         Loose()
         {
-            Title = "Étagère"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13; AllowDrop = true;
+            Title = "Étagère"; WindowStyle = WindowStyle.None; Thin.Dress(this); Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "loose-tray"); AutomationProperties.SetName(this, "Étagère"); new WindowInteropHelper(this).Owner = backdrop.Hwnd;
 
             Button Small(string glyph, string name, string id, Action run) { var b = Ui.Icon(glyph, name, run, 12); b.Width = 28; b.MinHeight = 28; AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, System.Windows.Controls.Dock.Right); return b; }

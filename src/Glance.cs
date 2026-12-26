@@ -121,7 +121,7 @@ namespace Docks
 
         public Viewer(WinForms.Screen s)
         {
-            screen = s; Title = "Coup d'œil"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; UseLayoutRounding = true;
+            screen = s; Title = "Coup d'œil"; WindowStyle = WindowStyle.None; Thin.Dress(this); Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; UseLayoutRounding = true;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "glance");
             name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(10, 0, 12, 0); AutomationProperties.SetAutomationId(name, "glance-name");
             var go = Ui.Pill("Ouvrir", () => { var p = path; Glance.Close(); Shell.Open(p); }); go.VerticalAlignment = VerticalAlignment.Center; go.Margin = new Thickness(0, 0, 9, 0); go.Focusable = false; AutomationProperties.SetAutomationId(go, "glance-open");

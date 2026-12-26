@@ -142,6 +142,8 @@ Sur la pochette, partout où elle se montre (dock, Paramètres, petit lecteur, w
 
 **Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
+**Version d'essai** : *Réglages › Mise à jour › Version* passe de la version normale à celle d'essai, et inversement, avec les mêmes réglages. L'essai contient ce qui n'est pas encore sûr ; en ce moment, des fenêtres transparentes que Windows compose directement, sans recopier chaque image. Après l'installation, le dock demande si tout s'affiche bien : sans réponse au bout de 45 secondes, la version normale revient toute seule. Elle reste sur le PC, avec un raccourci *Docks, version normale* dans le menu Démarrer de Windows.
+
 Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. La touche `Windows` fait venir les docks par-dessus, avec leur menu Démarrer ; `Windows` à nouveau, `Échap` ou un clic dans le jeu les renvoie. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 
 ## Batterie de la souris
@@ -157,6 +159,8 @@ dotnet build src/Docks.csproj -c Release
 ```
 
 Augmente `Version` dans `src/Docks.csproj` à chaque version livrée, sinon la mise à jour ne la proposera pas.
+
+La version d'essai est compilée du même code avec `-p:Version=X.Y.Z.N`, où `N` est `Essai` dans `src/Docks.csproj` ; `Updater.Trial` y est vrai. `[essai]` dans le message d'un commit lui fait passer tous les essais, et `[publier]` en plus la publie à part (`vX.Y.Z-essai.N`).
 
 `test/ui.ps1` lance le dock sur un vrai bureau Windows, ouvre chaque panneau, teste le glisser-déposer et prend des captures. GitHub Actions le fait à chaque envoi.
 

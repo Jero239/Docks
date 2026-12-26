@@ -139,7 +139,7 @@ namespace Docks
         Editor(string file)
         {
             path = file; paper = new Paper(Shots.Load(file)); Rename();
-            Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; MinWidth = 860; MinHeight = 440; ShowActivated = true; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, "editor");
+            Title = "Docks"; WindowStyle = WindowStyle.None; Thin.Dress(this); MinWidth = 860; MinHeight = 440; ShowActivated = true; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, "editor");
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
 
             var bar = new Border { Padding = new Thickness(12, 2, 12, 8), BorderThickness = new Thickness(0, 0, 0, 1) }; bar.SetResourceReference(Border.BorderBrushProperty, "Sep");

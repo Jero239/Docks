@@ -22,7 +22,7 @@ namespace Docks
 
         protected Card(string id, string name, Thickness padding)
         {
-            Title = name; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
+            Title = name; WindowStyle = WindowStyle.None; Thin.Dress(this); Topmost = true;
             ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight;
             SetResourceReference(FontFamilyProperty, "Font");
             AutomationProperties.SetAutomationId(this, id); AutomationProperties.SetName(this, name);

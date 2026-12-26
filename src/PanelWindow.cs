@@ -61,7 +61,7 @@ namespace Docks
         public PanelWindow() : this(false)
         {
             backdrop = new Backdrop();
-            Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; Topmost = true;
+            Title = "Docks"; WindowStyle = WindowStyle.None; Thin.Dress(this); Topmost = true;
             ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13;
             SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg");
             (rim, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(Metric.Gap)); Content = rim;
@@ -159,7 +159,7 @@ namespace Docks
         {
             if (ended) return;
             // On glisse encore quelque chose qui en vient : fermée pour de bon, elle ne dirait plus quand le déposer. Elle reste, invisible.
-            if (hold) { BeginAnimation(OpacityProperty, null); Opacity = 0; backdrop.Show(false); Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TRANSPARENT); return; }
+            if (hold) { BeginAnimation(OpacityProperty, null); Opacity = 0; string none = null; Thin.Cut(hwnd, ref none); backdrop.Show(false); Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_TRANSPARENT); return; }
             ended = true; leaving.Remove(this); backdrop.Show(false); Close(); backdrop.Dispose(); }
         /// <summary>Avant une capture : rien ne doit être encore en train de s'effacer.</summary>
         public static void Vanish() { foreach (var p in leaving.ToArray()) p.End(); }

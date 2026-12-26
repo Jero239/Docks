@@ -1,7 +1,7 @@
 ﻿# Lance le dock sur un vrai Windows, ouvre chaque panneau, prend des captures et échoue si le journal contient une erreur.
 # -Partie 1 : panneau Paramètres et réglages ; 2 : applications et favoris ; 3 : notifications, jeu, raccourci, musique, mise à jour ; 4 : notifications de Windows, page Alléger Windows ; 5 : captures d'écran ; 6 : presse-papiers, couleur et texte ; 7 : barre de Windows et aperçus ; 8 : modes et étagère ; 9 : vidéo ; 0 : tout.
-# -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour.
-param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj)
+# -Maj : un Docks.exe de numéro plus élevé, pour essayer la mise à jour. -Essai : la version d'essai, pour passer de l'une à l'autre.
+param([string]$Exe, [string]$Out = "captures", [int]$Partie = 0, [string]$Maj, [string]$Essai)
 if ($Partie -in 0, 5, 9, 12, 23) { $env:DOCKS_VIGNETTES = 600 } # elles attendent la fin des essais ; leur départ s'essaie à part
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -43,8 +43,8 @@ function Online($tag, $url, $sha) {
   $x = [object[]]@([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($j)).PSObject.BaseObject, [Version]'1.1.0.0', $null, $null, $null); [int]$up.GetMethod('Parse', $np_).Invoke($null, $x)
 }
 $u0 = 'https://github.com/jero239/docks/releases/download/v1.2.0/Docks.zip'; $s0 = 'sha256:' + '0' * 64
-$got = (Online 'v1.2.0' $u0 $s0), (Online 'v1.1.0' $u0 $s0), (Online 'v1.2.0' 'https://exemple.com/Docks.zip' $s0), (Online 'v1.2.0' $u0 ''), (Online 'nightly' $u0 $s0)
-if (($got -join '') -ne '10000') { throw "Versions en ligne : $($got -join '')" }
+$got = (Online 'v1.2.0' $u0 $s0), (Online 'v1.1.0' $u0 $s0), (Online 'v1.2.0' 'https://exemple.com/Docks.zip' $s0), (Online 'v1.2.0' $u0 ''), (Online 'nightly' $u0 $s0), (Online 'v1.1.0-essai.2' $u0 $s0)
+if (($got -join '') -ne '100001') { throw "Versions en ligne : $($got -join '')" }
 $src = "$env:TEMP\source.zip"; Set-Content $src 'essai'; $h = (Get-FileHash $src).Hash; $dn = $up.GetMethod('Download', $np_)
 $dn.Invoke($null, [object[]]@("file:///$($src -replace '\\', '/')", $h, "$env:TEMP\recu.zip")); $bad = $false
 try { $dn.Invoke($null, [object[]]@("file:///$($src -replace '\\', '/')", ('0' * 64), "$env:TEMP\recu.zip")) } catch { $bad = $true }
@@ -1264,6 +1264,19 @@ if ($Maj) {
   # Mise à jour d'une copie ouverte depuis le zip : elle s'installe à la place fixe
   Stop-Process -Name Docks; Start-Sleep 1; Remove-Item 'HKCU:\Software\Docks' -Recurse; Remove-Item (Split-Path $fixe) -Recurse; Start-Process "$z\Docks.exe" '--updated'; Start-Sleep 9; $p = Get-Process Docks | Select-Object -First 1; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
   Check 'mise à jour depuis le zip : tourne à la place fixe' ($p.Path -eq $fixe -and (Tile 'settings')); Check 'et sera la bonne la prochaine fois' ((Get-ItemProperty 'HKCU:\Software\Docks').Exe -eq $fixe)
+  if ($Essai) {
+    # De la version normale à celle d'essai, et tous les chemins du retour
+    $env:DOCKS_ESSAI_FICHIER = (Resolve-Path $Essai).Path; $secours = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Docks, version normale.lnk"; $cote = "$env:APPDATA\Docks\normale.exe"
+    function Numero { $script:p.MainModule.FileVersionInfo.FileVersion }
+    function Rejoindre($vieux) { foreach ($i in 1..60) { $n = Get-Process Docks -ErrorAction SilentlyContinue | ? { $_.Id -ne $vieux } | Select-Object -First 1; if ($n) { break }; Start-Sleep -Milliseconds 500 }; Start-Sleep 9; $script:p = Get-Process Docks | Select-Object -First 1; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id; "Tourne : $(Numero), $(@(Get-Process Docks).Count) fois" | Out-Host }
+    function Vers($id) { $v = $p.Id; Ouvrir 'update'; Start-Sleep 1; Shot "S88-version-$id"; Click-Tile "set-$id"; Rejoindre $v }
+    $av = Numero; Stop-Process -Name Docks; Start-Sleep 1; Relancer $fixe
+    Vers 'essai'; Shot 'S88-essai-question'; Check 'la version d''essai tourne à la même place' ((Numero) -like '*.1' -and $p.Path -eq $fixe); Check 'et demande si tout s''affiche bien' ([bool](Tile 'trial-keep')); Click-Tile 'trial-keep'; Start-Sleep 2; Check 'gardée : la question s''en va' (-not (Tile 'trial-keep')); Check 'la version normale reste de côté' ((Test-Path $cote) -and (Test-Path $secours))
+    Relancer $fixe; Check 'elle reste au lancement suivant' ((Numero) -like '*.1' -and -not (Tile 'trial-keep')); Vers 'normale'; Check 'la version normale revient' ((Numero) -eq $av -and [bool](Tile 'settings')); Check 'et le dit' (Wait-Toast 'Version normale remise*'); Check 'sans rien laisser' (-not (Test-Path $cote) -and -not (Test-Path $secours))
+    Vers 'essai'; Check 'de nouveau l''essai' ((Numero) -like '*.1'); $v = $p.Id; Relancer $fixe; if ((Numero) -ne $av) { Rejoindre $v }; Check 'fermée sans réponse : la version normale revient au lancement' ((Numero) -eq $av)
+    Vers 'essai'; $v = $p.Id; Start-Sleep 38; Rejoindre $v; Check 'sans réponse : la version normale revient toute seule' ((Numero) -eq $av -and [bool](Tile 'settings'))
+    Vers 'essai'; Click-Tile 'trial-keep'; Start-Sleep 1; $v = $p.Id; Start-Process $secours; Rejoindre $v; Check 'le raccourci de secours la remet aussi' ((Numero) -eq $av -and @(Get-Process Docks).Count -eq 1); $env:DOCKS_ESSAI_FICHIER = $null
+  }
 }
 
 }

@@ -281,7 +281,9 @@ namespace Docks
 
         UIElement Update()
         {
-            var b = Ui.Pill("Rechercher une mise à jour", () => Task.Run(() => dock.LookForUpdate(true)), "Accent"); b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(b, "set-check"); return Group(null, Line3("Docks " + Updater.Current.ToString(3), null, b));
+            var b = Ui.Pill("Rechercher une mise à jour", () => Task.Run(() => dock.LookForUpdate(true)), "Accent"); b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(b, "set-check");             // En remplaçant l'autre, chacune garde les mêmes réglages.
+            var which = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Focusable = false }; void Show() => which.Content = new Segments(new[] { "Normale", "Essai" }, Updater.Trial ? 1 : 0, async i => { if (i == 1 == Updater.Trial) return; IsEnabled = false; if (!await dock.Switch(i == 1)) { IsEnabled = true; Show(); } }, n => (n, "set-" + n.ToLower())); Show();
+            return Group(null, Line3("Docks " + Updater.Say(Updater.Current), null, b), Line3("Version", null, which));
         }
     }
 }

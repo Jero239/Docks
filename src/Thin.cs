@@ -14,7 +14,7 @@ namespace Docks
     /// </summary>
     static class Thin
     {
-        public static readonly bool On = Updater.Current.Revision > 0 || Environment.GetEnvironmentVariable("DOCKS_ESSAI") == "1";
+        public static readonly bool On = Updater.Trial || Environment.GetEnvironmentVariable("DOCKS_ESSAI") == "1";
 
         /// <summary>À appeler dans le constructeur, à la place d'AllowsTransparency.</summary>
         public static void Dress(Window w)

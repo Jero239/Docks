@@ -823,10 +823,18 @@ namespace Docks
                 if (found && (answer || told != Updater.Ready))
                 {
                     told = Updater.Ready;
-                    Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {told.ToString(3)} est " + (Updater.Online ? "disponible" : "dans tes téléchargements") + ". Clique pour l'installer.", InstallUpdate);
+                    Notify(() => Toast.Badge("\uE896", "Green"), "Nouvelle version de Docks", $"La version {Updater.Say(told)} est " + (Updater.Online ? "disponible" : "dans tes téléchargements") + ". Clique pour l'installer.", InstallUpdate);
                 }
-                else if (!found && answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Current.ToString(3)}. Aucune version plus récente trouvée.", keep: false);
+                else if (!found && answer) Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"Version {Updater.Say(Updater.Current)}. Aucune version plus récente trouvée.", keep: false);
             }));
+        }
+        /// <summary>Passe de la version normale à celle d'essai, ou l'inverse : le dock se relance.</summary>
+        public async System.Threading.Tasks.Task<bool> Switch(bool trial)
+        {
+            Settings.Save(); bool none = false; if (await System.Threading.Tasks.Task.Run(() => trial ? Updater.ToTrial(out none) : Updater.ToNormal())) { Quit(); return true; }
+            if (none) Notify(() => Toast.Badge("\uE73E", "Green"), "Pas de version d'essai", "Aucune n'est disponible pour l'instant.", keep: false);
+            else Notify(() => Toast.Badge("\uE783", "Red"), "Changement impossible", "Vérifie la connexion internet, puis réessaie.", keep: false);
+            return false;
         }
         async void InstallUpdate()
         {

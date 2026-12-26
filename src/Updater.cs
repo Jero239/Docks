@@ -21,6 +21,9 @@ namespace Docks
     {
         static readonly string Exe = Assembly.GetExecutingAssembly().Location, Temp = Path.Combine(Log.Dir, "maj");
         public static readonly Version Current = Assembly.GetExecutingAssembly().GetName().Version;
+        /// <summary>Une version d'essai porte le numéro de la version normale dont elle part, suivi du sien : 1.43.1.2 est « 1.43.1 Essai 2 ».</summary>
+        public static bool Trial => Current.Revision > 0;
+        public static string Say(Version v) => v.ToString(3) + (v.Revision > 0 ? " Essai " + v.Revision : "");
         /// <summary>La version prête à être installée, ou null.</summary>
         public static Version Ready { get; private set; }
         /// <summary>Vrai si cette version reste à télécharger.</summary>
@@ -58,10 +61,14 @@ namespace Docks
         {
             try
             {
-                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); var l = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Docks.lnk"));
-                l.TargetPath = Exe; l.WorkingDirectory = Path.GetDirectoryName(Exe); l.Save();
+                Link(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Docks.lnk"), "");
             }
             catch (Exception e) { Log.Write("Raccourci du menu Démarrer", e); }
+        }
+        static void Link(string file, string args)
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); var l = shell.CreateShortcut(file);
+            l.TargetPath = Exe; l.Arguments = args; l.WorkingDirectory = Path.GetDirectoryName(Exe); l.Save();
         }
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         static Version VersionOf(string exe)
@@ -86,7 +93,7 @@ namespace Docks
                 foreach (var f in new DirectoryInfo(dir).GetFiles("Docks*").Where(f => Concerns(f.Name)).OrderByDescending(f => f.LastWriteTimeUtc).Take(6))
                 {
                     var copy = Path.Combine(Temp, i++ + ".exe");
-                    try { if (Extract(f.FullName, copy)) { var a = AssemblyName.GetAssemblyName(copy); if (a.Name == "Docks" && a.Version > (best ?? Current)) { best = a.Version; file = copy; } } }
+                    try { if (Extract(f.FullName, copy)) { var a = AssemblyName.GetAssemblyName(copy); if (a.Name == "Docks" && a.Version > (best ?? Current) && Trial == a.Version.Revision > 0) { best = a.Version; file = copy; } } }
                     catch (Exception e) when (e is IOException || e is InvalidDataException || e is BadImageFormatException || e is UnauthorizedAccessException) { /* incomplet, ou un autre fichier du même nom */ }
                 }
             }
@@ -97,16 +104,19 @@ namespace Docks
 
         // ---- Versions publiées sur GitHub
         const string Repo = "jero239/docks";
-        [DataContract] class Release { [DataMember] public string tag_name = null; [DataMember] public Asset[] assets = null; }
+        [DataContract] class Release { [DataMember] public string tag_name = null; [DataMember] public bool prerelease = false; [DataMember] public Asset[] assets = null; }
         [DataContract] class Asset { [DataMember] public string name = null, browser_download_url = null, digest = null; }
 
         /// <summary>Lit la réponse de GitHub. Vrai si elle annonce une version plus récente que « than », avec son empreinte.</summary>
         static bool Parse(Stream json, Version than, out Version v, out string url, out string sha)
         {
+            return Read((Release)new DataContractJsonSerializer(typeof(Release)).ReadObject(json), than, out v, out url, out sha);
+        }
+        static bool Read(Release r, Version than, out Version v, out string url, out string sha)
+        {
             v = null; url = sha = null;
-            var r = (Release)new DataContractJsonSerializer(typeof(Release)).ReadObject(json);
             var a = r?.assets?.FirstOrDefault(x => x.name == "Docks.zip");
-            if (a?.digest == null || !a.digest.StartsWith("sha256:") || !Version.TryParse((r.tag_name ?? "").TrimStart('v') + ".0", out v) || v <= than) return false;
+            if (a?.digest == null || !a.digest.StartsWith("sha256:") || !Version.TryParse((r.tag_name ?? "").TrimStart('v') is var n && n.Contains("-essai.") ? n.Replace("-essai.", ".") : n + ".0", out v) || v <= than) return false;
             if (a.browser_download_url?.StartsWith("https://github.com/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase) != true) return false;
             url = a.browser_download_url; sha = a.digest.Substring(7); return true;
         }
@@ -114,15 +124,68 @@ namespace Docks
         /// <summary>À appeler après Find. Sans internet, ou tant que le dépôt est privé, ne trouve simplement rien.</summary>
         public static bool FindOnline()
         {
-            try
-            {
-                var q = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Repo + "/releases/latest"); q.UserAgent = "Docks"; q.Timeout = 15000;
-                using (var a = q.GetResponse()) using (var s = a.GetResponseStream())
-                    if (Parse(s, Ready ?? Current, out var v, out var url, out var sha)) { Ready = v; link = url; digest = sha; }
-            }
+            try { if (Trial) Newest(Ready ?? Current); else Latest(Ready ?? Current); }
             catch (WebException) { }
             catch (Exception e) { Log.Write("Recherche d'une version en ligne", e); }
             return Ready != null;
+        }
+        static T Ask<T>(string what, Func<Stream, T> read)
+        {
+            var q = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + Repo + "/releases" + what); q.UserAgent = "Docks"; q.Timeout = 15000;
+            using (var a = q.GetResponse()) using (var s = a.GetResponseStream()) return read(s);
+        }
+        static void Take(Version v, string url, string sha) { Ready = v; link = url; digest = sha; }
+        /// <summary>La dernière version normale : GitHub n'y compte jamais celles d'essai.</summary>
+        static bool Latest(Version than) => Ask("/latest", s => { if (!Parse(s, than, out var v, out var url, out var sha)) return false; Take(v, url, sha); return true; });
+        /// <summary>La plus récente des versions d'essai.</summary>
+        static bool Newest(Version than) => Ask("?per_page=30", s =>
+        {
+            bool found = false; foreach (var r in (Release[])new DataContractJsonSerializer(typeof(Release[])).ReadObject(s)) if (r.prerelease && Read(r, than, out var v, out var url, out var sha)) { Take(v, url, sha); than = v; found = true; }
+            return found;
+        });
+
+        // ---- Version normale ou version d'essai
+
+        /// <summary>La version normale, gardée sur le PC tant qu'on essaie l'autre.</summary>
+        static readonly string Kept = Path.Combine(Log.Dir, "normale.exe");
+        static readonly string Rescue = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Docks, version normale.lnk");
+        public const string Back = "--normale", Returned = "--retour";
+
+        /// <summary>Passe à la version d'essai : l'ancienne reste de côté. Faux s'il n'y en a pas, ou si le téléchargement échoue.</summary>
+        /// <param name="none">Aucune version d'essai n'est publiée.</param>
+        public static bool ToTrial(out bool none)
+        {
+            none = false;
+            try
+            {
+                var local = Environment.GetEnvironmentVariable("DOCKS_ESSAI_FICHIER"); // pour les essais, sans internet
+                if (local != null) { readyFile = local; link = null; } else { if (!Newest(new Version(0, 0))) { none = true; return false; } if (!Fetch()) return false; }
+                File.Copy(Exe, Kept, true); Pending = true; if (Install()) return true; Pending = false; return false;
+            }
+            catch (WebException) { return false; }
+            catch (Exception e) { Pending = false; Log.Write("Passage à la version d'essai", e); return false; }
+        }
+        /// <summary>Remet la version normale : la dernière publiée, ou celle gardée de côté si elle est aussi récente ou sans internet.</summary>
+        public static bool ToNormal(bool offline = false)
+        {
+            try
+            {
+                var kept = VersionOf(Kept); bool online = false; if (!offline) try { online = Latest(kept ?? new Version(0, 0)) && Fetch(); } catch (WebException) { }
+                if (!online) { if (kept == null) return false; readyFile = Kept; link = null; }
+                if (!Install(Returned)) return false; Pending = false; return true;
+            }
+            catch (Exception e) { Log.Write("Retour à la version normale", e); return false; }
+        }
+        /// <summary>La version d'essai vient d'être installée et personne n'a encore dit qu'elle s'affiche bien.</summary>
+        public static bool Pending
+        {
+            get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Docks")) return k?.GetValue("Trial") != null; }
+            set { using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Docks")) if (value) k.SetValue("Trial", 1); else k.DeleteValue("Trial", false); }
+        }
+        /// <summary>Tant que l'essai tourne, le menu Démarrer de Windows garde de quoi revenir, même si le dock ne s'affiche plus.</summary>
+        public static void Safety()
+        {
+            try { if (Trial) Link(Rescue, Back); else { File.Delete(Rescue); File.Delete(Kept); Pending = false; } } catch (Exception e) { Log.Write("Raccourci de la version normale", e); }
         }
 
         /// <summary>Télécharge la version annoncée si besoin, et vérifie que c'est bien elle.</summary>
@@ -158,7 +221,7 @@ namespace Docks
         }
 
         /// <summary>Met la nouvelle version à la place de celle-ci et la lance. L'ancienne est remise en cas d'échec.</summary>
-        public static bool Install()
+        public static bool Install(string say = "--updated")
         {
             var old = Exe + ".old"; bool moved = false;
             try
@@ -166,7 +229,7 @@ namespace Docks
                 if (readyFile == null) return false;
                 File.Delete(old); File.Move(Exe, old); moved = true; // Windows laisse renommer un programme qui tourne
                 File.Copy(readyFile, Exe);
-                Process.Start(new ProcessStartInfo(Exe, "--updated") { UseShellExecute = false }).Dispose();
+                Process.Start(new ProcessStartInfo(Exe, say) { UseShellExecute = false }).Dispose();
                 return true;
             }
             catch (Exception e)
