@@ -189,7 +189,7 @@ namespace Docks
                 {
                     var area = What.Bounds; int sw = area.Width & ~1, sh = area.Height & ~1; double fit = Math.Min(1, Math.Min(4096.0 / sw, 2304.0 / sh)); if (way == 0 && fit < 1) throw new NotSupportedException("Écran trop grand pour être confié à la carte graphique");
                     w = (int)(sw * fit) & ~1; h = (int)(sh * fit) & ~1; bool chip = Chip(); fps = way == 0 && chip ? 60 : 30; if (way == 1 && !chip) throw new NotSupportedException("Pas d'encodeur dans la carte graphique");
-                    Gpu gpu = null; Plain plain = null; Encoder to = null; long start = 0, shown = 0, sent = -Second, due = 0; Exception wrong = null;
+                    Gpu gpu = null; Plain plain = null; Encoder to = null; long start = 0, shown = 0, sent = -Second, due = 0, moved = 0; Exception wrong = null;
                     try
                     {
                         if (way == 0) gpu = new Gpu(What.DeviceName, w, h); else plain = new Plain(area, w, h, fit);
@@ -197,9 +197,9 @@ namespace Docks
                         gpu?.Prepare(to.Input); start = shown = Now(); bool said = false; long begun = start;
                         while (!quit)
                         {
-                            long at = Now() - start; bool must = at - sent >= Second / Calm; if (gpu != null ? gpu.Send(to.Writer, at, Second / fps, area, must) : plain.Send(to.Writer, at, Second / fps, must)) sent = at;
+                            long at = Now() - start; bool must = at - sent >= Second / Calm; if (gpu != null ? gpu.Send(to.Writer, at, Second / fps, area, must) : plain.Send(to.Writer, at, Second / fps, must)) sent = at; if (gpu != null || plain.Moved) moved = at;
                             if (wrong != null) throw wrong; if (!said && head != null) { said = true; ready(); } if (Now() - shown > 8 * Second && (gpu == null || gpu.Sees)) throw new TimeoutException("L'encodeur ne rend plus d'images");
-                            due = Math.Max(due + Second / (What.DeviceName == Fast ? fps : Math.Min(fps, 30)), Now() - start); long wait = due - (Now() - start); if (wait > 0) Thread.Sleep((int)(wait / 10000)); // en retard, on saute des images
+                            due = Math.Max(due + Second / (at - moved > Second ? Calm : What.DeviceName == Fast ? fps : Math.Min(fps, 30)) /*copier l'écran pour voir que rien n'a bougé coûte aussi*/, Now() - start); long wait = due - (Now() - start); if (wait > 0) Thread.Sleep((int)(wait / 10000)); // en retard, on saute des images
                         }
                     }
                     finally { to?.Dispose(); gpu?.Dispose(); plain?.Dispose(); }
@@ -245,6 +245,7 @@ namespace Docks
                             }
                         }
                         Check(((delegate* unmanaged[Stdcall]<IntPtr, int>)Slot(writer, 11))(writer)); done = true; // Finalize
+                        Log.Write($"Dernières secondes, écran {What.Item3} : {parts.Sum(c => c.Pieces.Count)} images pour {(to - from) / Second} s");
                         return new Movie { Path = path, Poster = Poster(), Length = TimeSpan.FromTicks(to - from) };
                     }
                     finally { Free(t); Free(writer); Free(a); MFShutdown(); if (!done) try { File.Delete(path); } catch (Exception e) { Log.Write("Dernières secondes : fichier incomplet", e); } }
@@ -331,7 +332,7 @@ namespace Docks
 
             class Plain : IDisposable
             {
-                IntPtr dc, screen, dib, old, px; byte[] was; readonly RECT area; readonly int w, h, sw, sh; readonly double fit;
+                IntPtr dc, screen, dib, old, px; byte[] was; public bool Moved; readonly RECT area; readonly int w, h, sw, sh; readonly double fit;
                 public Plain(System.Drawing.Rectangle r, int w, int h, double fit)
                 {
                     area = new RECT { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom }; this.w = w; this.h = h; this.fit = fit; sw = r.Width & ~1; sh = r.Height & ~1; screen = GetDC(IntPtr.Zero); dc = CreateCompatibleDC(screen);
@@ -342,7 +343,7 @@ namespace Docks
                 public bool Send(IntPtr writer, long at, long length, bool must)
                 {
                     if (fit < 1) StretchBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, sw, sh, 0xCC0020); else BitBlt(dc, 0, 0, w, h, screen, area.Left, area.Top, 0xCC0020); Cursor(dc, area, fit); GdiFlush();
-                    int size = w * h * 4; was = was ?? new byte[size]; fixed (byte* p = was) if (must || memcmp((IntPtr)p, px, (UIntPtr)size) != 0) { Marshal.Copy(px, was, 0, size); Write(writer, 0, px, size, at, length); return true; } return false;
+                    int size = w * h * 4; was = was ?? new byte[size]; fixed (byte* p = was) Moved = memcmp((IntPtr)p, px, (UIntPtr)size) != 0; if (Moved || must) { Marshal.Copy(px, was, 0, size); Write(writer, 0, px, size, at, length); return true; } return false;
                 }
                 [DllImport("msvcrt", CallingConvention = CallingConvention.Cdecl)] static extern int memcmp(IntPtr a, IntPtr b, UIntPtr n);
                 public void Dispose() { if (old != IntPtr.Zero) SelectObject(dc, old); if (dib != IntPtr.Zero) Native.DeleteObject(dib); if (dc != IntPtr.Zero) DeleteDC(dc); if (screen != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screen); old = dib = dc = screen = IntPtr.Zero; }
