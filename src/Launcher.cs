@@ -25,8 +25,8 @@ namespace Docks
 
         static UIElement Home(PanelWindow w, DockWindow dock, StackPanel rows, TextBox box)
         {
-            double high = Math.Max(200, Math.Min(480, w.MaxHeight - 206)); var page = new StackPanel { Margin = new Thickness(0, 0, 0, 8) }; var groups = new List<Group>(); Cell at = null; bool gone = false; w.Leaves += () => gone = true;
-            string tab = kept; kept = null; // null : toutes
+            double high = Math.Max(200, Math.Min(480, w.MaxHeight - 206)); var page = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) }; var groups = new List<Group>(); Cell at = null; bool gone = false; w.Leaves += () => gone = true;
+            string tab = kept; kept = null; /*null : toutes*/ Dictionary<string, int> awaited = null; // combien d'applications par genre, le temps de les poser
             ScrollViewer Roll(UIElement e) => new ScrollViewer { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             var home = Roll(page); var found = Roll(rows); found.Visibility = Visibility.Collapsed; var both = new Grid { Height = high }; both.Children.Add(home); both.Children.Add(found);
             // Les onglets : tous les genres qui ont une application. La molette les fait défiler s'il y en a trop.
@@ -38,10 +38,10 @@ namespace Docks
                 if (box.Text.Trim() != "") return;
                 if (e.Key == Key.Enter) { if (at != null) { e.Handled = true; Run(at.App); } return; }
                 if (e.Key != Key.Right && e.Key != Key.Left && e.Key != Key.Down && e.Key != Key.Up) return;
-                var lines = groups.Where(Shown).SelectMany(g => g.Cells.Select((c, i) => (c, i)).GroupBy(x => x.i / Across, x => x.c).Select(l => l.ToList())).ToList(); if (lines.Count == 0) return; e.Handled = true;
-                int y = lines.FindIndex(l => l.Contains(at)); if (y < 0) { Mark(lines[0][0]); return; } int x = lines[y].IndexOf(at);
-                if (e.Key == Key.Right || e.Key == Key.Left) { var flat = lines.SelectMany(l => l).ToList(); Mark(flat[Math.Max(0, Math.Min(flat.Count - 1, flat.IndexOf(at) + (e.Key == Key.Right ? 1 : -1)))]); return; }
-                y += e.Key == Key.Down ? 1 : -1; if (y >= 0 && y < lines.Count) Mark(lines[y][Math.Min(x, lines[y].Count - 1)]);
+                var lines = groups.Where(Shown).SelectMany(g => g.Cells).Select(c => (c, p: c.Face.TranslatePoint(new Point(), page))).GroupBy(x => Math.Round(x.p.Y)).OrderBy(l => l.Key).Select(l => l.OrderBy(x => x.p.X).ToList()).ToList(); if (lines.Count == 0) return; e.Handled = true;
+                int y = lines.FindIndex(l => l.Any(x => x.c == at)); if (y < 0) { Mark(lines[0][0].c); return; } double from = lines[y].First(x => x.c == at).p.X;
+                if (e.Key == Key.Right || e.Key == Key.Left) { var flat = lines.SelectMany(l => l.Select(x => x.c)).ToList(); Mark(flat[Math.Max(0, Math.Min(flat.Count - 1, flat.IndexOf(at) + (e.Key == Key.Right ? 1 : -1)))]); return; }
+                y += e.Key == Key.Down ? 1 : -1; if (y >= 0 && y < lines.Count) Mark(lines[y].OrderBy(x => Math.Abs(x.p.X - from)).First().c);
             };
             Load(); return Ui.Stack(Ui.Line(), tabs, both, Ui.Line(), Foot());
 
@@ -60,16 +60,18 @@ namespace Docks
                 var head = Ui.Text(kind, 15, true); head.Margin = new Thickness(10, 12, 0, 2); g = new Group { Kind = kind, Head = head, Grid = new WrapPanel { ItemWidth = Column } }; g.All = Ui.Stack(head, g.Grid); g.All.Background = Brushes.Transparent; AutomationProperties.SetAutomationId(head, "kind-head");
                 var order = Kinds.All; int n = groups.TakeWhile(x => order.IndexOf(x.Kind) < order.IndexOf(kind)).Count(); groups.Insert(n, g); page.Children.Insert(n, g.All); Catch(g.All, e => kind, on => { if (on) g.All.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "Card"); else g.All.Background = Brushes.Transparent; }); return g;
             }
+            // Les petits groupes tiennent à plusieurs sur une ligne.
+            void Fit(Group g) { int n = awaited != null && awaited.TryGetValue(g.Kind, out var k) ? k : g.Cells.Count; g.All.Width = Column * (tab != null ? Across : Math.Max(g.Kind.Length > 12 ? 2 : 1, Math.Min(Across, n))); }
             void Add(Cell c, string kind)
             {
-                var g = For(kind); int n = g.Cells.TakeWhile(x => x.Rank < c.Rank).Count(); g.Cells.Insert(n, c); g.Grid.Children.Insert(n, c.Face); c.In = g;
+                var g = For(kind); int n = g.Cells.TakeWhile(x => x.Rank < c.Rank).Count(); g.Cells.Insert(n, c); g.Grid.Children.Insert(n, c.Face); c.In = g; Fit(g);
             }
-            void Sift() { foreach (var g in groups) { g.All.Visibility = Shown(g) ? Visibility.Visible : Visibility.Collapsed; g.Head.Visibility = tab == null ? Visibility.Visible : Visibility.Collapsed; } }
+            void Sift() { foreach (var g in groups) { g.All.Visibility = Shown(g) ? Visibility.Visible : Visibility.Collapsed; g.Head.Visibility = tab == null ? Visibility.Visible : Visibility.Collapsed; Fit(g); } }
             void Tabs()
             {
                 var names = groups.Where(g => g.Cells.Count > 0).Select(g => g.Kind).ToList(); if (tab != null && !names.Contains(tab)) tab = null; names.Insert(0, "Tout"); Segments bar = null;
                 bar = new Segments(names, tab == null ? 0 : names.IndexOf(tab), i => { tab = i == 0 ? null : names[i]; Mark(null); Sift(); home.ScrollToTop(); foreach (var g in groups.Where(Shown).Take(2)) Anim.Cascade(g.Grid, 0, 12); }, n => (n, "kind-" + n), 9);
-                Catch(bar, e => { int i = bar.Under(e.GetPosition(bar)); bar.Offer(i > 0 ? i : -1); return i > 0 ? names[i] : null; }, on => { if (!on) bar.Offer(-1); }); tabs.Content = bar; Sift();
+                Catch(bar, e => { int i = bar.Under(e.GetPosition(bar)); bar.Offer(i > 0 ? i : -1); return i > 0 ? names[i] : null; }, on => { if (!on) bar.Offer(-1); }); bar.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => box.Focus()), true); /*on continue d'écrire et de se déplacer aux flèches*/ tabs.Content = bar; Sift();
             }
             // Une application glissée sur un onglet ou dans un autre groupe change de genre.
             void Catch(FrameworkElement on, Func<DragEventArgs, string> where, Action<bool> light)
@@ -88,7 +90,7 @@ namespace Docks
             {
                 try
                 {
-                    var use = Usage.Read(); var all = await Apps.All(); var used = await use; var kinds = await Task.Run(() => Kinds.Sort(all)); if (gone) return; var order = Kinds.All; int made = 0;
+                    var use = Usage.Read(); var all = await Apps.All(); var used = await use; var kinds = await Task.Run(() => Kinds.Sort(all)); if (gone) return; var order = Kinds.All; int made = 0; awaited = kinds.Values.GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count());
                     // Dans un genre, les plus utilisées d'abord ; celles qui ne servent pas, par ordre alphabétique.
                     var left = new List<Cell>(); bool first = true;
                     var rank = all.OrderByDescending(a => Math.Round(used(a))).Select((a, i) => (a, i)).ToDictionary(x => x.a, x => x.i);
@@ -100,7 +102,7 @@ namespace Docks
                         var c = new Cell { Face = b, App = a, Pic = i, Rank = rank[a] }; made++; AutomationProperties.SetName(b, a.Name); AutomationProperties.SetAutomationId(b, "start-app"); b.Click += (s, e) => Run(a); b.MouseRightButtonUp += (s, e) => { e.Handled = true; Choices(a); };
                         Panels.Draggable(w, b, () => Dragging.Data(b, new DataObject("docks-app", c), new Image { Source = i.Source, Width = 52, Height = 52 }, DragDropEffects.Move)); left.Add(c); Add(c, kinds[a]);
                     }
-                    Tabs(); if (first) Cascade();
+                    awaited = null; Tabs(); if (first) Cascade();
                     // Les images de l'onglet ouvert passent devant.
                     while (left.Count > 0) { var c = left.FirstOrDefault(x => Shown(x.In)) ?? left[0]; left.Remove(c); var pic = await Tint.Of(Task.Run(() => Icons.Get(c.App.Path, 128)), 128); if (gone) return; c.Pic.Source = pic; }
                 }
