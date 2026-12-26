@@ -5,18 +5,18 @@ permissions:
 jobs:
   labo:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ["'base', 'sansanneaux', 'sansanneaux,sanscoeur'", "'sansfenetres', 'sansfond', 'sansflat,sansanneaux,sanscoeur'", "'sanssoft', 'sanssoft,sansanneaux', 'base'"]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: |
-          dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
-          git checkout -q 7960374 -- src; dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 avant
+      - run: dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
       - shell: pwsh
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-          ./labo/poids.ps1
+          ./labo/poids.ps1 ${{ matrix.v }}
       - if: always()
         shell: pwsh
         run: foreach ($f in Get-ChildItem *.jpg) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }

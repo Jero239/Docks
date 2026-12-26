@@ -17,6 +17,7 @@ namespace Docks
     {
         /// <summary>Les anneaux du bord vers l'intérieur, en points : fins là où la courbe est forte.</summary>
         static readonly double[] Rings = { 1, 1, 1, 1, 1, 1, 1.5, 1.5, 2, 2, 2.5, 3 };
+        static readonly string Lab = "," + Environment.GetEnvironmentVariable("DOCKS_LAB") + ","; static bool L(string s) => Lab.Contains("," + s + ",");
         const double Pull = 15; // de combien l'image est déviée tout au bord
 
         static IntPtr device; static Compositor compositor;
@@ -40,15 +41,15 @@ namespace Docks
         public Liquid(IntPtr hwnd)
         {
             this.hwnd = hwnd; var c = Compositor; Hide(hwnd); lock (glasses) glasses.Add(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
-            seen = c.CreateVisualSurface(); seen.SourceVisual = sharp; raw = Plain(seen); blurred = c.CreateSpriteVisual(); soft = c.CreateVisualSurface(); soft.SourceVisual = blurred;
-            flat = c.CreateSpriteVisual(); flat.Brush = Plain(soft); Root.Children.InsertAtTop(flat);
+            seen = c.CreateVisualSurface(); seen.SourceVisual = sharp; raw = Plain(seen); blurred = c.CreateSpriteVisual(); soft = c.CreateVisualSurface(); if (!L("sanssoft")) soft.SourceVisual = blurred; else soft = seen;
+            flat = c.CreateSpriteVisual(); flat.Brush = Plain(soft); if (!L("sansflat")) Root.Children.InsertAtTop(flat);
             for (int i = 0; i < rings.Length; i++)
             {
                 // Du plus large au plus petit : chacun recouvre l'intérieur du précédent.
                 var r = rings[i] = new Ring { Box = c.CreateContainerVisual(), Clip = c.CreateRoundedRectangleGeometry() }; r.Box.Clip = c.CreateGeometricClip(r.Clip); for (int k = 0; k < 8; k++) { var s = r.Parts[k] = c.CreateSpriteVisual(); s.Brush = r.Brushes[k] = Plain(soft); r.Box.Children.InsertAtTop(s); }
-                Root.Children.InsertAtTop(r.Box);
+                if (!L("sansanneaux")) Root.Children.InsertAtTop(r.Box);
             }
-            var mid = c.CreateSpriteVisual(); core = mid; core.Brush = Plain(soft); coreClip = c.CreateRoundedRectangleGeometry(); core.Clip = c.CreateGeometricClip(coreClip); Root.Children.InsertAtTop(core);
+            var mid = c.CreateSpriteVisual(); core = mid; core.Brush = Plain(soft); coreClip = c.CreateRoundedRectangleGeometry(); core.Clip = c.CreateGeometricClip(coreClip); if (!L("sanscoeur")) Root.Children.InsertAtTop(core);
            
         }
         readonly SpriteVisual core; readonly CompositionRoundedRectangleGeometry coreClip;
@@ -68,8 +69,8 @@ namespace Docks
                 {
                     // Le fond d'écran, puis toutes les fenêtres.
                     var size = new RECT { Right = screen.Right - screen.Left, Bottom = screen.Bottom - screen.Top }; var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = size, from = size, opacity = 255, visible = 1 };
-                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
-                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
+                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); if (!L("sansfond")) behind.Children.InsertAtBottom(wall); }
+                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); if (!L("sansfenetres")) behind.Children.InsertAtTop(windows);
                 }
                 if (fresh && !Ask()) { print = 0; return false; }
             }
