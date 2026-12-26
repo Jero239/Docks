@@ -328,12 +328,12 @@ Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 7
 $c = Center (Tile 'cc-awake'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1M-clic-droit'; Check 'clic droit : le détail' ([bool](Tile 'cc-back')); Click-Tile 'cc-back'; Start-Sleep 1
 Click-Tile 'cc-edit'; Start-Sleep 1; Click-Tile 'cc-reset'; Start-Sleep 1; Click-Tile 'cc-done'; Start-Sleep 1; Check 'la disposition de départ revient' ((Tile 'cc-mixer') -and (Bloc 'music') -eq '2,0 2x2')
 # Chaque côté se tire ; celui d'en face ne bouge pas, et les autres blocs font de la place
-Click-Tile 'cc-edit'; Start-Sleep 1; $haut = (Coin 'net')[1]
+Click-Tile 'cc-edit'; Start-Sleep 1
 $c = Coin 'bt'; Drag ($c[0] + 3) ($c[1] + 39) ($c[0] - 80) ($c[1] + 39) '1Q-tirer-a-gauche'; "Bluetooth : $(Bloc 'bt')"; Check 'par la gauche' ((Bloc 'bt') -like '1,* 3x1')
 Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'dnd'; Drag ($c[0] + 75) ($c[1] + 39) ($c[0] + 75 + 172) ($c[1] + 39); "Silence : $(Bloc 'dnd')"; Check 'par la droite' ((Bloc 'dnd') -like '0,* 3x1')
 Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'outs'; Drag ($c[0] + 82) ($c[1] + 3) ($c[0] + 82) ($c[1] - 83); "Sortie : $(Bloc 'outs')"; Check 'par le haut' ((Bloc 'outs') -like '2,* 2x2')
 Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'mixer'; Drag ($c[0] + 160) ($c[1] + 161) ($c[0] + 160) ($c[1] + 161 + 172) '1R-tirer-en-bas'; "Mélangeur : $(Bloc 'mixer')"; Check 'par le bas, plus loin que le panneau' ((Bloc 'mixer') -like '0,* 4x4')
-Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'net'; Drag ($c[0] + 158) ($c[1] + 72) ($c[0] + 158 + 86) ($c[1] + 72 + 86) '1S-tirer-le-coin'; "Internet : $(Bloc 'net')"; Check 'par le coin, dans les deux sens' ((Bloc 'net') -eq '0,0 3x2'); Check 'le haut du panneau ne bouge pas' ([math]::Abs((Coin 'net')[1] - $haut) -le 3)
+Click-Tile 'cc-reset'; Start-Sleep 1; $haut = (Coin 'net')[1]; $c = Coin 'net'; Drag ($c[0] + 158) ($c[1] + 72) ($c[0] + 158 + 86) ($c[1] + 72 + 86) '1S-tirer-le-coin'; "Internet : $(Bloc 'net')"; Check 'par le coin, dans les deux sens' ((Bloc 'net') -eq '0,0 3x2'); Check 'le haut du panneau ne bouge pas' ([math]::Abs((Coin 'net')[1] - $haut) -le 3)
 $l = (Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Panel; $cases = @($l | % { $b = $_; foreach ($x in $b.X..($b.X + $b.W - 1)) { foreach ($y in $b.Y..($b.Y + $b.H - 1)) { "$x,$y" } } }); Check 'toujours rien qui se chevauche' ($cases.Count -eq @($cases | Select-Object -Unique).Count)
 $c = Coin 'net'; Drag ($c[0] + 3) ($c[1] + 80) ($c[0] + 3 + 172) ($c[1] + 80); "Internet : $(Bloc 'net')"; Check 'rétrécir par la gauche garde la droite' ((Bloc 'net') -eq '2,0 1x2')
 Click-Tile 'cc-reset'; Start-Sleep 1; $c = Coin 'sound'; Drag ($c[0] + 39) ($c[1] + 161) ($c[0] + 39) ($c[1] + 70); Check 'le son ne devient pas trop petit' ((Bloc 'sound') -like '* 1x2'); Click-Tile 'cc-done'; Start-Sleep 1
