@@ -28,13 +28,9 @@ static class Labo
         if (dcomp == IntPtr.Zero) Interop();
         if (dcomp == IntPtr.Zero) { Say("pas de DComp"); return; }
 
-        Essai("1-direct", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X, -r.Y, 0); return v; });
-        Essai("2-direct-decale", new Rectangle(300, 300, 520, 90), (w, r) => { var v = Behind(w, r); v.Offset = new Vector3(-r.X - 60, -r.Y - 60, 0); return v; });
-        Essai("3-surface", new Rectangle(300, 300, 520, 90), (w, r) => { var s = Surface(w, r); var v = compositor.CreateSpriteVisual(); v.Size = new Vector2(r.Width, r.Height); v.Brush = Brush(s); return v; });
-        Essai("4-flou", new Rectangle(300, 300, 520, 90), (w, r) => { var s = Surface(w, r); var v = compositor.CreateSpriteVisual(); v.Size = new Vector2(r.Width, r.Height); v.Brush = Blurred(Brush(s), 4, 1.4f); return v; });
-        Essai("5-verre", new Rectangle(300, 300, 520, 90), (w, r) => Lens.Make(compositor, Surface(w, r), r.Width, r.Height, 30, 22));
-        Essai("6-verre-haut", new Rectangle(700, 200, 300, 420), (w, r) => Lens.Make(compositor, Surface(w, r), r.Width, r.Height, 26, 22));
-        Essai("7-hostbackdrop", new Rectangle(300, 300, 520, 90), (w, r) => { int on = 1; DwmSetWindowAttribute(w, 17, ref on, 4); var v = compositor.CreateSpriteVisual(); v.Size = new Vector2(r.Width, r.Height); v.Brush = compositor.CreateHostBackdropBrush(); return v; });
+        compositor = Docks.Liquid.Compositor; Say("liquide " + (compositor != null)); if (compositor == null) return;
+        Verre("1-sombre", new Rectangle(250, 300, 520, 64), 20, .35, true); Verre("2-clair", new Rectangle(250, 300, 520, 64), 20, .35, false); Verre("3-net", new Rectangle(250, 300, 520, 64), 20, 0, true); Verre("4-haut", new Rectangle(640, 180, 330, 460), 26, .35, true); Verre("5-haut-clair", new Rectangle(640, 180, 330, 460), 26, .35, false);
+        Verre("6-bord", new Rectangle(-120, 330, 420, 200), 24, .2, true); Verre("7-doux", new Rectangle(640, 180, 330, 460), 26, .8, true); Verre("8-pilule", new Rectangle(300, 300, 300, 44), 22, .2, false);
         Say("fin");
     }
 
@@ -87,6 +83,25 @@ static class Labo
     /// <summary>Des couleurs plus vives : une matrice de 5 sur 4.</summary>
     static float[] Vivid(float s) { float r = .213f * (1 - s), g = .715f * (1 - s), b = .072f * (1 - s); return new[] { r + s, r, r, 0, g, g + s, g, 0, b, b, b + s, 0, 0, 0, 0, 1, 0, 0, 0, 0 }; }
 
+    static void Verre(string name, Rectangle r, double round, double blur, bool dark)
+    {
+        Say(name); var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20, "Static", "", 0x80000000, r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); Docks.Liquid g = null; DesktopWindowTarget t = null; var top = new Top(r, dark);
+        try
+        {
+            ((IDesktopInterop)(object)compositor).CreateDesktopWindowTarget(w, false, out var raw); t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(raw); g = new Docks.Liquid(w); Say("  place " + g.Place(new Docks.RECT { Left = r.X, Top = r.Y, Right = r.Right, Bottom = r.Bottom }, 1)); g.Look(blur, dark, dark ? Windows.UI.Color.FromArgb(80, 24, 24, 28) : Windows.UI.Color.FromArgb(100, 255, 255, 255)); g.Shape(0, 0, r.Width, r.Height, round);
+            var box = compositor.CreateContainerVisual(); box.Size = new Vector2(r.Width, r.Height); var q = compositor.CreateRoundedRectangleGeometry(); q.Size = box.Size; q.CornerRadius = new Vector2((float)round); box.Clip = compositor.CreateGeometricClip(q); box.Children.InsertAtTop(g.Root); t.Root = box; ShowWindow(w, 8); Docks.Liquid.Hide(top.Handle); top.Show(); SetWindowPos(top.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Pump(1000); Shot(name, new Rectangle(0, 100, 1100, 700));
+        }
+        catch (Exception e) { Say("  " + e.GetType().Name + " " + e.Message + " " + e.HResult.ToString("X8") + "\n" + e.StackTrace); }
+        top.Dispose(); g?.Dispose(); t?.Dispose(); DestroyWindow(w); Pump(200);
+    }
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int c, uint f);
+    /// <summary>Le contenu du verre : il ne doit pas s'y refléter.</summary>
+    class Top : Form
+    {
+        readonly bool dark; public Top(Rectangle r, bool dark) { this.dark = dark; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Bounds = r; BackColor = TransparencyKey = dark ? Color.FromArgb(1, 1, 1) : Color.FromArgb(254, 254, 254); ShowInTaskbar = false; }
+        protected override bool ShowWithoutActivation => true;
+        protected override void OnPaint(PaintEventArgs e) { e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; using (var f = new Font("Segoe UI", 13, FontStyle.Bold)) using (var b = new SolidBrush(dark ? Color.White : Color.Black)) { e.Graphics.DrawString("Réglages", f, b, 24, Height / 2 - 14); e.Graphics.FillEllipse(b, Width / 2 - 14, Height / 2 - 14, 28, 28); } }
+    }
     static void Essai(string name, Rectangle r, Func<IntPtr, Rectangle, Visual> make)
     {
         Say(name); var w = CreateWindowEx(0x08000000 | 0x200000 | 0x80 | 0x8 | 0x20, "Static", "", 0x80000000, r.X, r.Y, r.Width, r.Height, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
