@@ -26,7 +26,7 @@ namespace Docks
         /// <summary>Le verre d'une fenêtre : un trait clair dedans, un trait sombre dehors.</summary>
         public static (Border outer, Border inner) Glass(string tint, double round, Thickness pad)
         {
-            var inner = new Border { CornerRadius = new CornerRadius(round), BorderThickness = new Thickness(1), Padding = pad }; inner.SetResourceReference(Border.BackgroundProperty, tint); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            var inner = new Lens { CornerRadius = new CornerRadius(round), BorderThickness = new Thickness(1), Padding = pad }; inner.SetResourceReference(Border.BackgroundProperty, tint); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
             var outer = new Border { CornerRadius = new CornerRadius(round + 1), BorderThickness = new Thickness(1), Child = inner }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); return (outer, inner);
         }
     }

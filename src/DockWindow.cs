@@ -28,7 +28,7 @@ namespace Docks
         class Bar
         {
             public readonly List<Tile> Tiles = new List<Tile>();
-            public readonly Border Glass = new Border { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) };
+            public readonly Border Glass = new Lens { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) };
             public readonly Border Outer = new Border { CornerRadius = new CornerRadius(Radius + 1), BorderThickness = new Thickness(1), IsHitTestVisible = false };
             public readonly Backdrop Drop;
             public double Zoom, ZoomGoal, MouseY;

@@ -68,7 +68,7 @@ namespace Docks
 
         // Tous les verres suivent le réglage « Flou » ; « level » est leur propre fondu, par-dessus.
         static readonly System.Collections.Generic.List<Backdrop> live = new System.Collections.Generic.List<Backdrop>(); double level = 1;
-        static double Strength => Settings.Current?.Blur ?? 1;
+        static double Strength => Settings.Current == null ? 1 : Theme.Blur;
         public static void Follow() { foreach (var b in live) b.SetOpacity(b.level); }
 
         /// <param name="under">Fenêtre ordinaire sous laquelle le verre reste ; sinon il est au premier plan, comme le dock.</param>

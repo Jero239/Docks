@@ -192,7 +192,7 @@ namespace Docks
         }
 
         const double Head = 40;
-        readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { BorderThickness = new Thickness(1) }, inner = new Border { BorderThickness = new Thickness(1) };
+        readonly TextBlock name = Ui.Text("", 12, true, "Fg2"); readonly Border outer = new Border { BorderThickness = new Thickness(1) }, inner = new Lens { BorderThickness = new Thickness(1) };
         readonly Moves moves;
 
         void Rename() => name.Text = Title = Path.GetFileNameWithoutExtension(path);

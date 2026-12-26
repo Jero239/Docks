@@ -129,7 +129,7 @@ namespace Docks
             var head = new DockPanel { Height = Head, Background = Brushes.Transparent }; System.Windows.Controls.DockPanel.SetDock(x, System.Windows.Controls.Dock.Left); System.Windows.Controls.DockPanel.SetDock(go, System.Windows.Controls.Dock.Right); head.Children.Add(x); head.Children.Add(go); head.Children.Add(name);
             head.MouseLeftButtonDown += (a, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
             var all = new DockPanel(); System.Windows.Controls.DockPanel.SetDock(head, System.Windows.Controls.Dock.Top); all.Children.Add(head); all.Children.Add(page);
-            inner = new Border { BorderThickness = new Thickness(1), Child = all }; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            inner = new Lens { BorderThickness = new Thickness(1), Child = all }; inner.SetResourceReference(Border.BackgroundProperty, "PageTint"); inner.SetResourceReference(Border.BorderBrushProperty, "Stroke");
             var outer = new Border { BorderThickness = new Thickness(1), Child = inner }; outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); Content = outer;
             new WindowInteropHelper(this).Owner = drop.Hwnd; watch.Tick += (a, e) => Glance.Follow();
             Closed += (a, e) => { watch.Stop(); stop?.Invoke(); stop = null; }; moves = new Moves(this, outer, inner, Metric.Window, false);

@@ -13,7 +13,7 @@ namespace Docks
     {
         const double Head = 48;
         protected readonly DockWindow dock; readonly string ids; IntPtr hwnd; Moves moves;
-        readonly Border outer = new Border { BorderThickness = new Thickness(1) }, inner = new Border { BorderThickness = new Thickness(1) }, side = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Metric.Side), Margin = new Thickness(Metric.Edge, Metric.Edge, 0, Metric.Edge) };
+        readonly Border outer = new Border { BorderThickness = new Thickness(1) }, inner = new Lens { BorderThickness = new Thickness(1) }, side = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Metric.Side), Margin = new Thickness(Metric.Edge, Metric.Edge, 0, Metric.Edge) };
         /// <summary>Agrandie ou non, retenu d'une fois sur l'autre.</summary>
         protected abstract bool Full { get; set; }
         public IntPtr Handle => hwnd;

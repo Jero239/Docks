@@ -5,7 +5,7 @@ Elles viennent des « Human Interface Guidelines » d'Apple (images et textes de
 Les mesures sont dans `src/Kit.cs`, les couleurs dans `src/Theme.cs`, les contrôles dans `src/App.xaml` et la classe `Ui` : on s'en sert, on n'en refait pas.
 
 ## Verre
-- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre.
+- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre. Son bord intérieur est un `Lens`, qui dessine la lumière du *Liquid Glass* quand ce style est choisi ; rien n'y bouge.
 - Fond noir en sombre, blanc en clair, comme la barre.
 - Dedans, on groupe avec un fond léger (`Card`), jamais avec un cadre.
 

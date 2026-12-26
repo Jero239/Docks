@@ -289,7 +289,7 @@ namespace Docks
         static Settings S => Settings.Current;
         public readonly string Device; readonly DockWindow dock;
         readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
-        readonly Border glass = new Border { BorderThickness = new Thickness(1) }, outer = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        readonly Border glass = new Lens { BorderThickness = new Thickness(1) }, outer = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
         readonly Border bubble = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
