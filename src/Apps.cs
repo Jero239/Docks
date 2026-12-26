@@ -32,7 +32,13 @@ namespace Docks
         public static void Forget() => cache.Clear();
         static BitmapSource Load(string path, int size)
         {
-            BitmapSource img = null;
+            BitmapSource img = null; var link = Links.Icon(path);
+            if (link != null && link.Count > 0)
+            {
+                bool Drawn(string f) => Pictures.Contains(System.IO.Path.GetExtension(f).ToLowerInvariant());
+                img = link.Where(f => !Drawn(f)).Select(Own).FirstOrDefault(i => i != null) ?? link.OrderBy(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Select(f => Drawn(f) ? Real(f, size) : Load(f, size)).FirstOrDefault(i => i != null);
+                if (img != null && img.PixelWidth > size) { img = new CachedBitmap(new TransformedBitmap(img, new ScaleTransform((double)size / img.PixelWidth, (double)size / img.PixelHeight)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); img.Freeze(); } if (img != null) return img;
+            }
             if (size == 256 && Source(path) is string exe) { var s = Stamp(exe); if ((img = Own(exe)) != null) { stamps[path] = s; return img; } }
             try
             {
