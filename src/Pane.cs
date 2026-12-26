@@ -21,7 +21,7 @@ namespace Docks
         protected Pane(DockWindow dock, string title, string id, string ids, double wide) : base(true)
         {
             this.dock = dock; this.ids = ids; side.Width = wide - Metric.Edge; Title = title; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; UseLayoutRounding = true; FontSize = 13; AutomationProperties.SetAutomationId(this, id);
-            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "Stroke");
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); side.SetResourceReference(Border.BackgroundProperty, "Card"); side.SetResourceReference(Border.BorderBrushProperty, "StrokeIn");
         }
         /// <param name="behind">Un décor, entre le verre et le contenu.</param>
         protected void Frame(UIElement column, UIElement page, UIElement behind = null)

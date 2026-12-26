@@ -85,6 +85,7 @@ namespace Docks
             Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
             Set("PageTint", $"#{(int)(Math.Max(CanBlur ? .82 - .2 * Blur : .93, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9")); // une grande page, faite pour être lue
             // Le trait du bord : partout pareil, ou une lumière qui en fait le tour.
+            Set("StrokeIn", Dark ? "#38FFFFFF" : "#99FFFFFF"); // une surface posée dans le verre : jamais le bord lumineux
             if (Liquid) { var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; foreach (var (at, a) in new[] { (0.0, 230), (.2, 120), (.5, Dark ? 45 : 90), (.8, 95), (1.0, 200) }) b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a, 255, 255, 255), at)); b.Freeze(); Application.Current.Resources["Stroke"] = b; Set("StrokeOuter", Dark ? "#59000000" : "#24000000"); }
             else { Set("Stroke", Dark ? "#38FFFFFF" : "#99FFFFFF"); Set("StrokeOuter", Dark ? "#80000000" : "#2E000000"); }
             Set("PanelTint", $"#{(int)(Math.Max(least, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
