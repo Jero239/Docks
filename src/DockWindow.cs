@@ -472,7 +472,7 @@ namespace Docks
         {
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
             bool start = Running.InStart(fg); if (start != starting) { starting = start; if (start) Reveal(); else if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
-            if (mine && panel != null || coming - Environment.TickCount < 0) coming = 0;
+            if (coming != 0 && (mine && panel != null || coming - Environment.TickCount < 0)) { coming = 0; Raise(); } // en se fermant, le menu de Windows a pu remettre le jeu devant les docks
             if (hiddenForGame && mine && panel != null) called = true; // le menu est là : les docks l'accompagnent
             // Un jeu lancé en administrateur garde ses touches pour lui, et c'est le menu de Windows qui s'ouvre : celui du dock prend sa place.
             if (hiddenForGame && start) { called = true; if (startKey) Shortcuts.AskStart(); }
