@@ -84,7 +84,7 @@ static class Labo
         catch (Exception e) { Say("  " + e.GetType().Name + " " + e.Message + " " + e.HResult.ToString("X8") + "\n" + e.StackTrace); }
         DestroyWindow(w); Pump(200);
     }
-    static void Shot(string n, Rectangle r) { using (var b = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt); b.Save(n + ".png"); } }
+    static void Shot(string n, Rectangle r) { using (var b = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size, CopyPixelOperation.SourceCopy); b.Save(n + ".png"); } }
 
     class Scene : Form
     {
