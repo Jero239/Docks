@@ -371,7 +371,7 @@ namespace Docks
         public void CheckGame()
         {
             if (!placed) return; var fg = Native.GetForegroundWindow(); if (calling.Remove(fg)) Dots(); var b = Screen.Bounds;
-            var by = Running.InStart(fg) ? IntPtr.Zero : Running.Covers(fg, b) ? fg : hidden && Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2) is IntPtr under && Running.Covers(under, b) ? under : IntPtr.Zero; bool full = by != IntPtr.Zero;
+            var by = Running.InStart(fg) || dock.Called ? IntPtr.Zero : Running.Covers(fg, b) ? fg : hidden && Native.GetAncestor(Native.WindowFromPoint(new POINT { X = b.Left + b.Width / 2, Y = b.Bottom - (int)(30 * px) }), 2) is IntPtr under && Running.Covers(under, b) ? under : IntPtr.Zero; bool full = by != IntPtr.Zero;
             bool start = Running.InStart(fg); if (start != starting) { starting = start; Rest(); } // masqué, il vient avec le menu Démarrer de Windows
             (follow = follow ?? new Follow(dock.FullScreen)).On(by); if (full == hidden) return;
             hidden = full; if (full) EndPeek(); Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); drop.Show(!full);
@@ -453,7 +453,8 @@ namespace Docks
         UIElement Start(PanelWindow w) => Launcher.Panel(w, dock);
         public void StartMenu()
         {
-            if (S.AppleStart && !startWas) { if (dock.InPlay || Snip.Open || Scroller.On) return; EndPeek(); Hush(); slideGoal = 0; Wake(); dock.Reveal(); var t = tiles.First(x => x.Id == "main-start"); var b = Screen.Bounds; dock.OpenAbove(t, Start, b.Left + b.Width / 2, Over(t).y, b, px); return; }
+            bool startWas = this.startWas; this.startWas = false; // ne vaut que pour le clic en cours, pas pour la touche Windows qui suivra
+            if (S.AppleStart && !startWas) { if (Snip.Open || Scroller.On) return; var t = tiles.First(x => x.Id == "main-start"); if ((dock.InPlay || hidden) && !dock.Opened(t)) dock.Call(); EndPeek(); Hush(); slideGoal = 0; Wake(); dock.Reveal(); var b = Screen.Bounds; dock.OpenAbove(t, Start, b.Left + b.Width / 2, Over(t).y, b, px); return; }
             dock.ClosePanel(); if (!startWas) Native.Press(0x5B); else if (Running.InStart(Native.GetForegroundWindow())) Native.Press(0x1B);
         }
         static void Combo(byte key) { keybd_event(0x5B, 0, 0, IntPtr.Zero); Native.Press(key); keybd_event(0x5B, 0, 2, IntPtr.Zero); }

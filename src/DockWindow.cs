@@ -459,8 +459,11 @@ namespace Docks
 
         // ------------------------------------------------------------------ Actualisation
 
-        /// <summary>Pendant un jeu, la touche Windows fait venir le dock avec le menu Démarrer. Il repart avec lui, sauf si la souris est dessus.</summary>
-        bool called, starting; public bool InPlay => hiddenForGame || called;
+        /// <summary>Pendant un jeu, la touche Windows fait venir les docks avec le menu Démarrer. Ils repartent avec lui, sauf si la souris est dessus.</summary>
+        bool called, starting; public bool InPlay => hiddenForGame || called; public bool Called => called;
+        int coming; // le menu s'ouvre : le jeu est encore devant pour un instant
+        public void Call() { called = true; coming = Environment.TickCount + 1500; CheckGame(); MainDocks.Front(); }
+        public bool Opened(Tile t) => panel != null && panelTile == t;
         static Native.WinEventProc onFront; // gardé ici pour ne pas être libéré
         Follow follow;
         /// <summary>Windows signale qu'une application passe en plein écran, ou en sort : les docks suivent aussitôt.</summary>
@@ -469,8 +472,10 @@ namespace Docks
         {
             var fg = Native.GetForegroundWindow(); if (fg == IntPtr.Zero) return; Native.GetWindowThreadProcessId(fg, out var pid); bool mine = pid == System.Diagnostics.Process.GetCurrentProcess().Id;
             bool start = Running.InStart(fg); if (start != starting) { starting = start; if (start) Reveal(); else if (S.AutoHide && !IsMouseOver && panel == null) Leave(); }
-            if (hiddenForGame && start) called = true;
-            else if (called && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); }
+            if (mine && panel != null || coming - Environment.TickCount < 0) coming = 0;
+            // Un jeu lancé en administrateur garde ses touches pour lui, et c'est le menu de Windows qui s'ouvre : celui du dock prend sa place.
+            if (hiddenForGame && start) { called = true; if (startKey) Shortcuts.AskStart(); }
+            else if (called && coming == 0 && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); Dispatcher.BeginInvoke(new Action(MainDocks.Front)); }
             bool full = !called && InGame(); (follow = follow ?? new Follow(FullScreen)).On(full ? fg : IntPtr.Zero); if (full == hiddenForGame) return;
             hiddenForGame = full; Shade.Playing(full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
             Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay);
@@ -699,7 +704,7 @@ namespace Docks
         public void Listen()
         {
             bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
-            Keymap.Load(); Shortcuts.Game = hiddenForGame; Shortcuts.StartOn = start && !InPlay; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.LightOn = S.LightKeys && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || S.Loud || S.LightKeys || start) && !hiddenForGame || Keymap.Any || Keymap.Waiting);
+            Keymap.Load(); Shortcuts.Game = hiddenForGame; Shortcuts.StartOn = start; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.LightOn = S.LightKeys && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || S.Loud || S.LightKeys) && !hiddenForGame || start || Keymap.Any || Keymap.Waiting);
             if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
             if (S.FilesKey != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.FilesKey && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.FilesKey && !filesKey) Log.Write("Win + E indisponible"); }
             Shortcuts.FilesOn = filesKey && !InPlay; Shortcuts.MissionOn = missionKey && !InPlay;

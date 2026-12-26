@@ -18,7 +18,7 @@ namespace Docks
 {
     /// <summary>
     /// Prend Win + Maj + S et Win + V avant Windows. Le crochet clavier vit sur son propre fil, pour ne jamais ralentir la frappe ;
-    /// il est retiré en jeu, où le raccourci retrouve son effet normal.
+    /// en jeu, il ne reste que pour la touche Windows seule et les touches changées : les autres raccourcis retrouvent leur effet normal.
     /// </summary>
     static class Shortcuts
     {
@@ -55,16 +55,16 @@ namespace Docks
                 int key = Marshal.ReadInt32(data); bool down = msg == (IntPtr)0x100 || msg == (IntPtr)0x104;
                 bool Held(int k) => (GetAsyncKeyState(k) & 0x8000) != 0;
                 if (Marshal.ReadIntPtr(data, 16) != Keymap.Sent && Keymap.Take(key, down, Held, Game)) { if (down) alone = false; return (IntPtr)1; } // changée par l'utilisateur
-                if (Game && !Snipping) return CallNextHookEx(IntPtr.Zero, code, msg, data); // en jeu, le reste ne change rien
-                if (LightOn && (key == 0xAE || key == 0xAF) && Held(0x10) && !Held(0x11) && !Held(0x12)) { if (down) Run(() => Glow.Step(key == 0xAF)); return (IntPtr)1; } // Maj : l'écran au lieu du son
-                if (LoudOn && key >= 0xAD && key <= 0xAF) { if (down) Run(() => LoudBubble.Key(key)); return (IntPtr)1; } // muet, moins, plus : la bulle de Windows ne vient pas
-                // La touche Windows seule ouvre le menu du dock : relâchée après une autre touche (celle du raccourci), elle n'ouvre pas celui de Windows.
+                // La touche Windows seule ouvre le menu du dock, en jeu aussi : relâchée après une autre touche (celle du raccourci), elle n'ouvre pas celui de Windows.
                 if (key == 0x5B || key == 0x5C)
                 {
                     if (down) { if (!Held(key)) alone = StartOn && !Held(0x10) && !Held(0x11) && !Held(0x12); }
                     else if (alone && StartOn && Marshal.ReadIntPtr(data, 16) != Mine) { alone = false; keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event((byte)key, 0, 3, Mine); return (IntPtr)1; }
                 }
                 else if (down) alone = false;
+                if (Game && !Snipping) return CallNextHookEx(IntPtr.Zero, code, msg, data); // en jeu, le reste ne change rien
+                if (LightOn && (key == 0xAE || key == 0xAF) && Held(0x10) && !Held(0x11) && !Held(0x12)) { if (down) Run(() => Glow.Step(key == 0xAF)); return (IntPtr)1; } // Maj : l'écran au lieu du son
+                if (LoudOn && key >= 0xAD && key <= 0xAF) { if (down) Run(() => LoudBubble.Key(key)); return (IntPtr)1; } // muet, moins, plus : la bulle de Windows ne vient pas
                 if (down && eaten == 0 && (key == 0x56 && ClipsOn || key == 0x53 && SnipOn) && (Held(0x5B) || Held(0x5C)) && Held(0x10) == (key == 0x53) && !Held(0x11) && !Held(0x12))
                 {
                     eaten = key; if (key == 0x56) { keybd_event(Relay, 0, 0, IntPtr.Zero); keybd_event(Relay, 0, 2, IntPtr.Zero); return (IntPtr)1; }
@@ -106,6 +106,8 @@ namespace Docks
             for (int i = 0; i < 60 && new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0); i++) await Task.Delay(25);
             keybd_event(0x11, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 2, IntPtr.Zero); keybd_event(0x11, 0, 2, IntPtr.Zero);
         }
+        /// <summary>Demande le menu du dock comme si la touche Windows venait d'être tapée : c'est ce qui lui donne le droit de passer devant.</summary>
+        public static void AskStart() { keybd_event(0x5B, 0, 0, Mine); keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, Mine); }
         static void Run(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);
 
         delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);

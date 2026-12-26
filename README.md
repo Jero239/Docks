@@ -86,7 +86,7 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 
 **Rappels** : une ligne d'une note qui dit une heure devient un rappel : `appeler Paul à 18 h`, `demain à 8 h 30 : poubelles`, `lundi matin appeler la banque`, `le 3 janvier à 10 h dentiste`, `dans 10 min sortir le gâteau`. Il s'affiche sous le titre de la note ; la croix le retire. À l'heure dite, une notification reste affichée jusqu'à ce que tu t'en occupes : un clic ouvre la note, *Dans 10 min* la fait revenir. Pendant un jeu, ou si le dock est fermé, elle attend. *Réglages › Notifications* coupe les rappels.
 
-**Menu Démarrer** : la touche `Windows` ou la case Démarrer ouvrent toutes les applications en grille, avec la recherche, le compte et l'arrêt. Clic droit sur une application : l'ouvrir en administrateur, la garder dans un dock, la désinstaller. *Réglages › Docks principaux* permet de reprendre celui de Windows ; il reste aussi celui des jeux.
+**Menu Démarrer** : la touche `Windows` ou la case Démarrer ouvrent toutes les applications en grille, avec la recherche, le compte et l'arrêt. Clic droit sur une application : l'ouvrir en administrateur, la garder dans un dock, la désinstaller. *Réglages › Docks principaux* permet de reprendre celui de Windows . Il s'ouvre aussi pendant un jeu.
 
 **Docks principaux** : un dock en bas de chaque écran remplace la barre de Windows. Il contient le menu Démarrer (clic droit : son menu rapide), la recherche, les applications épinglées (écran principal seulement), celles ouvertes sur cet écran, le réseau et le son (molette : volume), l'heure, la date et la météo.
 - *Applications* : clic pour ouvrir, passer devant ou réduire ; clic droit pour garder, retirer ou fermer ; glisser pour ranger, ou loin vers le haut pour retirer. Un point orange : elle demande ton attention. Un programme ou un raccourci glissé dessus s'épingle ; un fichier tenu un instant sur une application la fait passer devant.
@@ -137,7 +137,7 @@ Sur la pochette, partout où elle se montre (dock, Paramètres, petit lecteur, w
 
 **Mise à jour** : le dock cherche une nouvelle version au démarrage puis toutes les 6 heures, sur la page *Releases* de ce dépôt (s'il est public) et dans Téléchargements (`Docks.zip`). Il propose alors de l'installer ; un clic sur la notification suffit, et rien ne s'installe sans ce clic. Aussi dans *Réglages › Mise à jour*. Pour un `Docks.zip` trouvé dans Téléchargements, n'accepte que si tu viens de le télécharger toi-même : le programme n'est pas signé, le dock ne peut pas vérifier d'où il vient.
 
-Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. La touche `Windows` fait venir le dock par-dessus, avec le menu Démarrer ; il repart quand tu reviens au jeu. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
+Le dock et ses notifications se cachent quand un jeu ou une vidéo est en plein écran, même sur un autre écran. La touche `Windows` fait venir les docks par-dessus, avec leur menu Démarrer ; `Windows` à nouveau, `Échap` ou un clic dans le jeu les renvoie. Une alerte survenue pendant une partie s'affiche à la sortie du jeu.
 
 ## Batterie de la souris
 

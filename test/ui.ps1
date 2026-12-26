@@ -1390,7 +1390,14 @@ $d = foreach ($x in $true, $false, $true, $false) { [Pe]::Delai('Essai plein', $
 
 # Un jeu en plein écran
 $jeu = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'; `$f.TopMost = `$true; `$f.BackColor = 'DarkGreen'; `$f.Add_Shown({ `$f.Activate() }); [Windows.Forms.Application]::Run(`$f)"
-Start-Sleep 6; Click-At 700 500; Attendre 'en jeu : pas de dock principal' { -not (Case-De 'main-start') }; Shot 'D7-jeu'; Keys 0x5B; Attendre 'touche Windows en jeu : la barre vient, pas seulement le menu' { Case-De 'main-start' }; Start-Sleep 1; Shot 'D7-touche-windows'; Keys 0x1B; Start-Sleep 2; Stop-Process $jeu; Attendre 'il revient après' { Case-De 'main-start' }
+Start-Sleep 6; Click-At 700 500; Attendre 'en jeu : pas de dock principal' { -not (Case-De 'main-start') }; Shot 'D7-jeu'; Keys 0x5B; Attendre 'touche Windows en jeu : la barre vient, pas seulement le menu' { Case-De 'main-start' }; Attendre 'avec le menu du dock' { (Applis).Count -gt 5 }; Start-Sleep 1; Shot 'D7-touche-windows'; "Devant : $(Devant)"; Check 'pas celui de Windows' ((Devant) -ne 'Windows.UI.Core.CoreWindow')
+function Au-Jeu($quoi) { Attendre "$quoi : les docks repartent" { -not (Case-De 'main-start') -and -not (Tile 'settings') -and -not (Tile 'find') }; $qui = [uint32]0; [void][Qui]::GetWindowThreadProcessId([Bw]::GetForegroundWindow(), [ref]$qui); Check "$quoi : le jeu reprend la main" ($qui -eq $jeu.Id) }
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Qui { [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }'
+Keys 0x5B; Au-Jeu 'Windows à nouveau'; Shot 'D7-retour-au-jeu'
+Keys 0x5B; Attendre 'il revient encore' { (Applis).Count -gt 5 }; Keys 0x1B; Au-Jeu 'Échap'
+Keys 0x5B; Attendre 'et encore' { (Applis).Count -gt 5 }; Click-At 300 300; Au-Jeu 'un clic dans le jeu'
+Keys 0x11 0x1B; Attendre 'le menu de Windows ouvert malgré tout (Ctrl + Échap) : celui du dock prend sa place' { (Applis).Count -gt 5 -and (Devant) -ne 'Windows.UI.Core.CoreWindow' }; Start-Sleep 1; Shot 'D7-remplace'; Check 'et il reste ouvert' ((Applis).Count -gt 5); Keys 0x1B; Au-Jeu 'refermé'
+Stop-Process $jeu; Attendre 'il revient après' { Case-De 'main-start' }
 
 # Réglages : rendre la barre, la remplacer à nouveau
 Ouvrir 'main'; Shot 'D8-reglages'; Click-Named 'Remplacer la barre de Windows'; Attendre 'réglage coupé : la barre de Windows revient' { (Barre) -and @(Win 'main').Count -eq 0 }; Start-Sleep 2; "Bas : $(Bas)"; Shot 'D8-barre-rendue'; Check 'avec sa place' ((Bas) -eq 1032); Check 'et ses icônes' ((Promues) -eq $pr); $c = [Pe]::Point(1500, 1060); "Couleur de la barre : $('{0:X6}' -f $c)"; Check 'et on la voit' (($c -band 0xFF) -gt 200 -and (($c -shr 8) -band 0xFF) -gt 200); Check 'l''heure revient dans le dock de droite' ([bool](Tile 'clock'))
