@@ -39,11 +39,12 @@ static class Labo
     static void Vrai()
     {
         var dir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\Docks"; System.IO.Directory.CreateDirectory(dir); System.IO.File.WriteAllText(dir + @"\settings.json", "{\"Liquid\":true,\"MainDocks\":true}");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell", "-NoProfile -Command Set-DisplayResolution -Width 1920 -Height 1080 -Force") { UseShellExecute = false }).WaitForExit(30000); Pump(1500); Say("écran " + SystemInformation.VirtualScreen);
         var sc = new Scene { Bounds = new Rectangle(1180, 200, 740, 880) }; sc.Show(); Pump(500); var all = SystemInformation.VirtualScreen;
         foreach (var dark in new[] { true, false })
         {
             using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) { k.SetValue("AppsUseLightTheme", dark ? 0 : 1); k.SetValue("SystemUsesLightTheme", dark ? 0 : 1); }
-            var t = dark ? "sombre" : "clair"; Cursor.Position = new Point(300, 500); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(9000); Shot(t + "-1-dock", all); var cpu = p.TotalProcessorTime; Pump(4000); Say($"{t} : dock {(p.TotalProcessorTime - cpu).TotalMilliseconds / 40:0.0} %");
+            var t = dark ? "sombre" : "clair"; Cursor.Position = new Point(300, 500); var p = System.Diagnostics.Process.Start(@"src\bin\Release\net48\Docks.exe"); Pump(9000); Shot(t + "-1-dock", all); Pump(3000); Shot(t + "-1b-dock", all); var cpu = p.TotalProcessorTime; Pump(4000); Say($"{t} : dock {(p.TotalProcessorTime - cpu).TotalMilliseconds / 40:0.0} %");
             Hit(0x11, 0x12, 0x44); Pump(2500); Shot(t + "-2-panneau", all); Hit(0x11, 0x12, 0x44); Pump(1200); Hit(0x5B); Pump(3500); Shot(t + "-3-demarrer", all); Hit(0x1B); Pump(1000);
             if (p.HasExited) Say("arrêté : " + p.ExitCode); else p.Kill(); Pump(1500);
         }
