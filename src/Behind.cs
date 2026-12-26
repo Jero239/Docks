@@ -40,7 +40,7 @@ namespace Docks
         static readonly Stopwatch clock = Stopwatch.StartNew();
 
         /// <summary>Les fenêtres à l'écran, de la première à la dernière.</summary>
-        static List<(IntPtr h, RECT r)> Windows()
+        public static List<(IntPtr h, RECT r)> Windows()
         {
             var l = new List<(IntPtr, RECT)>();
             EnumWindows((h, _) => { if (IsWindowVisible(h) && !IsIconic(h) && GetWindowRect(h, out var r) && r.Right > r.Left && r.Bottom > r.Top && (DwmGetWindowAttribute(h, 14 /*CLOAKED*/, out int off, 4) != 0 || off == 0)) l.Add((h, r)); return true; }, IntPtr.Zero); return l;

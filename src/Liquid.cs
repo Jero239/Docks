@@ -31,7 +31,7 @@ namespace Docks
         }
 
         readonly IntPtr hwnd; readonly ContainerVisual behind, sharp; readonly CompositionVisualSurface seen, soft; readonly SpriteVisual blurred, flat; readonly CompositionSurfaceBrush raw; IntPtr thumb;
-        readonly Ring[] rings = new Ring[Rings.Length]; double scale = 1, blur = -1, amount; RECT area; IntPtr[] without; Vector4 laid = new Vector4(-1); float round_;
+        readonly Ring[] rings = new Ring[Rings.Length]; double scale = 1, blur = -1, amount; RECT area; IntPtr[] own = new IntPtr[0], others = new IntPtr[0], without; static readonly HashSet<IntPtr> glasses = new HashSet<IntPtr>(); Vector4 laid = new Vector4(-1); float round_;
         /// <summary>Tout le verre, sans découpe : elle se fait autour.</summary>
         public readonly ContainerVisual Root;
 
@@ -39,7 +39,7 @@ namespace Docks
 
         public Liquid(IntPtr hwnd)
         {
-            this.hwnd = hwnd; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
+            this.hwnd = hwnd; var c = Compositor; Hide(hwnd); lock (glasses) glasses.Add(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
             seen = c.CreateVisualSurface(); seen.SourceVisual = sharp; raw = Plain(seen); blurred = c.CreateSpriteVisual(); soft = c.CreateVisualSurface(); soft.SourceVisual = blurred;
             flat = c.CreateSpriteVisual(); flat.Brush = Plain(soft); Root.Children.InsertAtTop(flat);
             for (int i = 0; i < rings.Length; i++)
@@ -63,7 +63,7 @@ namespace Docks
             var screen = new RECT { Left = GetSystemMetrics(76), Top = GetSystemMetrics(77) }; screen.Right = screen.Left + GetSystemMetrics(78); screen.Bottom = screen.Top + GetSystemMetrics(79); var hide = Own(); int pad;
             lock (gate)
             {
-                this.scale = scale; pad = Pad; bool first = thumb == IntPtr.Zero, fresh = first || !screen.Equals(whole) || !hide.SequenceEqual(without); if (!fresh && r.Equals(area)) return true; if (!r.Equals(area)) laid = new Vector4(-1); area = r; whole = screen; without = hide;
+                this.scale = scale; pad = Pad; bool first = thumb == IntPtr.Zero, fresh = first || !screen.Equals(whole) || !hide.SequenceEqual(own); if (!fresh && r.Equals(area)) return true; if (!r.Equals(area)) laid = new Vector4(-1); area = r; whole = screen; own = hide; if (first) others = Others(Behind.Windows()); without = own.Concat(others).ToArray();
                 if (first)
                 {
                     // Le fond d'écran, puis toutes les fenêtres.
@@ -86,10 +86,19 @@ namespace Docks
         {
             lock (gate)
             {
-                if (thumb == IntPtr.Zero) return false; int pad = Pad, n = 17;
+                if (thumb == IntPtr.Zero) return false; int pad = Pad, n = 17; others = Others(all); without = own.Concat(others).ToArray(); foreach (var h in others) n = unchecked(n * 31 + h.GetHashCode());
                 foreach (var (h, r) in all) if (r.Left < area.Right + pad && r.Right > area.Left - pad && r.Top < area.Bottom + pad && r.Bottom > area.Top - pad && Array.IndexOf(without, h) < 0) n = unchecked((((n * 31 + h.GetHashCode()) * 31 + r.Left) * 31 + r.Top) * 31 + r.Right * 7 + r.Bottom);
                 if (n == print) return false; bool got = Ask(); print = got ? n : 0; return got;
             }
+        }
+        /// <summary>
+        /// Les autres verres, sauf ceux posés dessous et touchés par celui-ci. Deux verres qui se montreraient l'un l'autre se redessineraient sans fin.
+        /// </summary>
+        IntPtr[] Others(List<(IntPtr h, RECT r)> all)
+        {
+            var l = new List<IntPtr>(); int pad = Pad, me = all.FindIndex(w => w.h == hwnd); // pas encore à l'écran : il va s'ouvrir devant
+            lock (glasses) for (int i = 0; i < all.Count; i++) { var (h, r) = all[i]; if (h != hwnd && glasses.Contains(h) && (i < me || r.Left >= area.Right + pad || r.Right <= area.Left - pad || r.Top >= area.Bottom + pad || r.Bottom <= area.Top - pad)) l.Add(h); }
+            return l.ToArray();
         }
         /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>
         IntPtr[] Own()
@@ -139,7 +148,7 @@ namespace Docks
             core.Size = size; ((CompositionSurfaceBrush)core.Brush).Offset = home; coreClip.Offset = new Vector2(at); coreClip.Size = size - new Vector2(2 * at); coreClip.CornerRadius = new Vector2(Math.Max(0, R - at)); Soften();
         }
 
-        public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
+        public void Dispose() { Behind.Remove(this); lock (glasses) glasses.Remove(hwnd); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
 
         // ---- Flou et couleurs plus vives : des effets de Direct2D, décrits à la main. En sombre, ce qui est clair derrière s'assombrit, pour que le texte blanc se lise.
         static CompositionBrush Softened(CompositionBrush of, bool dark)

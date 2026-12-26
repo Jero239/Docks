@@ -1,0 +1,22 @@
+name: Labo
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  labo:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
+          git checkout -q 7960374 -- src; dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 avant
+      - shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          ./labo/poids.ps1
+      - if: always()
+        shell: pwsh
+        run: foreach ($f in Get-ChildItem *.jpg) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
