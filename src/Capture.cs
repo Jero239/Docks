@@ -25,6 +25,8 @@ namespace Docks
         static readonly HookProc proc = OnKey; static IntPtr hook; static uint thread; static int eaten;
         public static Action Snip, Cancel, Whole, Pasted, Glance; // appelés sur le fil d'affichage
         public static volatile bool Snipping, SnipOn, ClipsOn, StartOn, GlanceOn, MissionOn, FilesOn, LoudOn, LightOn, Game;
+        /// <summary>Win + Maj + S, vu par l'assistant devant une application administrateur.</summary>
+        public const byte Cut = 0x9A;
         /// <summary>Touche inutilisée, envoyée pendant que Win est tenue : le dock l'a comme raccourci, ce qui lui donne le droit de passer devant.</summary>
         public const byte Relay = 0xE8, Start = 0x97, Spread = 0x98, Folders = 0x99; static bool alone; static int typed, held; static readonly IntPtr Mine = new IntPtr(0xD0C5);
 
@@ -147,7 +149,7 @@ namespace Docks
                 // Tout est photographié avant d'afficher quoi que ce soit.
                 foreach (var (s, img) in WinForms.Screen.AllScreens.Select(s => (s, Grab(s.Bounds))).ToList()) open.Add(new Snip(s, img, windows));
                 foreach (var s in open) s.Appear();
-                Shortcuts.Snipping = true;
+                Shortcuts.Snipping = true; Assistant.Tell();
             }
             catch (Exception e) { Log.Write("Capture d'écran", e); End(null); }
         }
@@ -169,7 +171,7 @@ namespace Docks
 
         static void End(Taken result)
         {
-            Shortcuts.Snipping = false; var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke(); Shots.Free();
+            Shortcuts.Snipping = false; Assistant.Tell(); var l = open.ToList(); open.Clear(); foreach (var s in l) s.Close(); Ended?.Invoke(); Shots.Free();
             if (result != null) done?.Invoke(result);
         }
 

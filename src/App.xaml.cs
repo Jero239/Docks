@@ -33,6 +33,8 @@ namespace Docks
 
             if (e.Args.Contains(Share.On_) || e.Args.Contains(Share.Off_)) { Shutdown(Share.Admin(e.Args)); return; }
 
+            if (e.Args.Contains(Assistant.On_) || e.Args.Contains(Assistant.Off_)) { Shutdown(Assistant.Admin(e.Args)); return; }
+
             bool again = Revive.Asked(e.Args);
             bool updated = e.Args.Contains("--updated");
             if (!again && Updater.Better() is string better)
@@ -53,7 +55,7 @@ namespace Docks
             dock = new DockWindow(updated);
             dock.Show();
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(MouseBattery.Start));
-            Revive.Watch(); if (again) Revive.Resume(e.Args);
+            _ = Assistant.Begin(); Revive.Watch(); if (again) Revive.Resume(e.Args);
             if (updated)
             {
                 dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Docks est à jour", $"La version {Updater.Current.ToString(3)} est installée.");

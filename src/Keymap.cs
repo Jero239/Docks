@@ -38,6 +38,9 @@ namespace Docks
         static volatile KeyRule[] rules = new KeyRule[0]; static readonly KeyRule[] doing = new KeyRule[256]; static readonly int[] at = new int[256]; static readonly KeyRule none = new KeyRule { Do = Nothing };
         /// <summary>Marque les touches envoyées par le dock : elles ne sont pas changées une seconde fois.</summary>
         public static readonly IntPtr Sent = new IntPtr(0xD0C6);
+        public static KeyRule[] Rules => rules;
+        /// <summary>Appuyée devant une application administrateur : c'est l'assistant qui l'a prise.</summary>
+        public static void Fire(int key, int mods, bool again) { var r = rules.FirstOrDefault(x => x.Key == key && x.Mods == mods); if (r != null && r.Do != Other && (!again || Repeats(r.Do))) Do(r); }
         public static bool Any => rules.Length > 0; public static bool Waiting => grab != null;
         public static void Load() => rules = (Settings.Current.Keymap ?? new List<KeyRule>()).Where(r => r.Do != null).ToArray();
 
@@ -146,7 +149,7 @@ namespace Docks
         public static void Toggle(IntPtr h)
         {
             if (h == IntPtr.Zero) return; Native.GetWindowThreadProcessId(h, out var pid); using (var me = System.Diagnostics.Process.GetCurrentProcess()) if (pid == me.Id) return; if (new[] { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }.Contains(Native.Class(h))) return;
-            bool on = !Is(h); Native.SetWindowPos(h, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); bool ok = Is(h) == on; var name = Native.Text(h); if (!ok) Log.Write("Premier plan refusé : " + Marshal.GetLastWin32Error());
+            bool on = !Is(h); if (!Assistant.Do(on ? Assistant.Pin : Assistant.Unpin, h)) Native.SetWindowPos(h, new IntPtr(on ? -1 : -2), 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); bool ok = Is(h) == on; var name = Native.Text(h); if (!ok) Log.Write("Premier plan refusé : " + Marshal.GetLastWin32Error());
             DockWindow.Here.Notify(() => Toast.Badge(on ? "\uE718" : "\uE77A", ok ? "Accent" : "Red"), !ok ? "Fenêtre protégée par Windows" : on ? "Toujours au premier plan" : "Plus au premier plan", name, keep: false);
         }
     }

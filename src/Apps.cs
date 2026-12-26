@@ -398,7 +398,7 @@ namespace Docks
 
         public static void Activate(IntPtr h)
         {
-            if (Native.IsIconic(h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
+            if (Native.IsIconic(h) && !Assistant.Do(Assistant.Show, h)) Native.ShowWindowAsync(h, Native.SW_RESTORE);
             Native.SetForegroundWindow(h);
         }
 

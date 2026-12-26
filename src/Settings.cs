@@ -38,6 +38,8 @@ namespace Docks
         [DataMember] public bool Badges = true, Glance = true, Mission = true;
         /// <summary>Carré arrondi derrière chaque icône d'application, comme sur Mac.</summary>
         [DataMember] public bool Plates = true;
+        /// <summary>La couleur de toutes les icônes (#RRVVBB) ; null : chacune garde les siennes.</summary>
+        [DataMember] public string Tint;
         /// <summary>Où montrer la musique en cours : 0 dans Paramètres, 1 dans le dock, 2 les deux, 3 nulle part.</summary>
         [DataMember] public int Music;
         /// <summary>Win + Maj + S passe par le dock, qui range les captures en bas à droite.</summary>
@@ -46,6 +48,8 @@ namespace Docks
         [DataMember] public bool Clips = true;
         /// <summary>Montre les fenêtres d'une application en petit quand la souris reste sur sa case.</summary>
         [DataMember] public bool Peek = true;
+        /// <summary>L'assistant administrateur est installé : raccourcis et fenêtres devant les applications administrateur.</summary>
+        [DataMember] public bool Assistant;
         /// <summary>Compter le temps passé dans chaque application.</summary>
         [DataMember] public bool Times = true;
         /// <summary>Retire de la barre de Windows les applications déjà montrées par le dock.</summary>

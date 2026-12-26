@@ -125,10 +125,23 @@ namespace Docks
 
         // ------------------------------------------------------------------ Rubriques
 
+        /// <summary>La couleur de toutes les icônes : une pastille, puis au besoin n'importe quelle teinte.</summary>
+        UIElement Icons_()
+        {
+            var host = new Border(); var dots = new Border(); System.Windows.Threading.DispatcherTimer soon = null;
+            void Set(string hex) { S.Tint = hex; Settings.Save(); dots.Child = Tint.Dots(Pick); soon?.Stop(); dock.IconsChanged(); Widgets.Redraw(); }
+            void Pick(string hex) { Set(hex); Fill(); }
+            // En glissant, les icônes suivent quelques fois par seconde : les repeindre toutes à chaque pas ferait des à-coups.
+            void Turn(double h) { S.Tint = Tint.FromHue(h); dots.Child = Tint.Dots(Pick); if (soon == null) { soon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; soon.Tick += (s, e) => Set(S.Tint); } if (!soon.IsEnabled) soon.Start(); }
+            void Fill() => host.Child = Group("Icônes", Line3("Couleur", null, dots), Tint.On ? Slide("Teinte", 0, 359, Tint.Hue, Turn, () => Math.Round(Tint.Hue) + "°") : null, Tint.On ? null : Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }));
+            dots.Child = Tint.Dots(Pick); Fill(); return host;
+        }
+
         UIElement Look() => Ui.Stack(
             Group(null,
                 Slide("Taille des icônes", 28, 80, S.IconSize, v => { S.IconSize = Math.Round(v); dock.SettingsChanged(); }, () => S.IconSize + " px"),
                 Slide("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }, () => "× " + S.Zoom.ToString("0.0", Day.French))),
+            Icons_(),
             Group("Verre",
                 Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { S.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
                 Slide("Flou", 0, 1, S.Blur, v => { S.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(S.Blur * 100) + " %" : "–", Theme.CanBlur),
@@ -136,7 +149,6 @@ namespace Docks
             Group("Calendrier", Among("Premier jour de la semaine", new[] { (1, "Lun"), (2, "Mar"), (3, "Mer"), (4, "Jeu"), (5, "Ven"), (6, "Sam"), (0, "Dim") }, () => S.FirstDay, v => { S.FirstDay = v; Settings.Save(); Widgets.Tick(); })),
             Group("Style",
                 Toggle("Mode sombre", Theme.Dark, v => Theme.SetDark(v)),
-                Toggle("Fond derrière les icônes", S.Plates, v => { S.Plates = v; Settings.Save(); dock.IconsChanged(); }),
                 Toggle("Dossiers de Windows façon Mac", S.MacFolders, async v => { S.MacFolders = v; Settings.Save(); await dock.Folders(true); if (last == "look" && IsVisible) Go("look"); }),
                 S.MacFolders != FolderIcons.Everywhere ? Way("\uE8B7", S.MacFolders ? "Changer aussi tous les autres dossiers…" : "Remettre aussi tous les autres dossiers…", async () => { await dock.Folders(true); if (last == "look" && IsVisible) Go("look"); }, Arrow()) : null));
 
@@ -229,6 +241,7 @@ namespace Docks
                 Group("Raccourcis clavier", Key_("\uE713", "Raccourci Paramètres", () => (S.HotkeyMods, S.HotkeyKey), (m, k) => { S.HotkeyMods = m; S.HotkeyKey = k; }, () => dock.HotkeyTaken), Key_("\uE721", "Recherche", () => (S.SearchMods, S.SearchKey), (m, k) => { S.SearchMods = m; S.SearchKey = k; }, () => dock.SearchTaken)),
                 Group("Derniers instants", Toggle("Enregistrer en continu", S.Replay, v => { S.Replay = v; Settings.Save(); dock.Rewind(); dock.SettingsChanged(); }), Toggle("Seulement pendant un jeu", S.ReplayGames, v => { S.ReplayGames = v; Settings.Save(); dock.Rewind(); }), Among("Durée", new[] { (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min") }, () => S.ReplaySeconds, v => { S.ReplaySeconds = v; Settings.Save(); dock.Rewind(); }), Slide("Volume du PC", 0, 2, S.ReplayPc, v => { S.ReplayPc = Math.Round(v, 2); Settings.Save(); }, () => Math.Round(S.ReplayPc * 100) + " %"), Ui.Stack(Toggle("Avec mon micro", S.ReplayMic, v => { S.ReplayMic = v; talk.Visibility = v ? Visibility.Visible : Visibility.Collapsed; Settings.Save(); dock.Rewind(); }), talk), Toggle("Montrer la vidéo pendant un jeu", S.ReplayShow, v => { S.ReplayShow = v; Settings.Save(); }), Key_("\uE81C", "Garder", () => (S.ReplayMods, S.ReplayKey), (m, k) => { S.ReplayMods = m; S.ReplayKey = k; }, () => dock.ReplayTaken)),
                 Group("Fenêtres et fichiers", Toggle("Voir toutes les fenêtres (Win + Tab)", S.Mission, v => { S.Mission = v; Settings.Save(); dock.Listen(); }), Toggle("Fichiers du dock (Win + E)", S.FilesKey, v => { S.FilesKey = v; Settings.Save(); dock.Listen(); }), Toggle("Ouvrir les dossiers dans Fichiers", S.Files, v => { S.Files = v; Settings.Save(); }), Toggle("Voir un fichier en grand (Espace)", S.Glance, v => { S.Glance = v; Settings.Save(); dock.Listen(); })),
+                !Assistant.Offered ? null : Group("Applications lancées en administrateur", Toggle("Assistant administrateur", Assistant.Wanted, async v => { await Assistant.Set(v); if (last == "keys" && IsVisible && Assistant.Wanted != v) Go("keys"); })),
                 Group("Son", Toggle("Bulle du volume façon Mac", S.Loud, v => { S.Loud = v; Settings.Save(); dock.Listen(); }), Among("Son symbole", new[] { (0, "Auto"), (1, "Casque"), (2, "Haut-parleur") }, () => S.LoudIcon, v => { S.LoudIcon = v; Settings.Save(); })),
                 Group("Écrans", Toggle("Luminosité (Maj + touches du volume)", S.LightKeys, v => { S.LightKeys = v; Settings.Save(); dock.Listen(); })),
                 Group("Captures et copies", Toggle("Captures d'écran (Win + Maj + S)", S.Captures, v => { S.Captures = v; Settings.Save(); dock.Captures(); }),

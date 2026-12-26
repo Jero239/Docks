@@ -467,7 +467,7 @@ namespace Docks
             else if (t.Windows.FirstOrDefault() is AppWindow o) { var shell = o.Aumid != null ? Apps.AppsFolder + o.Aumid : null; if (shell != null && Icons.DisplayName(shell) == null) shell = null; if ((shell != null || o.Exe != null) && MainDocks.Pin(o, MainDocks.Pins) == null) items.Add((Chief ? "Garder dans le dock" : "Garder dans le dock principal", () => MainDocks.Pin(new Favorite { Name = t.Label, Path = shell ?? o.Exe, Exe = o.Exe, Aumid = o.Aumid }))); }
             items.Add((Settings.LockText, Settings.Lock));
             if (t.Windows.Count > 0) items.Add(Front.Item(t));
-            if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
+            if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Assistant.Close(x.Hwnd); })); }
             return Ui.Menu(w, items.ToArray());
         }
         UIElement DockMenu(PanelWindow w) => Ui.Menu(w, ("Réglages du dock…", () => Prefs.Open(dock, "main")), ("Gestionnaire des tâches", () => Shell.Open("taskmgr.exe")), ("Afficher le bureau", () => Combo(0x44)), (Settings.LockText, Settings.Lock), (null, null), ("Remettre la barre de Windows", () => MainDocks.Set(false)));

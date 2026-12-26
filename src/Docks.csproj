@@ -15,12 +15,25 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- À augmenter à chaque version livrée : la mise à jour en un clic compare ce numéro. -->
-    <Version>1.42.1</Version>
+    <Version>1.42.0</Version>
     <DebugType>embedded</DebugType>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- L'assistant administrateur, en C pour rester minuscule : compilé avec MinGW, présent sur les machines de GitHub. Sans lui, le dock ne le propose pas. -->
+  <PropertyGroup>
+    <Gcc Condition="'$(OS)' == 'Windows_NT'">gcc</Gcc>
+    <Gcc Condition="'$(OS)' != 'Windows_NT'">x86_64-w64-mingw32-gcc</Gcc>
+    <AssistantExe>$(MSBuildProjectDirectory)/obj/assistant.exe</AssistantExe>
+  </PropertyGroup>
+  <Target Name="Assistant" BeforeTargets="AssignTargetPaths" Inputs="assistant/assistant.c" Outputs="$(AssistantExe)">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/obj" />
+    <Exec Command="$(Gcc) -municode -mwindows -Os -s -static -Wl,--no-insert-timestamp -o &quot;$(AssistantExe)&quot; assistant/assistant.c -ladvapi32" ContinueOnError="true" />
+  </Target>
+  <Target Name="AssistantInside" AfterTargets="Assistant" BeforeTargets="AssignTargetPaths">
+    <ItemGroup><EmbeddedResource Include="$(AssistantExe)" LogicalName="assistant.exe" Condition="Exists('$(AssistantExe)')" /></ItemGroup>
+  </Target>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.22621.755" />

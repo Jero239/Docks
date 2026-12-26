@@ -34,7 +34,7 @@ namespace Docks
                 else if (Moves.Picture(w.Hwnd) is ImageSource still) place.Child = new Image { Source = still, Stretch = Stretch.Fill };
                 shown.Add((w.Hwnd, place, thumb));
 
-                var close = Ui.Cross("Fermer la fenêtre", () => Native.PostMessage(w.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero)); DockPanel.SetDock(close, Dock.Right);
+                var close = Ui.Cross("Fermer la fenêtre", () => Assistant.Close(w.Hwnd)); DockPanel.SetDock(close, Dock.Right);
                 var top = new DockPanel { Width = Wide, Margin = new Thickness(0, 0, 0, 4) }; top.Children.Add(close); top.Children.Add(Ui.Text(w.Title, 12));
                 var b = new Button { Content = Ui.Stack(top, place), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 8), Focusable = false, VerticalAlignment = VerticalAlignment.Top };
                 AutomationProperties.SetName(b, w.Title); AutomationProperties.SetAutomationId(b, "peek-window"); b.Click += (s, e) => open(w.Hwnd); grid.Children.Add(b);
@@ -49,7 +49,7 @@ namespace Docks
                 DwmUpdateThumbnailProperties(thumb, ref p);
             }
         }
-        async void Face(Image i, AppWindow w) => i.Source = await Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe));
+        async void Face(Image i, AppWindow w) => i.Source = await Tint.Of(Task.Run(() => (w.Aumid != null ? Icons.Get(Apps.AppsFolder + w.Aumid) : null) ?? Icons.Get(w.Exe)), 64);
 
         /// <summary>Une des fenêtres montrées a été fermée.</summary>
         public bool Stale => shown.Any(x => !Native.IsWindowVisible(x.source));
@@ -118,7 +118,12 @@ namespace Docks
         /// <summary>Devant une application lancée en administrateur, Windows ne nous dit rien du clavier : mieux vaut alors ne rien retirer de la barre.</summary>
         public static bool Blind()
         {
-            var w = Native.GetForegroundWindow(); if (w == IntPtr.Zero) return false; Native.GetWindowThreadProcessId(w, out var pid);
+            return High(Native.GetForegroundWindow());
+        }
+        /// <summary>Cette fenêtre est à une application lancée en administrateur, et nous non.</summary>
+        public static bool High(IntPtr w)
+        {
+            if (w == IntPtr.Zero) return false; Native.GetWindowThreadProcessId(w, out var pid);
             var p = Native.OpenProcess(0x400 /*QUERY_INFORMATION, refusé pour un programme plus élevé que nous*/, false, pid); if (p == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5; Native.CloseHandle(p); return false;
         }
         [DllImport("user32")] static extern short GetAsyncKeyState(int k);

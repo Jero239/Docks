@@ -33,7 +33,7 @@ namespace Docks
         /// <summary>Les fenêtres à montrer dans les docks du bas, comme des applications.</summary>
         public static IEnumerable<IntPtr> Shown => all.Where(m => m.app && Native.IsWindowVisible(m.hwnd)).Select(m => m.hwnd);
         /// <summary>Réduit une fenêtre, du dock ou d'une autre application.</summary>
-        public static void Minimize(IntPtr h) { if (all.FirstOrDefault(m => m.hwnd == h) is Moves own) own.Down(); else Native.ShowWindowAsync(h, Native.SW_MINIMIZE); }
+        public static void Minimize(IntPtr h) { if (all.FirstOrDefault(m => m.hwnd == h) is Moves own) own.Down(); else if (!Assistant.Do(Assistant.Minimize, h)) Native.ShowWindowAsync(h, Native.SW_MINIMIZE); }
         /// <summary>L'image d'une fenêtre du dock réduite : Windows n'en garde qu'une vide. Null si elle n'est pas réduite, ou à une autre application.</summary>
         public static ImageSource Picture(IntPtr h) => all.FirstOrDefault(m => m.hwnd == h)?.picture;
         void Snap() { try { const double s = .4; var b = new RenderTargetBitmap(Math.Max(1, (int)(inner.ActualWidth * s)), Math.Max(1, (int)(inner.ActualHeight * s)), 96 * s, 96 * s, PixelFormats.Pbgra32); b.Render(inner); b.Freeze(); picture = b; } catch (Exception e) { Log.Write("Image d'une fenêtre réduite", e); } }

@@ -379,7 +379,7 @@ namespace Docks
             var file = t.Fav?.Exe ?? (t.Fav == null ? t.Windows.FirstOrDefault()?.Exe : File.Exists(t.Fav.Path) || Directory.Exists(t.Fav.Path) ? t.Fav.Path : null);
             if (file != null) items.Add(("Afficher dans l'Explorateur", () => Shell.Open("explorer.exe", "/select,\"" + file + "\"")));
             if (t.Windows.Count > 0) items.Add(Front.Item(t));
-            if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Native.PostMessage(x.Hwnd, 0x10, IntPtr.Zero, IntPtr.Zero); })); }
+            if (t.Windows.Count > 0) { items.Add((null, null)); items.Add((t.Windows.Count > 1 ? "Fermer toutes les fenêtres" : "Quitter", () => { foreach (var x in t.Windows) Assistant.Close(x.Hwnd); })); }
             return Ui.Menu(w, items.ToArray());
         }
 
@@ -461,7 +461,7 @@ namespace Docks
             void Shelf_() => Go(x => Tray(x, dock));
             void App(string id, string icon, string name, Action click)
             {
-                var i = new Image { Source = AppIcon.Of(icon), Width = 50, Height = 50, Margin = new Thickness(0, -2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(id, i, name, click);
+                var i = new Image { Width = 50, Height = 50, Margin = new Thickness(0, -2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Put(id, i, name, click); Face(); async void Face() => i.Source = await Tint.Of(Task.FromResult(AppIcon.Of(icon)), 128);
             }
             Button Add(string id, string glyph, string name, Action click, bool lit = false)
             {
@@ -560,7 +560,7 @@ namespace Docks
                 async void Close()
                 {
                     var mine = Running.Windows().Where(x => string.Equals(x.Exe, e.Exe, StringComparison.OrdinalIgnoreCase)).ToList(); if (mine.Count == 0) { Turn(true); return; }
-                    close.IsEnabled = false; foreach (var x in mine) Native.PostMessage(x.Hwnd, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
+                    close.IsEnabled = false; foreach (var x in mine) Assistant.Close(x.Hwnd);
                     await Task.Delay(3000); Turn(!Open().Contains(e.Exe)); Update(false);
                 }
                 async void Force()

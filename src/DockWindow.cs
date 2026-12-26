@@ -120,7 +120,8 @@ namespace Docks
             {
                 if (m == AppBarMsg && w.ToInt32() == 1 /*ABN_POSCHANGED*/) Dispatcher.BeginInvoke(new Action(Place));
                 if (m == AppBarMsg && w.ToInt32() == 2 /*ABN_FULLSCREENAPP*/) Dispatcher.BeginInvoke(new Action(FullScreen));
-                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 7) KeepLast(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
+                if (m == Assistant.Key) { Assistant.Pressed(w.ToInt32() & 0xFFF, l != IntPtr.Zero); done = true; return IntPtr.Zero; }
+                if (m == 0x312 /*WM_HOTKEY*/) { int id = w.ToInt32(); if (id == 8) { if (!hiddenForGame) Shortcuts.Snip?.Invoke(); } else if (id == 2) OpenClips(); else if (id == 3) Find(); else if (id == 4) MainDocks.StartKey(); else if (id == 5) ShowMission(); else if (id == 7) KeepLast(); else if (id == 6) { if (!hiddenForGame) Finder.Call(this); } else OpenSettings(); }
                 if (m == 0x31E /*WM_DWMCOMPOSITIONCHANGED*/) Revive.Restart("affichage de Windows redémarré");
                 if (m == 0x219 /*WM_DEVICECHANGE*/) MouseBattery.Refresh();
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
@@ -256,9 +257,9 @@ namespace Docks
                 t.Click = () => ShowPanel(t, w => Music.Player(w, this)); t.Wheel = Music.Louder;
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Paroles", () => Lyrics.Open(this)), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
-            if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
-            if (Has("reels") && S.Replay) Reuse("reels", () => Tile.Icon("reels", TileKind.Folder, Reels.Mark).With(t => { t.LabelText = () => "Clips"; t.Click = () => Reels.Open(this); }));
-            if (Has("time") && S.Times) Reuse("time", () => Tile.Icon("time", TileKind.Folder, TimeApp.Mark).With(t => { t.LabelText = () => "Temps d'écran"; t.Click = () => TimeApp.Open(this); }));
+            if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { Own(t, Lyrics.Mark); t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
+            if (Has("reels") && S.Replay) Reuse("reels", () => Tile.Icon("reels", TileKind.Folder, Reels.Mark).With(t => { Own(t, Reels.Mark); t.LabelText = () => "Clips"; t.Click = () => Reels.Open(this); }));
+            if (Has("time") && S.Times) Reuse("time", () => Tile.Icon("time", TileKind.Folder, TimeApp.Mark).With(t => { Own(t, TimeApp.Mark); t.LabelText = () => "Temps d'écran"; t.Click = () => TimeApp.Open(this); }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
             if (Has("settings")) Control("settings", "\uE9E9", SettingsLabel, Center_).Wheel = up => { if (Glow.Wanted) { Glow.Step(up); return; } Audio.Muted = false; Audio.Volume += up ? .02f : -.02f; soundUntil = clock.Elapsed.TotalSeconds + 1.2; };
             Sep("s2");
@@ -333,9 +334,12 @@ namespace Docks
         public static async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
         {
             t.Repaint = () => LoadIcon(t, path, fallback, plain); if (t.Kind == TileKind.App) t.From = new[] { path, fallback }.Where(x => !string.IsNullOrEmpty(x)).ToArray();
-            var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, S.Plates && !plain && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b) : null); });
+            var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, (Tint.On || S.Plates && !plain) && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b, Tint.On) : null); });
             t.Image = plate?.Draw() ?? img;
         }
+
+        /// <summary>L'icône d'une application du dock lui-même.</summary>
+        static void Own(Tile t, ImageSource mark) { t.Repaint = async () => t.Image = await Tint.Of(System.Threading.Tasks.Task.FromResult(mark)); if (Tint.On) t.Repaint(); }
 
         Dictionary<string, List<AppWindow>> loose = new Dictionary<string, List<AppWindow>>();
 
@@ -575,7 +579,7 @@ namespace Docks
             if (trashCount != d.trash)
             {
                 bool flip = trashCount > 0 != d.trash > 0; trashCount = d.trash;
-                if (flip) { var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(Trash.Path, fresh: true)); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => { t.Image = img; if (Anim.On) t.Push = 1.6; }); Wake(); }
+                if (flip) { var img = await Tint.Of(System.Threading.Tasks.Task.Run(() => Icons.Get(Trash.Path, fresh: true))); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => { t.Image = img; if (Anim.On) t.Push = 1.6; }); Wake(); }
             }
         }
         ControlFace Face(string id) => faces.TryGetValue(id, out var f) ? f : null;
@@ -709,8 +713,9 @@ namespace Docks
             if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
             if (S.FilesKey != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.FilesKey && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.FilesKey && !filesKey) Log.Write("Win + E indisponible"); }
             Shortcuts.FilesOn = filesKey && !InPlay; Shortcuts.MissionOn = missionKey && !InPlay;
+            if (S.Assistant != cutKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 8); cutKey = S.Assistant && Native.RegisterHotKey(hwnd, 8, 8 | 4 /*Win + Maj*/ | 0x4000, Shortcuts.Cut); } Assistant.Tell();
         }
-        bool startKey, missionKey, filesKey;
+        bool startKey, missionKey, filesKey, cutKey;
 
         // ---- Presse-papiers
         public void KeepClips()
