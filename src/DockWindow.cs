@@ -66,7 +66,7 @@ namespace Docks
         {
             Here = this;
             this.updated = updated;
-            Title = "Docks"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null;
+            Title = "Docks"; WindowStyle = WindowStyle.None; Thin.Dress(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font");
             main = new Bar(new Backdrop());
@@ -1110,9 +1110,19 @@ namespace Docks
 
             ApplyLayout(now, ref busy);
             if (bubble.Tag is Tile bt) PlaceBubble(bt.Top + bt.High / 2, ActualWidth - Edge - Pad - bt.Size - 12);
+            Cut(busy);
             if (!busy) { rendering = false; CompositionTarget.Rendering -= Frame; }
         }
 
+        string cut;
+        /// <summary>Version d'essai : la fenêtre se limite au dock, à ses cases agrandies et à l'étiquette.</summary>
+        void Cut(bool busy)
+        {
+            if (!Thin.On || ActualHeight < 10) return; if (dragging || dragOut.IsEnabled || pressed != null) { Thin.Cut(hwnd, ref cut, Thin.Px(0, 0, ActualWidth, ActualHeight, pxScale)); return; }
+            double gy = Canvas.GetTop(main.Glass) - 2, gh = main.Glass.Height + 4, more = busy ? baseSize : 0, grown = busy || main.Zoom > 0 ? baseSize * Math.Max(S.Zoom - 1, .45) : 0, wide = Math.Max(2, ColumnWidth + Edge + 2 - (busy ? 0 : slide * (ColumnWidth + Edge + 4))) + grown;
+            var dock = Thin.Px(ActualWidth - wide, Math.Max(0, gy - more), wide, gh + 2 * more, pxScale);
+            if (bubble.Tag == null && noticeTile == null && !busy) Thin.Cut(hwnd, ref cut, dock); else Thin.Cut(hwnd, ref cut, dock, Thin.Px(0, Math.Max(0, Canvas.GetTop(bubble) - 4), ActualWidth, bubble.DesiredSize.Height + 8, pxScale));
+        }
         void ApplyLayout(double now, ref bool busy)
         {
             int n = tiles.Count; if (n == 0 || ActualHeight < 10) return;

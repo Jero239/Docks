@@ -90,7 +90,7 @@ Start-Process $Exe '--diagnostic --quiet' -Wait
 Get-Content "$env:APPDATA\Docks\diagnostic.txt" -Encoding UTF8
 
 if ($Partie -ne 16) { $env:DOCKS_DOSSIERS = "1" } # sans la notification qui propose les dossiers façon Mac
-if ($Partie -ne 14) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
+if ($Partie -notin 14, 24) { $env:DOCKS_BARRE = "1" } # la barre de Windows reste, sauf dans la partie qui essaie les docks principaux
 if ($Partie -in 1, 3) { $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; $l = "$env:WINDIR\explorer.exe;0.8;0", "$env:ProgramFiles\Google\Chrome\Application\chrome.exe;0.45;0", "$env:ProgramFiles\Mozilla Firefox\firefox.exe;1;1"; if ($Partie -eq 3) { $l += 'notepad', 'taskmgr', 'write', 'calc', 'mspaint' | % { "$env:WINDIR\System32\$_.exe;0.6;0" } }; Set-Content $env:DOCKS_APPLIS $l -Encoding UTF8 } # des applis qui font du son
 if ($Partie -in 0, 8) { $env:DOCKS_ECRAN = "$env:TEMP\ecran.txt"; Set-Content $env:DOCKS_ECRAN 80 } # un écran réglable, que cette machine n'a pas
 if ($Partie -in 0, 12) { # un faux Voicemeeter, fermé au départ : le vrai installe un pilote
@@ -1829,6 +1829,26 @@ Ouvrir 'music'; Click-Row 'Animations : Simples'; Start-Sleep 1; Shot 'S95T-regl
 Ouvrir 'modes'; Click-Tile 'set-mode-0'; Start-Sleep 1; Shot 'S95V-mode-jeu-reglage'; Click-Row 'Animations des paroles : Mot par mot'; Start-Sleep 1; Fermer; Check 'le mode Jeu a son propre choix' ((Regle).Modes[0].Lyrics -eq 0); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-mode-0'; Start-Sleep 2; Click-At 150 700
 $mots = Milieu 'Un titre|Une artiste|70.0'; Shot 'S95W-jeu-mot-par-mot'; Check 'mode Jeu réglé sur mot par mot : les mots s''animent' ($mots[0] -gt $mots[1] + 40); Click-Tile 'settings'; Start-Sleep 1; $c = Center (Tile 'cc-mode-0'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'S95X-panneau'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-mode-0'; Start-Sleep 1; Click-At 150 700; Click-Tile 'lyrics-close'
 "Demandes : $(@(Get-Content "$env:TEMP\demandes.txt").Count)"; Stop-Process $lect
+}
+if ($Partie -eq 24) {
+# Affichage allégé de la version d'essai : même image, clics à travers le vide, et ce qu'il coûte face à l'affichage normal
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Sous { public struct P { public int X, Y; } [DllImport("user32")] static extern IntPtr WindowFromPoint(P p); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); public static int Qui(int x, int y) { uint p; GetWindowThreadProcessId(WindowFromPoint(new P { X = x, Y = y }), out p); return (int)p; } }'
+Stop-Process -Name notepad -ErrorAction SilentlyContinue; $manque = New-Object Collections.ArrayList; function Note($what, $ok) { if ($ok) { "ok : $what" } else { [void]$manque.Add($what); "RATÉ : $what" } }
+function Balaie($s) { # la souris va et vient sur les deux docks
+  $q = Get-Process -Id $p.Id; $d = @(Get-Process dwm); $a0 = $q.TotalProcessorTime.TotalSeconds; $d0 = ($d | % { $_.TotalProcessorTime.TotalSeconds } | Measure-Object -Sum).Sum; $t0 = Get-Date; $k = 0
+  while (((Get-Date) - $t0).TotalSeconds -lt $s) { $f = ([Math]::Sin($k / 25) + 1) / 2; if ([Math]::Floor($k / 160) % 2) { [U]::SetCursorPos(780 + [int](360 * $f), 1045) | Out-Null } else { [U]::SetCursorPos(1885, 160 + [int](700 * $f)) | Out-Null }; $k++; Start-Sleep -Milliseconds 15 }
+  $q.Refresh(); $d | % { $_.Refresh() }; $r = ((Get-Date) - $t0).TotalSeconds; "Docks {0:0.0} % d'un coeur, affichage de Windows {1:0.0} %" -f (($q.TotalProcessorTime.TotalSeconds - $a0) / $r * 100), ((($d | % { $_.TotalProcessorTime.TotalSeconds } | Measure-Object -Sum).Sum - $d0) / $r * 100)
+}
+foreach ($tour in 1..2) { foreach ($essai in '0', '1') {
+  Stop-Process -Name Docks -ErrorAction SilentlyContinue; Start-Sleep 2; $env:DOCKS_ESSAI = $essai; $p = Start-Process $Exe -PassThru; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Start-Sleep 12; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2
+  if ($tour -eq 1) {
+    Shot "SZ$essai-repos"; $c = Center (Tile 'settings'); [U]::SetCursorPos($c[0], $c[1]) | Out-Null; Start-Sleep 1; Shot "SZ$essai-survol"; "Sous la souris : $([Sous]::Qui($c[0], $c[1])) (dock : $($p.Id))"; Note "$essai : la case reçoit la souris" ([Sous]::Qui($c[0], $c[1]) -eq $p.Id); [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2
+    foreach ($v in (1700, 540), (1840, 540), (200, 1050), (960, 960), (1500, 1060)) { Note "$essai : le vide laisse passer en $($v -join ' ')" ([Sous]::Qui($v[0], $v[1]) -ne $p.Id) }
+    Click-Tile 'settings'; Start-Sleep 2; Shot "SZ$essai-parametres"; Note "$essai : un clic ouvre" ([bool](Tile 'cc-back') -or [bool](Tile 'cc-dark')); Outside; Start-Sleep 1
+  }
+  "Animations, affichage $(if ($essai -eq '1') { 'allégé' } else { 'normal' }) : $(Balaie 12)"
+} }
+$env:DOCKS_ESSAI = $null; if ($manque.Count) { Check ($manque -join ' ; ') $false }
 }
 # 7. Au repos, le dock ne doit presque rien consommer ; et le journal doit être vide
 Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refresh()

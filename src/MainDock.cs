@@ -300,7 +300,7 @@ namespace Docks
 
         public MainDock(DockWindow dock, string device)
         {
-            this.dock = dock; Device = device; Title = "Dock principal"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null;
+            this.dock = dock; Device = device; Title = "Dock principal"; WindowStyle = WindowStyle.None; Thin.Dress(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true; AutomationProperties.SetAutomationId(this, "main");
             SetResourceReference(FontFamilyProperty, "Font");
             glass.SetResourceReference(Border.BackgroundProperty, "Tint"); glass.SetResourceReference(Border.BorderBrushProperty, "Stroke"); outer.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
@@ -575,7 +575,17 @@ namespace Docks
             if (notice != null) { busy = true; if (now > noticeEnd) { if (hover != notice) Hush(); else Bubble(notice); notice = null; } else bubbleText.Text = notice.Label; }
             Arrange(now, ref busy);
             if (bubble.Tag is Tile b) PlaceBubble(b.Top + b.Size * b.Long / 2, ActualHeight - Edge - Pad - b.Size - 10);
+            Cut(busy);
             if (!busy) { rendering = false; CompositionTarget.Rendering -= Frame; }
+        }
+        string cut;
+        /// <summary>Version d'essai : la fenêtre se limite au dock, à ses cases agrandies et à l'étiquette.</summary>
+        void Cut(bool busy)
+        {
+            if (!Thin.On || ActualHeight < 10) return; if (pressed != null || aim != null) { Thin.Cut(hwnd, ref cut, Thin.Px(0, 0, ActualWidth, ActualHeight, px)); return; }
+            double gx = Canvas.GetLeft(glass) - 2, gw = glass.Width + 4, more = busy ? size : 0, grown = busy || zoom > 0 ? size * Math.Max(S.Zoom - 1, .45) : 0, high = Math.Max(2, Thick + Edge + 2 - (busy ? 0 : slide * (Thick + Edge + 4))) + grown;
+            var strip = Thin.Px(Math.Max(0, gx - more), ActualHeight - high, gw + 2 * more, high, px);
+            if (bubble.Tag == null && notice == null && !busy) Thin.Cut(hwnd, ref cut, strip); else Thin.Cut(hwnd, ref cut, strip, Thin.Px(Canvas.GetLeft(bubble) - 60, Canvas.GetTop(bubble) - 2, bubble.DesiredSize.Width + 120, bubble.DesiredSize.Height + 4, px));
         }
         double Slot(Tile t, double s) => (s * t.Long + Gap) * t.Appear;
         void Arrange(double now, ref bool busy)
