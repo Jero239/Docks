@@ -51,7 +51,7 @@ namespace Docks
         public static void Save(DockWindow dock, Window owner)
         {
             var d = new Microsoft.Win32.SaveFileDialog { Title = "Enregistrer une sauvegarde", Filter = Filter, DefaultExt = Ext, FileName = "Docks " + DateTime.Now.ToString("yyyy-MM-dd") + Ext, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }; if (d.ShowDialog(owner) != true) return;
-            try { Settle(); Write(d.FileName); dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Sauvegarde enregistrée", Path.GetFileName(d.FileName), () => Shell.Open("explorer.exe", "/select,\"" + d.FileName + "\""), keep: false); }
+            try { Settle(); Write(d.FileName); dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Sauvegarde enregistrée", Path.GetFileName(d.FileName), () => Explorer.Show(d.FileName), keep: false); }
             catch (Exception e) { Log.Write("Sauvegarde", e); dock.Notify(() => Toast.Badge("\uE783", "Red"), "Sauvegarde impossible", e.Message, keep: false); }
         }
         public static string Choose(Window owner) { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choisir une sauvegarde", Filter = Filter, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }; return d.ShowDialog(owner) == true ? d.FileName : null; }

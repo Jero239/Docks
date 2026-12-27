@@ -167,7 +167,7 @@ try {
             }
             void Linux()
             {
-                try { var f = Share.ForLinux(DockWindow.Downloads); dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Fichier pour Linux prêt", System.IO.Path.GetFileName(f), () => Shell.Open("explorer.exe", "/select,\"" + f + "\""), keep: false); }
+                try { var f = Share.ForLinux(DockWindow.Downloads); dock.Notify(() => Toast.Badge("\uE73E", "Green"), "Fichier pour Linux prêt", System.IO.Path.GetFileName(f), () => Explorer.Show(f), keep: false); }
                 catch (Exception e) { Log.Write("Fichier pour Linux", e); dock.Notify(() => Toast.Badge("\uE783", "Red"), "Fichier non enregistré", e.Message, keep: false); }
             }
             var main = Group(null, Toggle("Dossier partagé", on, v => Do(v ? () => Share.Start(Share.Usual) : (Func<bool>)Share.Stop)), !on ? null : Way("\uE8B7", "Dossier", Pick, Tail(dir)), !on ? null : Way("\uE838", "Ouvrir le dossier", () => Shell.Open(dir), Arrow()));

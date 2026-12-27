@@ -19,7 +19,7 @@ namespace Docks
     /// <summary>Un fichier ou un dossier de la liste.</summary>
     class Entry
     {
-        public string Path, Name; public bool Dir, Plain; public long Size; public DateTime When;
+        public string Path, Name, From /*d'où il vient, dans la corbeille*/; public bool Dir, Plain; public long Size; public DateTime When;
         public Entry(FileSystemInfo f)
         {
             Path = f.FullName; Dir = (f.Attributes & FileAttributes.Directory) != 0; Name = Dir && (f.Attributes & FileAttributes.ReadOnly) != 0 ? Finder.Called(f.FullName) : f.Name; When = f.LastWriteTime; Size = f is FileInfo i ? i.Length : -1;
@@ -38,34 +38,43 @@ namespace Docks
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
         /// <summary>Ouvre ce dossier, ou ramène la fenêtre qui le montre déjà.</summary>
-        public static void Open(DockWindow dock, string dir, string choose = null)
+        /// <param name="unzip">Le fichier est une archive : elle est dépliée là où elle est.</param>
+        public static void Open(DockWindow dock, string dir, string choose = null, bool unzip = false)
         {
-            dir = Clean(dir); var f = open.FirstOrDefault(x => Same(x.here, dir)); if (f != null) { f.Come(); if (choose != null) f.Go(dir, choose); return; }
-            f = new Finder(dock); open.Add(f); f.Go(dir, choose); f.Appear(1040, 680, (open.Count - 1) % 8 * 28); f.field.Focus();
+            dir = Clean(dir); var f = open.FirstOrDefault(x => Same(x.here, dir)); if (f != null) { f.Come(); if (choose != null) f.Go(dir, choose); }
+            else f = New(dock, dir, choose); if (unzip) f.Unzip(choose);
         }
+        static Finder New(DockWindow dock, string dir, string choose = null)
+        {
+            var f = new Finder(dock); open.Add(f); f.Go(dir, choose); System.Windows.Forms.Screen at = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position); f.Appear(1040, 680, (open.Count - 1) % 8 * 28, at); mine[f.Handle] = true; f.field.Focus(); return f;
+        }
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool> mine = new System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool>();
+        /// <summary>Une de ses fenêtres : les docks les rangent ensemble, dans sa case.</summary>
+        public static bool Owns(IntPtr h) => mine.ContainsKey(h);
         /// <summary>Win + E : la fenêtre déjà ouverte revient devant ; si elle y est, une autre s'ouvre.</summary>
-        public static void Call(DockWindow dock)
+        /// <param name="more">Toujours une fenêtre de plus.</param>
+        public static void Call(DockWindow dock, bool more = false)
         {
-            var front = Native.GetForegroundWindow(); var f = open.LastOrDefault(); if (f != null && !open.Any(x => x.Handle == front)) { f.Come(); return; }
-            f = new Finder(dock); open.Add(f); f.Go(last != null && Directory.Exists(last) ? last : Home, null); f.Appear(1040, 680, (open.Count - 1) % 8 * 28); f.field.Focus();
+            var front = Native.GetForegroundWindow(); var f = open.LastOrDefault(); if (!more && f != null && !open.Any(x => x.Handle == front)) { f.Come(); return; }
+            New(dock, last != null && Directory.Exists(last) ? last : Home);
         }
-        static string Clean(string d) { try { d = Path.GetFullPath(d); } catch (Exception) { return Home; } return d.Length > 3 ? d.TrimEnd('\\') : d; }
+        static string Clean(string d) { if (Same(d, Bin.Path)) return Bin.Path; try { d = Path.GetFullPath(d); } catch (Exception) { return Home; } return d.Length > 3 ? d.TrimEnd('\\') : d; }
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         protected override bool Full { get => S.FilesFull; set => S.FilesFull = value; }
 
         // ---- Ce qui est montré
-        string here; List<Entry> all = new List<Entry>(), seen = new List<Entry>(); readonly List<string> past = new List<string>(), next = new List<string>(); int turn, hunt; bool hunting; List<Entry> far = new List<Entry>();
+        string here; bool Binned => here == Bin.Path; List<Entry> all = new List<Entry>(), seen = new List<Entry>(); readonly List<string> past = new List<string>(), next = new List<string>(); int turn, hunt; bool hunting; List<Entry> far = new List<Entry>();
         // ---- Ce qui est choisi : des chemins, pour que le choix survive à une relecture
         readonly HashSet<string> picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int at = -1, from = -1; static HashSet<string> cut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         readonly StackPanel places = new StackPanel { Margin = new Thickness(8, 0, 8, 8) }, crumbs = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock title = Ui.Text("", 15, true), count = Ui.Text("", 12, false, "Fg2"), note = Ui.Text("", 15, false, "Fg2");
-        readonly TextBox search = new TextBox { Style = (Style)Application.Current.Resources["Field"], Width = 190 }; readonly Button back, forth, look;
+        readonly TextBox search = new TextBox { Style = (Style)Application.Current.Resources["Field"], Width = 190 }; readonly Button back, forth, look, fresh, clear;
         readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; readonly Canvas field = new Canvas { Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = null, AllowDrop = true, ClipToBounds = true };
         readonly Dictionary<int, Cell> cells = new Dictionary<int, Cell>(); readonly Grid heads = new Grid { Height = 28, Margin = new Thickness(Pad + 8, 0, Pad + 24, 0) };
         FileSystemWatcher watch; readonly DispatcherTimer soon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }, find = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
 
-        Finder(DockWindow dock) : base(dock, "Fichiers", "files", "files-", 214)
+        Finder(DockWindow dock) : base(dock, "Finder", "files", "files-", 214)
         {
             MinWidth = 720; MinHeight = 380; Icon = AppIcon.Of("fichiers");
             Button Tool(string glyph, string name, string id, Action click) { var b = Ui.Icon(glyph, name, click, 14); b.Focusable = false; b.ToolTip = name; AutomationProperties.SetAutomationId(b, "files-" + id); WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
@@ -74,7 +83,8 @@ namespace Docks
             back = Tool("\uE76B", "Précédent", "back", () => Step(past, next)); forth = Tool("\uE76C", "Suivant", "next", () => Step(next, past)); look = Tool("\uE8FD", "Liste", "view", () => { S.FilesList = !S.FilesList; Settings.Save(); foreach (var f in open) f.Looks(); });
             var hint = Ui.Text("Rechercher", 13, false, "Fg2"); hint.IsHitTestVisible = false; hint.Margin = new Thickness(12, 0, 0, 0); var ask = new Grid { Margin = new Thickness(10, 0, 0, 0) }; ask.Children.Add(search); ask.Children.Add(hint); AutomationProperties.SetName(search, "Rechercher dans ce dossier"); AutomationProperties.SetAutomationId(search, "files-find"); WindowChrome.SetIsHitTestVisibleInChrome(ask, true);
             var bar = new DockPanel { Height = 48, Margin = new Thickness(14, 4, 14, 0) }; bar.Children.Add(Ui.Bunch(back, forth));
-            foreach (var b in new UIElement[] { ask, Ui.Bunch(look, Tool("\uE8F4", "Nouveau dossier", "new", NewFolder), Tool("\uE712", "Plus", "more", () => Menu(null))) }) { DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
+            foreach (var b in new UIElement[] { ask, Ui.Bunch(look, fresh = Tool("\uE8F4", "Nouveau dossier", "new", NewFolder), Tool("\uE712", "Plus", "more", () => Menu(null))), clear = Ui.Pill("Vider", Empty) }) { DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
+            clear.Focusable = false; clear.VerticalAlignment = VerticalAlignment.Center; clear.Margin = new Thickness(0, 0, 10, 0); AutomationProperties.SetAutomationId(clear, "files-empty"); WindowChrome.SetIsHitTestVisibleInChrome(clear, true);
             title.Margin = new Thickness(14, 0, 14, 0); AutomationProperties.SetAutomationId(title, "files-title"); bar.Children.Add(title);
 
             var foot = new DockPanel { Height = 32, Margin = new Thickness(14, 0, 18, 0) }; DockPanel.SetDock(count, Dock.Right); foot.Children.Add(count); foot.Children.Add(crumbs); crumbs.ClipToBounds = true; AutomationProperties.SetAutomationId(count, "files-count");
@@ -86,9 +96,9 @@ namespace Docks
             view.ScrollChanged += (s, e) => Lay(); view.SizeChanged += (s, e) => { Lay(); Crumbs(); };
             field.MouseLeftButtonDown += Press; field.MouseMove += Band; field.MouseLeftButtonUp += (s, e) => EndBand(); field.LostMouseCapture += (s, e) => EndBand();
             field.MouseRightButtonUp += (s, e) => { field.Focus(); if (picked.Count > 0) { picked.Clear(); Marks(); } Menu(null); };
-            Accept(field, () => here); PreviewKeyDown += Keys_; field.TextInput += Typed; Activated += (s, e) => Places();
+            Accept(field, () => here); PreviewKeyDown += Keys_; field.TextInput += Typed; Activated += (s, e) => { Places(); if (Binned) Again(); };
             PreviewMouseDown += (s, e) => { if (e.ChangedButton == MouseButton.XButton1) Step(past, next); else if (e.ChangedButton == MouseButton.XButton2) Step(next, past); };
-            Looks(); Closed += (s, e) => { open.Remove(this); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; hunt++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
+            Looks(); Closed += (s, e) => { open.Remove(this); mine.TryRemove(Handle, out _); watch?.Dispose(); watch = null; soon.Stop(); find.Stop(); turn++; hunt++; if (Glance.On) Glance.Close(); if (open.Count == 0) Thumbs.Forget(); };
         }
 
         // ------------------------------------------------------------------ Aller quelque part
@@ -97,14 +107,14 @@ namespace Docks
         {
             dir = Clean(dir); bool other = !Same(dir, here); if (other && here != null && keep) { past.Add(here); next.Clear(); }
             here = last = dir; if (other) { picked.Clear(); at = from = -1; all = new List<Entry>(); far = new List<Entry>(); hunt++; hunting = false; trouble = null; loading = true; if (search.Text != "") search.Text = ""; else Sift(); view.ScrollToHome(); }
-            title.Text = Title_(dir); Title = title.Text; back.IsEnabled = past.Count > 0; forth.IsEnabled = next.Count > 0; Crumbs(); Places(); Watch(); Load(other, choose);
+            title.Text = Title_(dir); Title = title.Text; fresh.Visibility = Binned ? Visibility.Collapsed : Visibility.Visible; back.IsEnabled = past.Count > 0; forth.IsEnabled = next.Count > 0; Crumbs(); Places(); Watch(); Load(other, choose);
         }
         void Step(List<string> a, List<string> b) { if (a.Count == 0) return; var to = a[a.Count - 1]; a.RemoveAt(a.Count - 1); b.Add(here); var was = here; Go(to, was, false); }
-        void Up() { var p = Path.GetDirectoryName(here); if (p != null) Go(p, here); }
+        void Up() { if (Binned) return; var p = Path.GetDirectoryName(here); if (p != null) Go(p, here); }
         /// <summary>Le nom que Windows donne à un dossier : « Bureau » pour Desktop, « Programmes » pour Program Files.</summary>
         public static string Called(string dir)
         {
-            var n = Path.GetFileName(dir); if (n == "") return dir.TrimEnd('\\'); if (dir.StartsWith("\\\\")) return n; if (named_.TryGetValue(dir, out var had)) return had;
+            if (dir == Bin.Path) return "Corbeille"; var n = Path.GetFileName(dir); if (n == "") return dir.TrimEnd('\\'); if (dir.StartsWith("\\\\")) return n; if (named_.TryGetValue(dir, out var had)) return had;
             var k = Known().FirstOrDefault(x => Same(x.path, dir)); var i = new SHFILEINFO(); string got = k.name != null && !Same(dir, Home) ? k.name : SHGetFileInfo(dir, 0, ref i, Marshal.SizeOf<SHFILEINFO>(), 0x200 /*DISPLAYNAME*/) != IntPtr.Zero && i.szDisplayName != "" ? i.szDisplayName : n;
             return named_[dir] = got;
         }
@@ -113,7 +123,7 @@ namespace Docks
         [DllImport("shell32", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path, uint attributes, ref SHFILEINFO info, int size, uint flags);
         static string Title_(string dir)
         {
-            var k = Known().FirstOrDefault(x => Same(x.path, dir)); if (k.name != null) return k.name; return Path.GetFileName(dir) != "" ? Called(dir) : Disk(dir);
+            if (dir == Bin.Path) return "Corbeille"; var k = Known().FirstOrDefault(x => Same(x.path, dir)); if (k.name != null) return k.name; return Path.GetFileName(dir) != "" ? Called(dir) : Disk(dir);
         }
         static string Disk(string root) { try { var d = new DriveInfo(root); var n = d.IsReady && d.VolumeLabel != "" ? d.VolumeLabel : d.DriveType == DriveType.Removable ? "Clé USB" : "Disque local"; return n + " (" + root.TrimEnd('\\') + ")"; } catch (Exception) { return root; } }
 
@@ -122,7 +132,7 @@ namespace Docks
             int me = ++turn; string dir = here; string bad = null;
             var l = await Task.Run(() =>
             {
-                try { return new DirectoryInfo(dir).EnumerateFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 || (f.Attributes & FileAttributes.Hidden) == 0 && f is DirectoryInfo).Select(f => new Entry(f)).ToList(); }
+                try { if (dir == Bin.Path) return Bin.Read(); return new DirectoryInfo(dir).EnumerateFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 || (f.Attributes & FileAttributes.Hidden) == 0 && f is DirectoryInfo).Select(f => new Entry(f)).ToList(); }
                 catch (UnauthorizedAccessException) { bad = "Accès refusé"; } catch (IOException) { bad = "Dossier introuvable"; } catch (Exception e) { Log.Write("Lecture de " + dir, e); bad = "Dossier illisible"; }
                 return new List<Entry>();
             });
@@ -140,7 +150,7 @@ namespace Docks
             watch?.Dispose(); watch = null;
             try
             {
-                var w = new FileSystemWatcher(here) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size }; void Tell() => Dispatcher.BeginInvoke(new Action(() => { if (watch == w && !soon.IsEnabled) soon.Start(); }));
+                var w = new FileSystemWatcher(Binned ? Bin.Folders().FirstOrDefault() : here) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size }; void Tell() => Dispatcher.BeginInvoke(new Action(() => { if (watch == w && !soon.IsEnabled) soon.Start(); }));
                 w.Created += (s, e) => Tell(); w.Deleted += (s, e) => Tell(); w.Renamed += (s, e) => Tell(); w.Changed += (s, e) => Tell(); w.Error += (s, e) => Tell(); w.EnableRaisingEvents = true; watch = w;
             }
             catch (Exception e) when (e is ArgumentException || e is IOException || e is UnauthorizedAccessException) { /* dossier absent ou lecteur réseau : relu avec F5 */ }
@@ -168,13 +178,13 @@ namespace Docks
         {
             var on = at >= 0 && at < seen.Count ? seen[at].Path : null; seen = l; at = on == null ? -1 : l.FindIndex(e => Same(e.Path, on)); if (at < 0) from = -1;
             foreach (var c in cells.Values.ToList()) if (anew || c.At >= l.Count || !c.E.Like(l[c.At])) { field.Children.Remove(c); cells.Remove(c.At); } Lay(); Marks();
-            note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : "Dossier vide"); note.Visibility = l.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
+            note.Text = trouble ?? (search.Text != "" ? "Aucun résultat" : Binned ? "Corbeille vide" : "Dossier vide"); clear.Visibility = Binned && all.Count > 0 ? Visibility.Visible : Visibility.Collapsed; note.Visibility = l.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
         }
         bool loading = true;
         /// <summary>Ce qui correspond dans les sous-dossiers. Ce qui était trouvé reste affiché pendant qu'on relit.</summary>
         async void Deeper()
         {
-            var dir = here; var words = Search.Words(search.Text); if (words.Length == 0) return; int me = ++hunt; hunting = true;
+            var dir = here; var words = Search.Words(search.Text); if (words.Length == 0 || Binned) return; int me = ++hunt; hunting = true;
             var got = await Task.Run(() =>
             {
                 var l = new List<Entry>(); var q = new Queue<string>(); q.Enqueue(dir); var t = System.Diagnostics.Stopwatch.StartNew(); bool first = true;
@@ -257,7 +267,7 @@ namespace Docks
                 }
                 PreviewMouseLeftButtonDown += (s, a) => { a.Handled = true; f.Down(this, a); }; PreviewMouseLeftButtonUp += (s, a) => f.Up_(this); PreviewMouseMove += (s, a) => f.Pull(this, a);
                 PreviewMouseRightButtonDown += (s, a) => { f.field.Focus(); if (!f.picked.Contains(E.Path)) f.Pick(At, false, false); }; MouseRightButtonUp += (s, a) => { a.Handled = true; f.Menu(E); };
-                Click += (s, a) => f.Launch(E); if (e.Dir) f.Accept(this, () => E.Path);
+                Click += (s, a) => f.Launch(E); if (e.Dir && e.From == null) f.Accept(this, () => E.Path);
             }
             void Own(out ImageSource s) => s = E.Dir ? FolderIcons.For(E.Path, E.Plain) : null;
             async void Small(Image pic)
@@ -303,7 +313,7 @@ namespace Docks
         void Pull(Cell c, MouseEventArgs e)
         {
             if (press == null) return; if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if ((e.GetPosition(field) - press.Value).Length < 6) return;
-            press = null; later = false; e.Handled = true; if (!picked.Contains(c.E.Path)) return; Dragging.Files(field, Chosen.Select(x => x.Path).ToArray(), c.Picture, DragDropEffects.Copy | DragDropEffects.Move);
+            press = null; later = false; e.Handled = true; if (Binned || !picked.Contains(c.E.Path)) return; Dragging.Files(field, Chosen.Select(x => x.Path).ToArray(), c.Picture, DragDropEffects.Copy | DragDropEffects.Move);
         }
 
         // ---- Un rectangle tiré dans le vide
@@ -335,7 +345,7 @@ namespace Docks
                 switch (k)
                 {
                     case Key.A: foreach (var x in seen) picked.Add(x.Path); Marks(); return;
-                    case Key.C: Copy(false); return; case Key.X: Copy(true); return; case Key.V: Paste(here); return; case Key.F: search.Focus(); search.SelectAll(); return;
+                    case Key.C: if (!Binned) Copy(false); return; case Key.X: if (!Binned) Copy(true); return; case Key.V: if (!Binned) Paste(here); return; case Key.F: search.Focus(); search.SelectAll(); return;
                     case Key.N: Another(here); return; case Key.W: Close(); return; case Key.Up: Up(); return; case Key.Down: OpenAll(); return; case Key.R: Again(); return; default: e.Handled = false; return;
                 }
             switch (k)
@@ -363,9 +373,21 @@ namespace Docks
 
         // ------------------------------------------------------------------ Agir
 
-        void Launch(Entry e) { if (e.Dir) { if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Another(e.Path); else Go(e.Path); } else Task.Run(() => Shell.Open(e.Path)); }
-        void OpenAll() { var l = Chosen; if (l.Count == 1) Launch(l[0]); else foreach (var e in l.Take(20)) if (e.Dir) Another(e.Path); else Task.Run(() => Shell.Open(e.Path)); }
-        void Another(string dir) { var f = new Finder(dock); open.Add(f); f.Go(dir); f.Appear(1040, 680, (open.Count - 1) % 8 * 28); f.field.Focus(); }
+        void Launch(Entry e) { if (Binned) Glance.Show(e.Path); else if (!e.Dir && Explorer.On && FileJobs.IsZip(e.Path)) Unzip(e.Path); else if (e.Dir) { if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Another(e.Path); else Go(e.Path); } else Task.Run(() => Shell.Open(e.Path)); }
+        void OpenAll() { var l = Chosen; if (l.Count == 1 || Binned && l.Count > 0) Launch(l[0]); else foreach (var e in l.Take(20)) if (e.Dir) Another(e.Path); else Task.Run(() => Shell.Open(e.Path)); }
+        void Another(string dir) => New(dock, dir);
+        async void Unzip(string zip)
+        {
+            try { var to = await FileJobs.Unzip(zip); if (Same(Path.GetDirectoryName(to), here)) Load(false, to); }
+            catch (Exception e) { Log.Write("Archive " + zip, e); Explorer.Leave(zip); } // protégée par un mot de passe, abîmée, ou dossier interdit : Windows dira quoi
+        }
+        async void Restore(List<Entry> l)
+        {
+            string bad = null; await Task.Run(() => { foreach (var e in l) try { Bin.Back(e); } catch (Exception x) { Log.Write("Remettre " + e.From, x); bad = e.Name; } }); Load(false, null);
+            if (bad != null) dock.Notify(() => Toast.Badge("\uE783", "Red"), "Impossible à remettre", bad, keep: false);
+        }
+        void Empty() => PanelWindow.AtMouse(w => Ui.Confirm(w, "Vider la corbeille ?", "Les éléments seront supprimés définitivement.", "Vider la corbeille", async () => { await Docks.Trash.Emptied(); Load(false, null); }));
+        void Erase() { var l = Chosen; if (l.Count == 0) return; PanelWindow.AtMouse(w => Ui.Confirm(w, l.Count == 1 ? "Supprimer « " + l[0].Name + " » ?" : "Supprimer " + l.Count + " éléments ?", "Impossible de revenir en arrière.", "Supprimer", async () => { await Bin.Erase(Handle, l); Load(false, null); })); }
         void Info() { var e = Chosen.FirstOrDefault(); FileJobs.Info(Handle, e?.Path ?? here); }
 
         void Copy(bool move)
@@ -379,14 +401,16 @@ namespace Docks
         /// <summary>Copie ou déplace ici, puis montre ce qui vient d'arriver.</summary>
         async Task Bring(string[] files, string to, bool move)
         {
+            if (to == Bin.Path) { await FileJobs.Trash(Handle, files); Load(false, null); return; }
             files = files.Where(f => !Same(f, to) && !(to + "\\").StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase) && !(move && Same(Path.GetDirectoryName(f), to))).ToArray(); if (files.Length == 0) return; // ni dans lui-même, ni là où il est déjà
             var had = new HashSet<string>(all.Select(e => e.Path), StringComparer.OrdinalIgnoreCase); await FileJobs.Bring(Handle, files, to, move); if (!Same(to, here)) return;
             await Task.Delay(50); Load(false, null); await Task.Delay(250); var born = seen.Where(e => !had.Contains(e.Path)).ToList(); if (born.Count == 0) return; picked.Clear(); foreach (var e in born) picked.Add(e.Path); at = from = seen.IndexOf(born[0]); Reveal(at); Marks();
         }
-        async void Trash() { var l = Chosen; if (l.Count == 0) return; if (Glance.On) Glance.Close(); int i = seen.IndexOf(l[0]); await FileJobs.Trash(Handle, l.Select(e => e.Path).ToArray()); Load(false, null); await Task.Delay(250); if (picked.Count == 0 && seen.Count > 0) Pick(Math.Min(i, seen.Count - 1), false, false); }
+        async void Trash() { if (Binned) { Erase(); return; } var l = Chosen; if (l.Count == 0) return; if (Glance.On) Glance.Close(); int i = seen.IndexOf(l[0]); await FileJobs.Trash(Handle, l.Select(e => e.Path).ToArray()); Load(false, null); await Task.Delay(250); if (picked.Count == 0 && seen.Count > 0) Pick(Math.Min(i, seen.Count - 1), false, false); }
 
         async void NewFolder()
         {
+            if (Binned) return;
             var p = Path.Combine(here, "Nouveau dossier"); for (int i = 2; Directory.Exists(p) || File.Exists(p); i++) p = Path.Combine(here, "Nouveau dossier " + i);
             try { Directory.CreateDirectory(p); } catch (Exception e) { trouble = null; dock.Notify(() => Toast.Badge("\uE8F4", "Red"), "Nouveau dossier", e is UnauthorizedAccessException ? "Windows ne permet pas d'écrire ici." : e.Message, keep: false); return; }
             if (search.Text != "") search.Text = ""; Load(false, p); for (int i = 0; i < 20 && !(at >= 0 && at < seen.Count && Same(seen[at].Path, p)); i++) await Task.Delay(50); Rename();
@@ -396,7 +420,7 @@ namespace Docks
         TextBox name; Entry named;
         void Rename()
         {
-            if (at < 0 || at >= seen.Count || picked.Count != 1) return; EndName(false); if (Glance.On) Glance.Close(); Reveal(at); Lay(); view.UpdateLayout(); if (!cells.TryGetValue(at, out var c)) return; named = c.E; var r = Spot_(at);
+            if (Binned || at < 0 || at >= seen.Count || picked.Count != 1) return; EndName(false); if (Glance.On) Glance.Close(); Reveal(at); Lay(); view.UpdateLayout(); if (!cells.TryGetValue(at, out var c)) return; named = c.E; var r = Spot_(at);
             name = new TextBox { Text = Path.GetFileName(named.Path), FontSize = List_ ? 13 : 12, Style = (Style)Application.Current.Resources["Field"], Height = 28, Width = List_ ? Math.Min(420, r.Width - 380) : r.Width + 24 }; name.SetResourceReference(BackgroundProperty, "Bubble"); AutomationProperties.SetName(name, "Nouveau nom"); AutomationProperties.SetAutomationId(name, "files-name");
             Canvas.SetLeft(name, Math.Max(2, List_ ? r.X + 34 : Math.Min(wide - r.Width - 28, r.X - 12))); Canvas.SetTop(name, List_ ? r.Y + 2 : r.Y + 80); Panel.SetZIndex(name, 10); field.Children.Add(name); var box = name;
             box.LostKeyboardFocus += (s, e) => { if (name == box) EndName(true); }; box.PreviewKeyDown += (s, e) => { if (e.Key == Key.Enter || e.Key == Key.Escape) { e.Handled = true; EndName(e.Key == Key.Enter); field.Focus(); } };
@@ -416,7 +440,7 @@ namespace Docks
             DragDropEffects How(DragEventArgs e)
             {
                 var dir = to(); if (!Drops.Any(e.Data)) return DragDropEffects.None; if (!(e.Data.GetData(DataFormats.FileDrop) is string[] f) || f.Length == 0) return DragDropEffects.Copy;
-                if (f.Any(x => Same(x, dir))) return DragDropEffects.None; bool copy = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !e.KeyStates.HasFlag(DragDropKeyStates.ShiftKey) && !Same(Path.GetPathRoot(f[0]), Path.GetPathRoot(dir)) || !e.AllowedEffects.HasFlag(DragDropEffects.Move);
+                if (dir == Bin.Path) return e.AllowedEffects & DragDropEffects.Move; if (f.Any(x => Same(x, dir))) return DragDropEffects.None; bool copy = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !e.KeyStates.HasFlag(DragDropKeyStates.ShiftKey) && !Same(Path.GetPathRoot(f[0]), Path.GetPathRoot(dir)) || !e.AllowedEffects.HasFlag(DragDropEffects.Move);
                 return !copy && f.All(x => Same(Path.GetDirectoryName(x), dir)) ? DragDropEffects.None : copy ? DragDropEffects.Copy : DragDropEffects.Move;
             }
             void Over(object s, DragEventArgs e) { e.Effects = How(e); e.Handled = true; if (on != field && on is Button b && e.Effects != DragDropEffects.None) b.SetResourceReference(BackgroundProperty, "FillHover"); }
@@ -445,7 +469,7 @@ namespace Docks
             if (now != placed)
             {
                 placed = now; places.Children.Clear(); places.Children.Add(Ui.Head("Favoris")); foreach (var k in Known()) if (Directory.Exists(k.path)) Add(k.name, k.glyph, k.path, false); foreach (var m in mine) Add(m.Item1, m.Item2, m.p, true);
-                places.Children.Add(Ui.Head("Disques")); foreach (var d in disks) Add(d.Item1, d.Item2, d.Name, false);
+                Add("Corbeille", "\uE74D", Bin.Path, false); places.Children.Add(Ui.Head("Disques")); foreach (var d in disks) Add(d.Item1, d.Item2, d.Name, false);
             }
             foreach (var b in places.Children.OfType<Button>()) Tint(b);
 
@@ -458,7 +482,7 @@ namespace Docks
         void Tint(Button b) { if (Same(Clean((string)b.Tag), here)) b.SetResourceReference(BackgroundProperty, "FillHover"); else b.ClearValue(BackgroundProperty); }
         void Crumbs()
         {
-            crumbs.Children.Clear(); var parts = new List<string>(); for (var p = here; p != null && parts.Count < 12; p = Path.GetDirectoryName(p)) parts.Insert(0, p); double room = Math.Max(200, view.ActualWidth - 200);
+            crumbs.Children.Clear(); var parts = new List<string>(); if (Binned) parts.Add(here); else for (var p = here; p != null && parts.Count < 12; p = Path.GetDirectoryName(p)) parts.Insert(0, p); double room = Math.Max(200, view.ActualWidth - 200);
             while (parts.Count > 1 && parts.Sum(p => Math.Min(160, 26 + 7 * Name(p).Length)) > room) parts.RemoveAt(0);
             foreach (var p in parts)
             {
@@ -473,18 +497,24 @@ namespace Docks
         void Menu(Entry e)
         {
             var l = new List<(string, Action)>(); void Add(string t, Action a) => l.Add((t, a)); void Line() => l.Add((null, null)); bool paste = FileJobs.CanPaste;
-            if (e != null)
+            if (Binned)
+            {
+                if (e != null) { var l2 = Chosen; Add("Remettre", () => Restore(l2)); if (l2.Count == 1) Add("Voir en grand", () => Glance.Show(e.Path)); Line(); Add("Supprimer définitivement…", Erase); }
+                else { if (all.Count > 0) { Add("Tout remettre", () => Restore(all)); Add("Vider la corbeille…", Empty); Line(); } Sorts(); }
+            }
+            else if (e != null)
             {
                 var all = Chosen; bool one = all.Count == 1; Add("Ouvrir", OpenAll); if (one && e.Dir) Add("Ouvrir dans une nouvelle fenêtre", () => Another(e.Path)); if (one && !e.Dir) Add("Ouvrir avec…", () => FileJobs.With(e.Path)); if (one) Add("Voir en grand", () => Glance.Show(e.Path)); Line();
                 if (one) Add("Renommer", () => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Rename))); Add("Copier", () => Copy(false)); Add("Couper", () => Copy(true)); if (one && e.Dir && paste) Add("Coller dans ce dossier", () => Paste(e.Path)); Add("Copier le chemin", () => Shots.Copy(string.Join("\r\n", all.Select(x => x.Path)))); Line();
                 if (one) Add("Garder dans le dock", () => dock.AddFavorite(Apps.FromFile(e.Path))); if (one && e.Dir && !S.FilesPlaces.Contains(e.Path, StringComparer.OrdinalIgnoreCase)) Add("Ajouter aux favoris", () => { S.FilesPlaces.Add(e.Path); Settings.Save(); foreach (var f in open) f.Places(); });
-                if (one) Add("Afficher dans l'Explorateur", () => Shell.Open("explorer.exe", "/select,\"" + e.Path + "\"")); if (one) Add("Informations", Info); Line(); Add("Mettre à la corbeille", Trash);
+                if (one) Add("Informations", Info); Line(); Add("Mettre à la corbeille", Trash);
             }
             else
             {
-                Add("Nouveau dossier", NewFolder); if (paste) Add("Coller", () => Paste(here)); Line(); int n = 0; foreach (var t in new[] { "nom", "date", "taille", "type" }) { int sort = n++; Add((S.FilesSort == sort ? "✓  " : "") + "Trier par " + t, () => Order(sort)); }
-                Line(); Add("Ouvrir une nouvelle fenêtre", () => Another(here)); Add("Ouvrir dans l'Explorateur", () => Shell.Open("explorer.exe", "\"" + here + "\"")); Add("Informations", () => FileJobs.Info(Handle, here));
+                Add("Nouveau dossier", NewFolder); if (paste) Add("Coller", () => Paste(here)); Line(); Sorts();
+                Line(); Add("Ouvrir une nouvelle fenêtre", () => Another(here)); Add("Informations", () => FileJobs.Info(Handle, here));
             }
+            void Sorts() { int n = 0; foreach (var t in new[] { "nom", "date", "taille", "type" }) { int sort = n++; Add((S.FilesSort == sort ? "✓  " : "") + "Trier par " + t, () => Order(sort)); } }
             PanelWindow.AtMouse(w => Ui.Menu(w, l.Select(x => (x.Item1, x.Item2 == null ? null : (Action)(() => { Native.SetForegroundWindow(Handle); Activate(); field.Focus(); x.Item2(); }))).ToArray()));
         }
     }

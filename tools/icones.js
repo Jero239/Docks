@@ -28,7 +28,8 @@ const icons = {
   fichiers: { bg: ['#ffffff', '#dfe7f2'], defs: lin('f1', '#3aa0f5', '#1672d8') + lin('f2', '#7fd0ff', '#2f97f2') + lin('pa', '#ffffff', '#e6eaf2'),
     art: `<path d="M46,84 A18,18 0 0 1 64,66 H102 C108,66 112,68 116,72 L125,81 H192 A18,18 0 0 1 210,99 V170 H46 Z" fill="url(#f1)"/>
       <g filter="url(#s2)"><rect x="60" y="92" width="136" height="70" rx="9" fill="url(#pa)"/></g>
-      <g filter="url(#s)"><path d="M44,122 A16,16 0 0 1 60,106 H196 A16,16 0 0 1 212,122 V176 A20,20 0 0 1 192,196 H64 A20,20 0 0 1 44,176 Z" fill="url(#f2)"/></g><path d="M46,122 A14.500,14.500 0 0 1 60,107.500 H196 A14.500,14.500 0 0 1 210,122" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.500"/>` },
+      <g filter="url(#s)"><path d="M44,122 A16,16 0 0 1 60,106 H196 A16,16 0 0 1 212,122 V176 A20,20 0 0 1 192,196 H64 A20,20 0 0 1 44,176 Z" fill="url(#f2)"/></g><path d="M46,122 A14.500,14.500 0 0 1 60,107.500 H196 A14.500,14.500 0 0 1 210,122" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.500"/>
+      <g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" filter="url(#s3)"><path d="M101,129 V142 M155,129 V142"/><path d="M92,161 C109,179 147,179 164,161"/></g>` },
   reglages: { bg: ['#a9adb8', '#5b5f6b'], defs: lin('g1', '#f7f8fb', '#c3c7d2') + lin('g2', '#6d7280', '#474b57'),
     art: `<g filter="url(#s)"><path d="${gear(128, 128, 16, 72, 86, .115, .07)}" fill="url(#g1)" stroke="url(#g1)" stroke-width="6" stroke-linejoin="round"/></g><circle cx="128" cy="128" r="60" fill="url(#g2)"/>
       <g filter="url(#s2)">${[0, 120, 240].map(a => `<rect x="120.500" y="66" width="15" height="54" fill="url(#g1)" transform="rotate(${a} 128 128)"/>`).join('')}<circle cx="128" cy="128" r="60" fill="none" stroke="url(#g1)" stroke-width="9"/><circle cx="128" cy="128" r="21" fill="url(#g1)"/></g><circle cx="128" cy="128" r="9.500" fill="#4c505c"/>` },
@@ -41,7 +42,7 @@ const icons = {
 };
 const svg = i => `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>${white}${i.defs}${lin('bg', i.bg[0], i.bg[1])}${lin('rim', 'rgba(255,255,255,.75)', 'rgba(255,255,255,.12)')}
   <radialGradient id="sh" cx=".5" cy="0" r=".9"><stop stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><clipPath id="c"><rect ${box}/></clipPath>
-  <filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#0a0520" flood-opacity=".34"/></filter><filter id="s2" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="3" stdDeviation="3.500" flood-color="#0a0520" flood-opacity=".3"/></filter></defs>
+  <filter id="s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#0a0520" flood-opacity=".34"/></filter><filter id="s3" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.500" flood-color="#0a3a80" flood-opacity=".35"/></filter><filter id="s2" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="3" stdDeviation="3.500" flood-color="#0a0520" flood-opacity=".3"/></filter></defs>
   <rect ${box} fill="url(#bg)"/><rect ${box} fill="url(#sh)"/><g clip-path="url(#c)">${i.art}</g><rect x="10.200" y="10.200" width="235.600" height="235.600" rx="60.800" fill="none" stroke="${i.bg[0] === '#ffffff' ? 'rgba(20,20,40,.13)' : 'url(#rim)'}" stroke-width="2.400"/></svg>`;
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 256, height: 256 } }), out = path.join(__dirname, '../src/icones'); fs.mkdirSync(out, { recursive: true });

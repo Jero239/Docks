@@ -30,8 +30,8 @@ namespace Docks
         enum Way { None, Open, Close, Grow, Shrink, Down, Up }
 
         static readonly List<Moves> all = new List<Moves>(); static readonly IEasingFunction Slide = new CubicEase { EasingMode = EasingMode.EaseInOut };
-        /// <summary>Les fenêtres à montrer dans les docks du bas, comme des applications.</summary>
-        public static IEnumerable<IntPtr> Shown => all.Where(m => m.app && Native.IsWindowVisible(m.hwnd)).Select(m => m.hwnd);
+        /// <summary>Les fenêtres à montrer dans les docks du bas, comme des applications. Celles du Finder sont déjà dans Running.Windows.</summary>
+        public static IEnumerable<IntPtr> Shown => all.Where(m => m.app && !Finder.Owns(m.hwnd) && Native.IsWindowVisible(m.hwnd)).Select(m => m.hwnd);
         /// <summary>Réduit une fenêtre, du dock ou d'une autre application.</summary>
         public static void Minimize(IntPtr h) { if (all.FirstOrDefault(m => m.hwnd == h) is Moves own) own.Down(); else if (!Assistant.Do(Assistant.Minimize, h)) Native.ShowWindowAsync(h, Native.SW_MINIMIZE); }
         /// <summary>L'image d'une fenêtre du dock réduite : Windows n'en garde qu'une vide. Null si elle n'est pas réduite, ou à une autre application.</summary>

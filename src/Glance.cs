@@ -141,7 +141,7 @@ namespace Docks
             try
             {
                 var got = await Read(p); if (p != path || leaving) { got.stop?.Invoke(); return; }
-                stop?.Invoke(); stop = got.stop; name.Text = Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p; name.Opacity = got.named ? 0 : 1; page.Child = got.view; Fit(got.size); got.start?.Invoke();
+                stop?.Invoke(); stop = got.stop; name.Text = Bin.Called(p) ?? (Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p); name.Opacity = got.named ? 0 : 1; page.Child = got.view; Fit(got.size); got.start?.Invoke();
             }
             catch (Exception e) { Log.Write("Coup d'œil sur " + p, e); if (hwnd == IntPtr.Zero) Glance.Close(); }
         }
@@ -317,7 +317,7 @@ namespace Docks
                 return (Icons.Look(p), a, d);
             });
             var img = look.img; var pic = new Image { Source = img, Width = 128, Height = 128, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
-            var title = Ui.Text(Path.GetFileName(p.TrimEnd('\\')) is string s && s != "" ? s : p, 18, true); title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 74;
+            var title = Ui.Text(Bin.Called(p) ?? (Path.GetFileName(p.TrimEnd('\\')) is string s && s != "" ? s : p), 18, true); title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 74;
             var weight = Ui.Text(about, 13, false, "Fg2"); weight.Margin = new Thickness(0, 6, 0, 0); AutomationProperties.SetAutomationId(weight, "glance-size"); var day = Ui.Text(when, 13, false, "Fg2"); day.Margin = new Thickness(0, 2, 0, 0);
             var words = Ui.Stack(title, weight, day); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(22, 0, 16, 0); words.Width = 290;
             return new Sight { view = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { pic, words } }, size = new Size(480, 190), named = true };

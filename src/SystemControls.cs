@@ -18,6 +18,7 @@ namespace Docks
         /// <summary>Ouvre un fichier, un dossier, une page de réglages (ms-settings:) ou une application.</summary>
         public static void Open(string target, string args = "")
         {
+            if (Explorer.Take(target, args)) return;
             try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true })?.Dispose(); }
             catch (Exception e) { Log.Write("Ouverture de " + target, e); }
         }

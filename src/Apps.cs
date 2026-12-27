@@ -22,7 +22,7 @@ namespace Docks
         /// <summary>Icône haute définition de n'importe quel élément du shell (exe, dossier, appli du Store…).</summary>
         public static ImageSource Get(string path, int size = 256, bool fresh = false)
         {
-            if (string.IsNullOrEmpty(path)) return null;
+            if (string.IsNullOrEmpty(path)) return null; if (path == Explorer.App) return AppIcon.Of("fichiers");
             var key = size + "|" + path;
             if (!fresh && cache.TryGetValue(key, out var hit)) return hit;
             var img = Load(path, size); if (img != null) cache[key] = img;
@@ -175,6 +175,7 @@ namespace Docks
 
         public static string DisplayName(string path)
         {
+            if (path == Explorer.App) return "Finder";
             try
             {
                 if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItem).GUID, out var o) == 0 &&
@@ -230,12 +231,13 @@ namespace Docks
                         string id = i.Path, name = i.Name;
                         if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) continue;
                         if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue; // liens « site de l'éditeur »
-                        string exe = null;
+                        if (Explorer.On && Explorer.IsTheirs(id)) continue; string exe = null;
                         try { exe = i.ExtendedProperty("System.Link.TargetParsingPath") as string; } catch { }
                         list.Add(new AppInfo { Name = name, Path = AppsFolder + id, Exe = exe, Aumid = id });
                     }
                 }
-                catch (Exception e) { Log.Write("Liste des applications", e); if (known != null) list = known; }
+                catch (Exception e) { Log.Write("Liste des applications", e); if (known != null) list = known.Where(a => a.Path != Explorer.App).ToList(); }
+                if (Explorer.On) list.Add(Explorer.Info);
                 t.SetResult(list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
             }) { IsBackground = true };
             th.SetApartmentState(ApartmentState.STA); reader = th; th.Start();
@@ -289,7 +291,7 @@ namespace Docks
             }
             catch (Exception e) { Log.Write("Applications épinglées", e); }
             list.Add(new Favorite { Name = "Paramètres", Path = AppsFolder + "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", Aumid = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel" });
-            return list;
+            Explorer.Swap(list); return list;
         }
 
         /// <summary>Beaucoup d'applications (Discord, par exemple) changent de dossier à chaque version : retrouve le programme dans le plus récent. Null s'il n'a pas bougé.</summary>
@@ -343,7 +345,7 @@ namespace Docks
             var list = new List<AppWindow>(); var seen = new HashSet<IntPtr>(); var pids = new HashSet<uint>();
             Native.EnumWindows((h, l) =>
             {
-                if (!Native.IsWindowVisible(h)) return true;
+                if (!Native.IsWindowVisible(h)) return true; if (Finder.Owns(h)) { list.Add(new AppWindow { Hwnd = h, Aumid = Explorer.Id }); return true; }
                 int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
                 bool app = (ex & Native.WS_EX_APPWINDOW) != 0;
                 if (!app && ((ex & (Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0 || Native.GetWindow(h, 4) != IntPtr.Zero)) return true;
@@ -465,7 +467,8 @@ namespace Docks
             var i = new Native.SHQUERYRBINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.SHQUERYRBINFO>() };
             return Native.SHQueryRecycleBin(null, ref i) == 0 ? i.count : 0;
         }
-        public static void Empty() => Task.Run(() => Native.SHEmptyRecycleBin(IntPtr.Zero, null, 7));
+        public static void Empty() => Emptied();
+        public static Task Emptied() => Task.Run(() => Native.SHEmptyRecycleBin(IntPtr.Zero, null, 7));
         public static Task Put(string[] files) => Task.Run(() =>
         {
             // AllDialogs : même comportement que l'Explorateur, qui prévient si un fichier ne peut qu'être supprimé définitivement.

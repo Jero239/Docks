@@ -323,7 +323,7 @@ namespace Docks
             PanelWindow.AtMouse(w => Ui.Menu(w, ("Regarder", () => Watch_(r)), (null, null), ("Copier", () => Shots.CopyFile(r.Path)), ("Alléger pour Discord", () => { Watch_(r); film?.Light(); }), ("Montrer dans le dossier", () => Where(r.Path)), (null, null), ("Mettre à la corbeille", () => Bin(r.Path))));
         }
         void Menu(Take t, string[] files) => PanelWindow.AtMouse(w => Ui.Menu(w, ("Ouvrir", () => Into(t.Id)), (null, null), ("Copier les vidéos", () => Shots.CopyFile(files)), ("Montrer dans le dossier", () => Where(files[0])), (null, null), ("Mettre à la corbeille", () => Bin(files))));
-        public void Where(string path) { if (S.Files) Finder.Open(dock, Path.GetDirectoryName(path), path); else Shell.Open("explorer.exe", "/select,\"" + path + "\""); }
+        public void Where(string path) => Explorer.Show(path);
         public void Bin(params string[] paths) { if (film != null) Back(); Toss(paths); }
 
         // ------------------------------------------------------------------ Une vidéo

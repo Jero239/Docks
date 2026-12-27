@@ -452,7 +452,7 @@ namespace Docks
         }
         void Launch(Tile t)
         {
-            var path = Running.Again(t); if (path == null) return; t.BounceStart = clock.Elapsed.TotalSeconds; Wake(); System.Threading.Tasks.Task.Run(() => Shell.Open(path));
+            var path = Running.Again(t); if (path == null) return; t.BounceStart = clock.Elapsed.TotalSeconds; Wake(); if (path == Explorer.App) Finder.Call(dock, t.Windows.Count > 0); else System.Threading.Tasks.Task.Run(() => Shell.Open(path));
         }
         bool startWas;
         UIElement Start(PanelWindow w) => Launcher.Panel(w, dock);

@@ -35,6 +35,28 @@ namespace Docks
         }
         public static Task<bool> Bring(IntPtr h, string[] files, string to, bool move) => Run(h, move ? MOVE : COPY, files, to, (ushort)(Undo | NoMkdir | (!move && files.All(f => string.Equals(Path.GetDirectoryName(f), to, StringComparison.OrdinalIgnoreCase)) ? OnClash : 0))); // copié au même endroit : « - Copie »
         public static Task<bool> Trash(IntPtr h, string[] files) => Run(h, DELETE, files, null, Undo | NoAsk | WarnNuke); // la question n'est posée que si la corbeille ne peut pas le garder
+        /// <summary>Pour de bon, sans passer par la corbeille.</summary>
+        public static Task<bool> Erase(IntPtr h, string[] files) => Run(h, DELETE, files, null, NoAsk);
+        /// <summary>Ce chemin, ou le même suivi d'un numéro s'il est pris.</summary>
+        public static string Free(string path)
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return path; string dir = Path.GetDirectoryName(path), ext = Path.GetExtension(path), name = Path.GetFileNameWithoutExtension(path); for (int i = 2; ; i++) { var p = Path.Combine(dir, name + " " + i + ext); if (!File.Exists(p) && !Directory.Exists(p)) return p; }
+        }
+
+        [DllImport("shlwapi", CharSet = CharSet.Unicode)] static extern int AssocQueryString(uint flags, int what, string ext, string verb, System.Text.StringBuilder s, ref int n);
+        /// <summary>Une archive que Windows ouvrirait dans l'Explorateur. Avec 7-Zip ou un autre logiciel, elle reste à lui.</summary>
+        public static bool IsZip(string path)
+        {
+            if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false; var s = new System.Text.StringBuilder(260); int n = 260; return AssocQueryString(0, 20 /*PROGID*/, ".zip", null, s, ref n) != 0 || s.ToString().Equals("CompressedFolder", StringComparison.OrdinalIgnoreCase);
+        }
+        /// <summary>Déplie une archive à côté d'elle, comme sur Mac : dans un dossier à son nom, ou directement s'il n'y a qu'une chose dedans. Rend ce qui est arrivé.</summary>
+        public static Task<string> Unzip(string zip) => Task.Run(() =>
+        {
+            var dir = Free(Path.Combine(Path.GetDirectoryName(zip), Path.GetFileNameWithoutExtension(zip)));
+            try { System.IO.Compression.ZipFile.ExtractToDirectory(zip, dir, System.Text.Encoding.GetEncoding(850)); } catch (Exception) { if (Directory.Exists(dir)) Directory.Delete(dir, true); throw; }
+            var all = new DirectoryInfo(dir).GetFileSystemInfos(); if (all.Length != 1) return dir; var one = all[0]; bool same = string.Equals(one.Name, Path.GetFileName(dir), StringComparison.OrdinalIgnoreCase); var from = dir;
+            if (same) { from = Free(dir + " (zip)"); Directory.Move(dir, from); } var to = Free(Path.Combine(Path.GetDirectoryName(dir), one.Name)); if (one is DirectoryInfo) Directory.Move(Path.Combine(from, one.Name), to); else File.Move(Path.Combine(from, one.Name), to); Directory.Delete(from, true); return to;
+        });
         public static Task<bool> Rename(IntPtr h, string file, string to) => Run(h, RENAME, new[] { file }, to, Undo);
         public static void Info(IntPtr h, string path) => SHObjectProperties(h, 2 /*un chemin*/, path, null);
         public static void With(string path) { try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "openas" })?.Dispose(); } catch (Exception e) { Log.Write("Ouvrir avec", e); } }

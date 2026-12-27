@@ -105,7 +105,7 @@ namespace Docks
         void Rest()
         {
             Audio.Listen((v, cut, head, set) => { if (!InPlay && !Snip.Open) LoudBubble.Tell(v, cut, head, set); });
-            MainDocks.Start(this); Shade.Start(); Captures(); Rewind(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
+            Explorer.Watch(); MainDocks.Start(this); Shade.Start(); Captures(); Rewind(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); Share.Watch(); LookForUpdate(false); });
             System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => _ = Folders(false))));
         }
@@ -191,7 +191,7 @@ namespace Docks
         public void Quit()
         {
             // Chaque étape à part : si l'une rate (affichage perdu), les autres remettent quand même Windows comme avant.
-            foreach (var step in new Action[] { Recorder.Finish, Recorder.Replay.Stop, Notes.Finish, ScreenTime.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
+            foreach (var step in new Action[] { Explorer.Stop, Recorder.Finish, Recorder.Replay.Stop, Notes.Finish, ScreenTime.Finish, () => Shortcuts.Listen(false), () => peek?.Dismiss(false), Taskbar.Restore, MainDocks.Stop, Voicemeeter.Leave, Shelf.Clear, Toast.Clear, WindowsToasts.Restore, settle.Stop, () => Usage.Front(IntPtr.Zero), () => Settings.Save(), History.Finish, () => Awake.Set(false), Close })
                 try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
             Application.Current.Shutdown();
         }
@@ -201,8 +201,7 @@ namespace Docks
         public void IconsChanged() { MainDocks.IconsChanged(); foreach (var t in tiles) t.Repaint?.Invoke(); }
         /// <summary>Repasse les docks devant tout : Mission Control ne couvre qu'elle-même et les fenêtres.</summary>
         public void Raise() { if (!hiddenForGame) { EndPeek(); foreach (var h in new[] { main.Drop.Hwnd, hwnd }) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); } MainDocks.Raise(); }
-        /// <summary>Un dossier s'ouvre dans la fenêtre Fichiers, si on l'a choisi ; le reste, avec son application.</summary>
-        public void OpenFile(string path) { if (S.Files && System.IO.Path.IsPathRooted(path) && System.IO.Directory.Exists(path)) Finder.Open(this, path); else System.Threading.Tasks.Task.Run(() => Shell.Open(path)); }
+        public void OpenFile(string path) { System.Threading.Tasks.Task.Run(() => Shell.Open(path)); }
         public void ShowMission() { if (hiddenForGame || Snip.Open || Scroller.On) return; panel?.Dismiss(); PanelWindow.Vanish(); Mission.Toggle(this); }
 
         /// <summary>Les icônes des dossiers de Windows suivent le réglage.</summary>
@@ -333,6 +332,7 @@ namespace Docks
 
         public static async void LoadIcon(Tile t, string path, string fallback = null, bool plain = false)
         {
+            plain |= path == Explorer.App; // déjà sur son carré
             t.Repaint = () => LoadIcon(t, path, fallback, plain); if (t.Kind == TileKind.App) t.From = new[] { path, fallback }.Where(x => !string.IsNullOrEmpty(x)).ToArray();
             var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, (Tint.On || S.Plates && !plain) && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b, Tint.On) : null); });
             t.Image = plate?.Draw() ?? img;
@@ -457,7 +457,7 @@ namespace Docks
         {
             var path = Running.Again(t); if (path == null) return;
             t.BounceStart = clock.Elapsed.TotalSeconds; Wake();
-            OpenFile(path);
+            if (path == Explorer.App) Finder.Call(this, t.Windows.Count > 0); else OpenFile(path);
         }
         void Middle(Tile t) { if (t == null) return; if (t.Kind == TileKind.App) Launch(t); else if (t.Id == "settings") { Audio.Muted = !Audio.Muted; soundUntil = clock.Elapsed.TotalSeconds + 1.2; Notice(t, 1.2); } }
 
@@ -714,9 +714,9 @@ namespace Docks
         public void Listen()
         {
             bool start = MainDocks.On && S.AppleStart; if (start != startKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 4); if (start && !Native.RegisterHotKey(hwnd, 4, 8 /*Win*/ | 0x4000, Shortcuts.Start)) Log.Write("Touche Windows indisponible"); startKey = start; }
-            Keymap.Load(); Shortcuts.Game = hiddenForGame; Shortcuts.StartOn = start; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.LightOn = S.LightKeys && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.FilesKey || S.Loud || S.LightKeys) && !hiddenForGame || start || Keymap.Any || Keymap.Waiting);
+            Keymap.Load(); Shortcuts.Game = hiddenForGame; Shortcuts.StartOn = start; Shortcuts.LoudOn = S.Loud && !InPlay; Shortcuts.LightOn = S.LightKeys && !InPlay; Shortcuts.SnipOn = S.Captures; Shortcuts.ClipsOn = S.Clips; Shortcuts.GlanceOn = S.Glance && !InPlay; Shortcuts.Listen((S.Captures || S.Clips || Snip.Open || Scroller.On || S.ClearTaskbar || S.Glance || S.Mission || S.MacFinder || S.Loud || S.LightKeys) && !hiddenForGame || start || Keymap.Any || Keymap.Waiting);
             if (S.Mission != missionKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 5); missionKey = S.Mission && Native.RegisterHotKey(hwnd, 5, 8 /*Win*/ | 0x4000, Shortcuts.Spread); if (S.Mission && !missionKey) Log.Write("Win + Tab indisponible"); }
-            if (S.FilesKey != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.FilesKey && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.FilesKey && !filesKey) Log.Write("Win + E indisponible"); }
+            if (S.MacFinder != filesKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 6); filesKey = S.MacFinder && Native.RegisterHotKey(hwnd, 6, 8 /*Win*/ | 0x4000, Shortcuts.Folders); if (S.MacFinder && !filesKey) Log.Write("Win + E indisponible"); }
             Shortcuts.FilesOn = filesKey && !InPlay; Shortcuts.MissionOn = missionKey && !InPlay;
             if (S.Assistant != cutKey && hwnd != IntPtr.Zero) { Native.UnregisterHotKey(hwnd, 8); cutKey = S.Assistant && Native.RegisterHotKey(hwnd, 8, 8 | 4 /*Win + Maj*/ | 0x4000, Shortcuts.Cut); } Assistant.Tell();
         }
@@ -805,7 +805,7 @@ namespace Docks
                 {
                     var last = d.files[d.files.Count - 1]; var img = await System.Threading.Tasks.Task.Run(() => Icons.Get(last, 96));
                     Notify(() => new Image { Source = img, Width = 42, Height = 42 }, d.files.Count > 1 ? d.files.Count + " téléchargements terminés" : "Téléchargement terminé",
-                        d.files.Count > 1 ? string.Join(", ", d.files.Select(System.IO.Path.GetFileName)) : System.IO.Path.GetFileName(last), () => Shell.Open("explorer.exe", $"/select,\"{last}\""));
+                        d.files.Count > 1 ? string.Join(", ", d.files.Select(System.IO.Path.GetFileName)) : System.IO.Path.GetFileName(last), () => Explorer.Show(last));
                 }
                 if (d.disks == null) return;
                 var before = string.Join("|", S.LowDisks);

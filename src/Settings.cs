@@ -77,7 +77,9 @@ namespace Docks
         [DataMember] public List<Block> Panel;
         [DataMember] public List<Favorite> Favorites;
         /// <summary>La fenêtre Fichiers : en liste ou en icônes, son tri (nom, date, taille, type), les dossiers ajoutés à gauche ; et si les dossiers et Win + E l'ouvrent.</summary>
-        [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); [DataMember] public bool Files = true, FilesKey = true;
+        [DataMember] public bool FilesList, FilesDown; [DataMember] public int FilesSort; [DataMember] public List<string> FilesPlaces = new List<string>(); 
+        /// <summary>Le Finder ouvre les dossiers, à la place de l'Explorateur (la variable sert aux essais). FinderPut : sa case a été posée une fois.</summary>
+        [DataMember] public bool MacFinder = Finds, FinderPut; static bool Finds => Environment.GetEnvironmentVariable("DOCKS_FINDER") != "0";
         /// <summary>La bulle du dock quand le son change, à la place de celle de Windows ; son symbole : 0 selon la sortie, 1 un casque, 2 un haut-parleur.</summary>
         [DataMember] public bool Loud = true, LightKeys = true; [DataMember] public int LoudIcon;
         /// <summary>Les touches changées : ce qu'elles font à la place de leur rôle habituel.</summary>
@@ -129,7 +131,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { LiquidOpacity = -1; LiquidSoft = .45; ReplayShow = true; ReplaySeconds = 30; ReplayMods = 3; ReplayKey = 0x52; ToastTime = 8; FirstDay = 1; ShotTime = Stay; Times = true; Files = FilesKey = Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { LiquidOpacity = -1; LiquidSoft = .45; ReplayShow = true; ReplaySeconds = 30; ReplayMods = 3; ReplayKey = 0x52; ToastTime = 8; FirstDay = 1; ShotTime = Stay; Times = true; MacFinder = Finds; Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         public static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;
@@ -199,6 +201,7 @@ namespace Docks
                 int at = Current.Order?.IndexOf("pick") ?? -1; if (at >= 0) Current.Order.Insert(at, "tools");
             }
             if (Current.Modes == null || Current.Modes.Count == 0) Current.Modes = Docks.Modes.Defaults();
+            Explorer.Settle(Current);
             if (Current.Hidden.Remove("music")) Current.Music = 3; // versions d'avant : un interrupteur dans « Éléments affichés »
             if (Current.Music < 0 || Current.Music > 3) Current.Music = 0;
         }
