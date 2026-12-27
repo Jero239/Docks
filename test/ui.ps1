@@ -1999,7 +1999,6 @@ $c = Milieu 1; $e = Milieu 6; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..1
 # Sans les animations de Windows : elle change de place d'un coup
 [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 3); Start-Sleep 1; Trajet 'SBI-sans-animation' { Clic-Mot 0 }; Check 'sans animation : aucune image entre les deux' ((Entre $m0 ((Milieu 4)[0] - (Barre-Choix)[0])) -eq 0); Check 'et le choix est fait' ((Choisi) -eq '0'); Posee 0 'sans animation'; [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3); Start-Sleep 1
 Click-Row 'Style du verre : Liquid Glass'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SBJ-liquid'; Click-Row 'Style du verre : Classique'; Start-Sleep 2; Fermer
-Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Keys 0x5B; Start-Sleep 3; Shot 'SBK-demarrer'; Click-Tile 'kind-Internet'; Start-Sleep 2; Shot 'SBL-demarrer-internet'; Keys 0x1B; Start-Sleep 1
 # Au doigt : l'écran tactile est là avant le dock, comme sur un vrai PC. Il ne l'apprend qu'à son départ.
 if ([Bulle]::Brancher()) {
   Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Ouvrir 'look'; (Le-Mot 0).SetFocus(); Start-Sleep 1; $c = Milieu 0; $e = Milieu 4; [U]::SetCursorPos(300, 1000) | Out-Null
