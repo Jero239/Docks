@@ -5,11 +5,11 @@ permissions:
 jobs:
   labo:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        v: ["./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 14"]
+        v: ["./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 3", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 1", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 21", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 13", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 8"]
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
