@@ -117,7 +117,7 @@ if ($Partie -eq 14) { # trois jeux Steam : une icône perdue mais un programme, 
 if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
 if ($Partie -eq 22) {
   # Un faux service de paroles : un titre en rythme, un trouvé seulement par la recherche, un sans rythme, un instrumental ; les autres n'existent pas. « panne.txt » le fait tomber.
-  Remove-Item "$env:TEMP\panne.txt", "$env:TEMP\demandes.txt" -ErrorAction SilentlyContinue; $env:DOCKS_PAROLES = 'http://localhost:8098'; $env:DOCKS_CARTE = 1; $faux = "$env:TEMP\paroles.ps1"; Set-Content $faux -Encoding UTF8 @'
+  Remove-Item "$env:TEMP\panne.txt", "$env:TEMP\demandes.txt" -ErrorAction SilentlyContinue; $env:DOCKS_PAROLES = 'http://localhost:8098'; $env:DOCKS_CARTE = 1; $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; Set-Content $env:DOCKS_APPLIS "$env:TEMP\Lecteur.exe;0.6;0" -Encoding UTF8; $faux = "$env:TEMP\paroles.ps1"; Set-Content $faux -Encoding UTF8 @'
 $vers = 'La ville dort encore un peu', 'Et moi je compte les fenêtres', 'Une lumière au bout du quai', 'Le premier train va disparaître', 'Je garde un peu de ton été dans la poche de mon manteau, avec le bruit de la mer', 'On ira plus loin', 'On ira plus haut', 'Même si la pluie nous rattrape', '', 'Et quand le jour se lève enfin', 'Tu chantes encore dans ma tête', 'On ira plus loin', 'On ira plus haut', 'Rien ne presse', 'La ville dort encore un peu'
 $lrc = '[ar:Une artiste]'; $s = 6; foreach ($v in $vers) { $lrc += "`n[{0:00}:{1:00}.50] {2}" -f [Math]::Floor($s / 60), ($s % 60), $v; $s += $(if ($v) { 3 } else { 7 }) }
 $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8098/'); $l.Start()
@@ -383,24 +383,24 @@ function Ids { $l = foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) {
 function Vers($id, $sur, $dy, $shot) { $c = Center (Tile $id); $d = Center (Tile $sur); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$d[1] + $dy) $shot; "Ordre : $((Ids) -join ' ')" | Out-Host }
 $avant = Ids; "Ordre : $($avant -join ' ')"; Check 'toutes les cases sont lues' ($avant.Count -ge 11)
 Vers 'trash' 'apps' -10 '1A-ranger'; Check 'la corbeille passe tout en haut' ((Ids)[0] -eq 'trash')
-Vers 'bell' 'fav:C:\Windows\explorer.exe' -10; $l = Ids; Check 'les notifications passent au milieu des applis' ($l.IndexOf('bell') -eq $l.IndexOf('fav:C:\Windows\explorer.exe') - 1)
+Vers 'bell' 'fav:shell:AppsFolder\Docks.Finder' -10; $l = Ids; Check 'les notifications passent au milieu des applis' ($l.IndexOf('bell') -eq $l.IndexOf('fav:shell:AppsFolder\Docks.Finder') - 1)
 $r = @(Ids) -like 'run:*' | Select-Object -First 1; Vers $r 'downloads' 15; Check 'une appli ouverte passe tout en bas' ((Ids)[-1] -eq $r); Shot '1B-range'
 $l = Ids; Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre reste après un redémarrage' (((Ids) -join ' ') -eq ($l -join ' '))
 Ouvrir 'dock'; Click-Row 'Remettre l''ordre de départ'; Start-Sleep 1; Fermer; "Ordre : $((Ids) -join ' ')"; Check 'l''ordre de départ revient' (((Ids) -join ' ') -eq ($avant -join ' '))
 # Emplacements bloqués : plus rien ne bouge ni ne part en glissant, mais un clic marche toujours
 $c = Center (Tile 'bell'); Click-At $c[0] $c[1] $true; Click-Row 'Bloquer les emplacements'; Check 'le verrou est gardé' ([bool]((Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).Locked))
 $l = Ids; Vers 'trash' 'apps' -10; Check 'bloqué : la corbeille ne bouge pas' (((Ids) -join ' ') -eq ($l -join ' '))
-$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Start-Sleep 2; Check 'bloqué : une appli ne se retire pas en glissant' ([bool](Tile 'fav:C:\Windows\explorer.exe')); Check 'et ne s''ouvre pas non plus' (@(Dossiers).Count -eq 0)
+$c = Center (Tile 'fav:shell:AppsFolder\Docks.Finder'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Start-Sleep 2; Check 'bloqué : une appli ne se retire pas en glissant' ([bool](Tile 'fav:shell:AppsFolder\Docks.Finder')); Check 'et ne s''ouvre pas non plus' (@(Win 'files').Count -eq 0 -and @(Dossiers).Count -eq 0)
 Click-Tile 'mouse'; Check 'un clic marche toujours' ((Panels-Open) -gt 0); Outside
-$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1F-debloquer'; Click-Row 'Débloquer les emplacements'
-$f0 = Favs; $c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
-$c = Center (Tile 'fav:C:\Windows\explorer.exe'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Explorateur')
+$c = Center (Tile 'fav:shell:AppsFolder\Docks.Finder'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot '1F-debloquer'; Click-Row 'Débloquer les emplacements'
+$f0 = Favs; $c = Center (Tile 'fav:shell:AppsFolder\Docks.Finder'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0]) ([int]$c[1] + 95); $f1 = Favs; Check 'réordonner' ($f1 -ne $f0)
+$c = Center (Tile 'fav:shell:AppsFolder\Docks.Finder'); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]); Check 'retirer en glissant' ((Favs) -notmatch 'Finder|Explorateur')
 
 # Une appli retirée ne revient pas, même ouverte
 function Runs { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*') { $e.Current.AutomationId } } } }
 function Drag-Out($id) { $c = Center (Tile $id); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]) }
 Start-Process explorer.exe $env:WINDIR; Start-Sleep 5; "Applis ouvertes affichées : $((Runs) -join ', ')"
-Check 'Explorateur retiré et ouvert : pas affiché' (-not ((Runs) -match 'explorer'))
+Check 'Finder retiré et ouvert : pas affiché' (@(Win 'files').Count -eq 1 -and -not ((Runs) -match 'explorer|Finder')); Click-Tile 'files-close'; Start-Sleep 1
 $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
 Ouvrir 'dock'; Shot 'S14-reglages-retirees'
@@ -423,13 +423,13 @@ Fabriquer '1.0.2' 'Green'; Voir-Couleur 'remplacée sur place : l''icône change
 Remove-Item "$maj\app-1.0.2" -Recurse; Voir-Couleur 'dossier disparu : le programme est retrouvé à côté' 'rouge'
 $c = Center (Case-Essai); Click-At $c[0] $c[1] $true; Click-Row 'Retirer du dock'; Start-Sleep 1
 
-# Mise à jour depuis la version précédente : l'Explorateur, déjà retiré, ne doit pas réapparaître
+# Mise à jour depuis la version précédente : le Finder, déjà retiré, ne doit pas réapparaître
 Stop-Process $p; Start-Sleep 1
 $sf = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $sf -Raw -Encoding UTF8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('HiddenApps'); $j.PSObject.Properties.Remove('Tools'); $j.Hidden = @(); $j | Add-Member Order @('trash', 'apps', 's1', 'settings', 's2', 'pick', 'tray', 'downloads') -Force
 Remove-Item "$env:APPDATA\Docks\settings.garde.json", "$sf.avant" -ErrorAction SilentlyContinue # à l'époque, ces copies n'existaient pas
 [IO.File]::WriteAllText($sf, ($j | ConvertTo-Json -Depth 5)); $p = Start-Process $Exe -PassThru; Start-Sleep 8
 $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
-Check 'après mise à jour, Explorateur toujours absent' ([bool](Tile 'settings') -and -not ((Runs) -match 'explorer')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
+Check 'après mise à jour, Finder toujours absent' ([bool](Tile 'settings') -and -not (Tile 'fav:shell:AppsFolder\Docks.Finder') -and -not ((Runs) -match 'explorer|Finder')); Check 'le Bloc-notes reste affiché' ([bool]((Runs) -match 'notepad')); Shot '16-mise-a-jour'
 $l = Ids; "Ordre : $($l -join ' ')"; Check 'la case Outils prend la place de la pipette et de l''étagère' ($l.IndexOf('tools') -eq $l.IndexOf('downloads') - 1 -and -not ($l -contains 'pick') -and -not ($l -contains 'tray')); Check 'l''ordre choisi reste' ($l[0] -eq 'trash')
 
 # Dock caché : le rebond d'une appli qu'on lance ne doit pas dépasser du bord
@@ -923,7 +923,7 @@ Start-Video; Glide 320 220 920 540; Start-Sleep 3; $x = $A::RootElement.FindFirs
 Start-Video; [U]::SetCursorPos(1000, 900) | Out-Null; Stop-Process -Id $film.Id -Force -ErrorAction SilentlyContinue; Keys 0x0D; Start-Sleep 5; Shot '93-video-ecran'; Keys 0x5B 0x10 0x53; Start-Sleep 5; $m = Movies; Check 'tout l''écran, arrêté par Win + Maj + S' ($m.Count -eq 2 -and -not (Has-Id 'record') -and -not (Has-Id 'snip')); if ($m.Count -eq 2) { "Écran entier : $([math]::Round($m[-1].Length / 1kb)) Ko" }; Shot '94-video-ecran-rangee'
 if ($m.Count) {
   # Coup d'œil sur cette vidéo : elle se lit sans s'ouvrir
-  Explorer-Sur $m[0].FullName; Keys 0x20; Start-Sleep 2; $avant1 = (Dans-Apercu 'glance-time').Current.Name; Shot 'S9C-coup-doeil-video'; Start-Sleep 2; $apres1 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $avant1 puis $apres1"
+  Explorer-Sur $m[0].FullName; Keys 0x20; $t0 = Get-Date; while ((Dans-Apercu 'glance-time').Current.Name -notmatch '/ 0:' -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 200 }; $avant1 = (Dans-Apercu 'glance-time').Current.Name; Shot 'S9C-coup-doeil-video'; Start-Sleep 2; $apres1 = (Dans-Apercu 'glance-time').Current.Name; "Coup d'œil : $(Apercu), $avant1 puis $apres1"
   Check 'le coup d''œil lit la vidéo' ($avant1 -match '/ 0:' -and $apres1 -ne $avant1); Keys 0x20; Check 'Espace le referme' (@(Win 'glance').Count -eq 0); [void][Ex]::PostMessage($ex, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
 }
 # La barre d'enregistrement est absente des captures : rendue visible ici, juste pour la regarder.
@@ -1943,7 +1943,16 @@ function Regle { Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding U
 Ouvrir 'music'; Click-Row 'Animations : Simples'; Start-Sleep 1; Shot 'S95T-reglage'; Fermer; Check 'animations simples choisies' ((Regle).LyricsStyle -eq 1); $bloc = Milieu 'Un titre|Une artiste|70'; Shot 'S95U-simples'; Check 'simples : la ligne s''allume d''un bloc' ([Math]::Abs($bloc[0] - $bloc[1]) -lt 25)
 Ouvrir 'modes'; Click-Tile 'set-mode-0'; Start-Sleep 1; Shot 'S95V-mode-jeu-reglage'; Click-Row 'Animations des paroles : Mot par mot'; Start-Sleep 1; Fermer; Check 'le mode Jeu a son propre choix' ((Regle).Modes[0].Lyrics -eq 0); Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-mode-0'; Start-Sleep 2; Click-At 150 700
 $mots = Milieu 'Un titre|Une artiste|70.0'; Shot 'S95W-jeu-mot-par-mot'; Check 'mode Jeu réglé sur mot par mot : les mots s''animent' ($mots[0] -gt $mots[1] + 40); Click-Tile 'settings'; Start-Sleep 1; $c = Center (Tile 'cc-mode-0'); Click-At $c[0] $c[1] $true; Start-Sleep 1; Shot 'S95X-panneau'; Click-Tile 'cc-back'; Start-Sleep 1; Click-Tile 'cc-mode-0'; Start-Sleep 1; Click-At 150 700; Click-Tile 'lyrics-close'
-"Demandes : $(@(Get-Content "$env:TEMP\demandes.txt").Count)"; Stop-Process $lect
+# Le volume du lecteur, et son bouton d'ouverture
+function Son { @("$(Get-Content $env:DOCKS_APPLIS -Encoding UTF8 | ? { $_ -like '*Lecteur.exe*' })".Split(';')) }
+function Signe { (Tile 'lyrics-mute').FindFirst($T::Descendants, [Windows.Automation.Condition]::TrueCondition).Current.Name }
+Click-Tile 'lyrics'; Start-Sleep 3; [U]::SetCursorPos(300, 1040) | Out-Null; Start-Sleep 1; Shot 'S96A-volume'; $v = (Curseur 'Volume de la musique').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value; "Volume lu : $v"; Check 'le volume est celui du lecteur' ([Math]::Abs($v - .6) -lt .011)
+Regler 'Volume de la musique' .25; "Lecteur : $(Son)"; Check 'le curseur règle le lecteur' ((Son)[1] -eq '0.25'); Click-Tile 'lyrics-mute'; Start-Sleep 1; Check 'le haut-parleur le coupe' ((Son)[2] -eq '1'); Shot 'S96B-coupe'; Click-Tile 'lyrics-mute'; Start-Sleep 1; Check 'et le remet, au même volume' ((Son)[1] -eq '0.25' -and (Son)[2] -eq '0')
+Set-Content $env:DOCKS_APPLIS "$env:TEMP\Lecteur.exe;0.9;0" -Encoding UTF8; Attendre 'changé ailleurs : le curseur suit' { [Math]::Abs((Curseur 'Volume de la musique').GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value - .9) -lt .011 }
+$q = (Tile 'lyrics-title').Current.BoundingRectangle; [U]::SetCursorPos([int]($q.X + $q.Width / 2), [int]($q.Y - 110)) | Out-Null; Start-Sleep -Milliseconds 500; foreach ($i in 1..5) { [U]::mouse_event(0x800, 0, 0, -120, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 }; Start-Sleep 1; "Lecteur : $(Son)"; Check 'la molette sur la pochette aussi' ((Son)[1] -eq '0.8')
+Click-Tile 'lyrics-app'; Attendre 'le bouton ouvre l''appli qui joue' { @(Get-Process Lecteur | ? { $_.MainWindowTitle -eq 'Fenêtre du lecteur' }).Count -eq 1 }; $fen = @(Get-Process Lecteur | ? { $_.MainWindowTitle -eq 'Fenêtre du lecteur' })[0]; [void][Ex]::ShowWindow($fen.MainWindowHandle, 6); Start-Sleep 1; Shot 'S96C-reduite'
+Click-Tile 'lyrics-app'; Attendre 'réduite, elle revient devant' { [Ex]::GetForegroundWindow() -eq $fen.MainWindowHandle }; Start-Sleep 1; Check 'sans en ouvrir une autre' (@(Get-Process Lecteur).Count -eq 2); Shot 'S96D-ouverte'; Stop-Process $fen
+Click-Tile 'lyrics-close'; "Demandes : $(@(Get-Content "$env:TEMP\demandes.txt").Count)"; Stop-Process $lect
 }
 if ($Partie -eq 24) {
 # Affichage allégé de la version d'essai : même image, clics à travers le vide, et ce qu'il coûte face à l'affichage normal

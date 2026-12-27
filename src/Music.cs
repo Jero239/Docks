@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -20,6 +22,41 @@ namespace Docks
         public async void Toggle() { try { await Session.TryTogglePlayPauseAsync(); } catch (Exception e) { Log.Write("Lecture ou pause", e); } }
         public async void Next() { try { await Session.TrySkipNextAsync(); } catch (Exception e) { Log.Write("Titre suivant", e); } }
         public async void Previous() { try { await Session.TrySkipPreviousAsync(); } catch (Exception e) { Log.Write("Titre précédent", e); } }
+    }
+
+    /// <summary>L'application qui joue le titre : son nom, son icône, sa fenêtre et son propre volume.</summary>
+    class Origin
+    {
+        public string Id, Name, Path, Exe;
+        static bool Eq(string a, string b) => !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        /// <summary>Windows la donne par son nom d'application (« MSEdge »), ou par celui de son fichier (« Spotify.exe »).</summary>
+        static bool Its(string id, string exe)
+        {
+            if (exe == null) return false; if (Eq(System.IO.Path.GetFileName(exe), id) || Eq(System.IO.Path.GetFileNameWithoutExtension(exe), id)) return true;
+            int cut = id.IndexOf('_'); return cut > 0 && id.IndexOf('!') > cut && exe.IndexOf("\\WindowsApps\\" + id.Substring(0, cut) + "_", StringComparison.OrdinalIgnoreCase) >= 0; // du Store : le dossier porte le même nom
+        }
+        List<AppWindow> Open() => Running.Windows().Where(w => Eq(w.Aumid, Id) || Its(Id, w.Exe)).ToList();
+
+        public static async Task<Origin> Find(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null; var o = new Origin { Id = id }; o.Exe = o.Open().Select(w => w.Exe).FirstOrDefault(e => e != null && !e.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase));
+            await Task.Run(() =>
+            {
+                // Sans fenêtre, rangée près de l'heure : son programme tourne quand même.
+                if (o.Exe == null) foreach (var p in System.Diagnostics.Process.GetProcessesByName(id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? id.Substring(0, id.Length - 4) : id)) using (p) o.Exe = o.Exe ?? Running.ExeOf((uint)p.Id);
+                var shown = id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? null : Icons.DisplayName(Apps.AppsFolder + id);
+                o.Path = shown != null ? Apps.AppsFolder + id : o.Exe; o.Name = shown ?? (o.Exe == null ? null : Apps.Describe(o.Exe) ?? System.IO.Path.GetFileNameWithoutExtension(o.Exe));
+            });
+            return o;
+        }
+        /// <summary>Devant : dans un navigateur, la fenêtre qui montre le titre. Rangée ou fermée, elle se rouvre.</summary>
+        public void Show(string title)
+        {
+            var l = Open(); var w = l.FirstOrDefault(x => !string.IsNullOrEmpty(title) && x.Title.IndexOf(title, StringComparison.OrdinalIgnoreCase) >= 0) ?? l.FirstOrDefault();
+            if (w != null) Running.Activate(w.Hwnd); else if (Path != null) Task.Run(() => Shell.Open(Path));
+        }
+        /// <summary>Son volume à elle ; null si Windows ne le donne pas, par exemple quand elle joue sur une autre sortie.</summary>
+        public AppSound Sound() => Audio.Apps().FirstOrDefault(a => Eq(a.Exe, Exe) || Its(Id, a.Exe));
     }
 
     static class Music

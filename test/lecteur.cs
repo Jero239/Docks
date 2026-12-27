@@ -5,6 +5,7 @@ static class Lecteur
 {
     [MTAThread] static void Main(string[] a)
     {
+        if (a.Length == 0) { System.Windows.Forms.Application.Run(new System.Windows.Forms.Form { Text = "Fenêtre du lecteur", Width = 520, Height = 320 }); return; } // lancé sans rien, comme par le bouton « Ouvrir » des paroles
         var m = new MediaPlayer(); m.CommandManager.IsEnabled = false; var s = m.SystemMediaTransportControls; string pause = a[1], dit = a[2];
         s.IsEnabled = s.IsPlayEnabled = s.IsPauseEnabled = s.IsNextEnabled = s.IsPreviousEnabled = true; s.PlaybackStatus = MediaPlaybackStatus.Playing;
         s.ButtonPressed += (x, e) => { if (e.Button == SystemMediaTransportControlsButton.Pause) s.PlaybackStatus = MediaPlaybackStatus.Paused; if (e.Button == SystemMediaTransportControlsButton.Play) s.PlaybackStatus = MediaPlaybackStatus.Playing; File.AppendAllText(dit, e.Button + " "); };

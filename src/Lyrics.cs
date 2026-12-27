@@ -264,7 +264,7 @@ namespace Docks
         }
 
         readonly Grid behind = new Grid { IsHitTestVisible = false }, stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent }, art = new Grid { Width = Cover, Height = Cover }, bar = new Grid(); readonly Canvas front = new Canvas { IsHitTestVisible = false }; readonly StackPanel stack = new StackPanel(), note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock title = Ui.Text("", 17, true), artist = Ui.Text("", 13, false, "Fg2"), gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"), late = Ui.Text("", 12, false, "Fg2"); readonly Slider seek; readonly FrameworkElement times, tune; readonly ScaleTransform held = new ScaleTransform(1, 1);
+        readonly TextBlock title = Ui.Text("", 17, true), artist = Ui.Text("", 13, false, "Fg2"), gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"), late = Ui.Text("", 12, false, "Fg2"); readonly Slider seek; readonly FrameworkElement times, tune; readonly ScaleTransform held = new ScaleTransform(1, 1); readonly Slider sound; readonly Button mute, open_; readonly FrameworkElement loud; Origin from; bool hearing; int listens;
         readonly DispatcherTimer beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(80) }, let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; readonly Playhead head = new Playhead();
         Track track; Song song; string key; readonly List<Row> rows = new List<Row>(); int now = -2, turn; bool first = true, sync, moving, reading, dark; ImageSource shownArt; double hand, y; DateTime handAt = DateTime.MinValue, retry = DateTime.MaxValue; RotateTransform turnBack, turnOver; double flow; TimeSpan drawn; DateTime flowAt; TimeSpan turned; bool drawing;
         /// <summary>
@@ -285,13 +285,19 @@ namespace Docks
 
         Lyrics(DockWindow dock) : base(dock, "Paroles", "lyrics", "lyrics-", Cover + 60)
         {
-            MinWidth = 700; MinHeight = 580; Icon = Mark;
+            MinWidth = 700; MinHeight = 630; Icon = Mark;
             art.RenderTransform = held; art.RenderTransformOrigin = new Point(.5, .5); foreach (var t in new[] { title, artist }) t.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(title, "lyrics-title"); AutomationProperties.SetAutomationId(gone, "lyrics-at"); AutomationProperties.SetAutomationId(late, "lyrics-late"); late.Width = 84; late.TextAlignment = TextAlignment.Center; late.VerticalAlignment = VerticalAlignment.Center;
             seek = Ui.Level("Position dans le titre", 0, 1, 0, v => { if (moving) return; let.Stop(); let.Start(); }); seek.SmallChange = 5; seek.LargeChange = 10; let.Tick += (s, e) => { let.Stop(); if (track != null) { head.Seek(track, seek.Value); handAt = DateTime.MinValue; Tick(); } };
             var under = new Grid(); left.HorizontalAlignment = HorizontalAlignment.Right; under.Children.Add(gone); under.Children.Add(left); times = Ui.Stack(seek, under); times.Margin = new Thickness(0, 14, 0, 0);
+            // Le volume de l'appli qui joue, pas celui de tout le PC : un jeu garde le sien. La molette sur la pochette le règle aussi.
+            sound = Ui.Level("Volume de la musique", 0, 1, 0, v => { if (hearing) return; var a = from?.Sound(); if (a != null) Audio.SetApp(a.Exe, (float)v, false); else Audio.Set((float)v); Sign(v, false); });
+            mute = Ui.Icon("\uE995", "Couper la musique", () => { var a = from?.Sound(); if (a != null) Audio.SetApp(a.Exe, a.Volume, !a.Muted); else Audio.Muted = !Audio.Muted; Listen(); }, 14); mute.Height = mute.MinHeight = 26; AutomationProperties.SetAutomationId(mute, "lyrics-mute");
+            loud = (FrameworkElement)Ui.Before(mute, sound); loud.Margin = new Thickness(0, 8, 0, 0); art.PreviewMouseWheel += (s, e) => { if (!loud.IsVisible) return; sound.Value += Math.Sign(e.Delta) * sound.SmallChange; e.Handled = true; };
+            open_ = Ui.Pill("", () => from?.Show(track?.Title)); open_.HorizontalAlignment = HorizontalAlignment.Center; open_.Margin = new Thickness(0, 14, 0, 0); open_.Focusable = false; AutomationProperties.SetAutomationId(open_, "lyrics-app");
+            loud.Visibility = open_.Visibility = Visibility.Hidden;
             var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { Step("\uE738", "Retarder les paroles", -.5), late, Step("\uE710", "Avancer les paroles", .5) } }; tune = new Capsule { Child = both, Padding = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center }; ((Border)tune).SetResourceReference(Border.BackgroundProperty, "Fill"); DockPanel.SetDock(tune, Dock.Bottom);
-            title.Margin = new Thickness(0, 16, 0, 0); artist.Margin = new Thickness(0, 2, 0, 0); bar.Margin = new Thickness(0, 8, 0, 0); var column = new DockPanel { LastChildFill = false, Margin = new Thickness(24, 46, 24, 18) }; column.Children.Add(tune); var top = Ui.Stack(art, title, artist, times, bar); DockPanel.SetDock(top, Dock.Top); column.Children.Add(top);
+            title.Margin = new Thickness(0, 16, 0, 0); artist.Margin = new Thickness(0, 2, 0, 0); bar.Margin = new Thickness(0, 8, 0, 0); var column = new DockPanel { LastChildFill = false, Margin = new Thickness(24, 46, 24, 18) }; column.Children.Add(tune); var top = Ui.Stack(art, title, artist, times, bar, loud, open_); DockPanel.SetDock(top, Dock.Top); column.Children.Add(top);
 
             var sheet = new Canvas { Margin = new Thickness(44, 0, 40, 0) }; sheet.Children.Add(stack); stage.Children.Add(sheet); front.Margin = sheet.Margin; stage.Children.Add(front); stage.Children.Add(note);
             var fade = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Transparent, .02), new GradientStop(Colors.Black, .16), new GradientStop(Colors.Black, .74), new GradientStop(Colors.Transparent, .99) }, 90) { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0) }; stage.OpacityMask = fade; stage.SizeChanged += (s, e) => fade.EndPoint = new Point(0, stage.ActualHeight); // en absolu : les lignes hors de vue ne comptent pas
@@ -316,7 +322,7 @@ namespace Docks
             var t = await Music.Read(); if (open != this) return;
             if (first || t != track)
             {
-                track = t; var k = t == null ? null : t.Artist + "\n" + t.Title; bool other = first || k != key; first = false; key = k; title.Text = t?.Title ?? ""; title.ToolTip = title.Text; artist.Text = t?.Artist ?? "";
+                bool moved = first || t?.App != track?.App; track = t; if (moved) Source(); var k = t == null ? null : t.Artist + "\n" + t.Title; bool other = first || k != key; first = false; key = k; title.Text = t?.Title ?? ""; title.ToolTip = title.Text; artist.Text = t?.Artist ?? "";
                 if (other || t?.Art != shownArt) { art.Children.Clear(); var pic = Music.Picture(t, Cover, 14); if (t != null) Music.Keys(pic, t); art.Children.Add(pic); if (IsLoaded && other && !Still) Anim.Grow(pic, .86); }
                 bar.Children.Clear(); if (t != null) bar.Children.Add(Music.Buttons(t, 42)); tune.Visibility = times.Visibility = Visibility.Hidden;
                 double size = t == null || t.Playing ? 1 : .84; Go(held, ScaleTransform.ScaleXProperty, size, 420, 0, Anim.Spring); Go(held, ScaleTransform.ScaleYProperty, size, 420, 0, Anim.Spring); // en pause, la pochette recule
@@ -324,8 +330,23 @@ namespace Docks
             }
             else if (dark != Theme.Dark) Paint(shownArt);
             if (track != null && DateTime.UtcNow > retry && !reading) Load();
-            Times(); bool run = track?.Playing == true && song?.Timed == true && WindowState != WindowState.Minimized; if (run != beat.IsEnabled) { if (run) beat.Start(); else { beat.Stop(); Live(false); } } Tick();
+            if (++listens % 4 == 0 && WindowState != WindowState.Minimized) Listen(); Times(); bool run = track?.Playing == true && song?.Timed == true && WindowState != WindowState.Minimized; if (run != beat.IsEnabled) { if (run) beat.Start(); else { beat.Stop(); Live(false); } } Tick();
         }
+        /// <summary>L'appli qui joue a changé : son nom sur le bouton, et son volume.</summary>
+        async void Source()
+        {
+            var id = track?.App; if (id == null) { from = null; loud.Visibility = open_.Visibility = Visibility.Hidden; return; }
+            var o = await Origin.Find(id); if (open != this || track?.App != id) return; from = o; Audio.ForgetApps(); Listen(); if (o?.Name == null || o.Path == null) { open_.Visibility = Visibility.Hidden; return; }
+            var pic = new Image { Width = 18, Height = 18, Margin = new Thickness(-4, 0, 7, 0), Source = await Task.Run(() => Icons.Get(o.Path, 64)) }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); if (open != this || from != o) return;
+            open_.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { pic, Ui.Text("Ouvrir " + o.Name, 13).With(x => { x.MaxWidth = Cover - 50; x.VerticalAlignment = VerticalAlignment.Center; }) } }; AutomationProperties.SetName(open_, "Ouvrir " + o.Name); open_.Visibility = Visibility.Visible;
+        }
+        /// <summary>Le volume a pu changer ailleurs : dans l'appli, au clavier.</summary>
+        void Listen()
+        {
+            if (from == null) return; var a = from.Sound(); float v = a?.Volume ?? Audio.Volume; bool cut = a?.Muted ?? Audio.Muted; loud.Visibility = v < 0 ? Visibility.Hidden : Visibility.Visible; if (v < 0) return;
+            if (!sound.IsMouseCaptureWithin) { hearing = true; sound.Value = v; hearing = false; } Sign(v, cut);
+        }
+        void Sign(double v, bool cut) { ((TextBlock)mute.Content).Text = cut || v <= 0 ? "\uE74F" : v < .34 ? "\uE993" : v < .67 ? "\uE994" : "\uE995"; sound.Opacity = cut ? .4 : 1; }
         void Times()
         {
             var (at, end) = track == null ? (0, 0) : head.Read(track); times.Visibility = end > 0 ? Visibility.Visible : Visibility.Hidden; tune.Visibility = song?.Timed == true && end > 0 ? Visibility.Visible : Visibility.Hidden; if (end <= 0 || let.IsEnabled || seek.IsMouseCaptureWithin) return;

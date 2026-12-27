@@ -1,0 +1,25 @@
+name: Labo
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  labo:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ["./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 22", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 2", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 9"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
+      - shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+          ${{ matrix.v }}
+      - if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem captures/*.png -ErrorAction SilentlyContinue) { $i = [Drawing.Image]::FromFile($f.FullName); $i.Save("$pwd/$($f.BaseName).jpg", [Drawing.Imaging.ImageFormat]::Jpeg) }
+          foreach ($f in Get-ChildItem *.jpg) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
