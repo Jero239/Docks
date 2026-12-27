@@ -123,7 +123,7 @@ namespace Docks
             static Color Light(double a) => Color.FromArgb((byte)Math.Round(a * 255), 255, 255, 255); static T Still<T>(T f) where T : Freezable { f.Freeze(); return f; }
             protected override void OnRender(DrawingContext d)
             {
-                if (box.IsEmpty || box.Width < 2 || box.Height < 2 || !(GetValue(FillProperty) is Brush fill)) return; double r = Math.Min(box.Height, box.Width) / 2, blur = 7 + 13 * high, drop = 2 + 5 * high, dark = .2 + .18 * high; const int Steps = 8;
+                if (box.IsEmpty || box.Width < 2 || box.Height < 2 || !(GetValue(FillProperty) is Brush fill)) return; double r = Math.Min(box.Height, box.Width) / 2, blur = 7 + 13 * high, drop = 2 + 5 * high, dark = .2 + .18 * high; const int Steps = 14;
                 // L'ombre reste dehors : sous un verre transparent, elle le salirait.
                 var wide = box; wide.Inflate(40, 40); d.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(wide), new RectangleGeometry(box, r, r))); var shade = Still(new SolidColorBrush(Color.FromArgb((byte)Math.Round(dark / Steps * 255), 0, 0, 0)));
                 for (int i = 0; i < Steps; i++) { double by = blur / 2 * (2.0 * (i + .5) / Steps - 1); var s = new Rect(box.X - by, box.Y - by + drop, Math.Max(0, box.Width + 2 * by), Math.Max(0, box.Height + 2 * by)); d.DrawRoundedRectangle(shade, null, s, r + by, r + by); }
