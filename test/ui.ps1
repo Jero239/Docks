@@ -1965,8 +1965,9 @@ public static class Bulle {
 }
 '@
 $mots = 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim' | % { "Premier jour de la semaine : $_" }
-function Mot($i) { (Named $mots[$i]).Current.BoundingRectangle }
-function Choisi { @(0..6 | ? { (Named $mots[$_]).Current.ItemStatus -eq 'activé' }) -join ',' }
+function Le-Mot($i) { $q2 = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $mots[$i]), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)); foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { $e = $w.FindFirst($T::Descendants, $q2); if ($e) { return $e } }; Shot 'echec-mot'; throw "Mot absent : $($mots[$i])" }
+function Mot($i) { (Le-Mot $i).Current.BoundingRectangle }
+function Choisi { @(0..6 | ? { (Le-Mot $_).Current.ItemStatus -eq 'activé' }) -join ',' }
 function Milieu($i) { $m = Mot $i; @([int]($m.X + $m.Width / 2), [int]($m.Y + $m.Height / 2)) }
 function Barre-Choix { $u = Mot 0; $v = Mot 6; @(([int]$u.X - 16), ([int]$u.Y - 14), ([int]($v.X + $v.Width - $u.X) + 32), ([int]$u.Height + 30)) }
 # Posée sur ce mot ? Compte à quelques points près : la ligne regardée passe dans l'arrondi.
@@ -1982,7 +1983,7 @@ function Clic-Mot($i) { $c = Milieu $i; [U]::SetCursorPos($c[0], $c[1]) | Out-Nu
 function Tirer($u, $v, $pas = 15) { $c = Milieu $u; $e = Milieu $v; [U]::SetCursorPos($c[0], $c[1]) | Out-Null; Start-Sleep -Milliseconds 60; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; 1..$pas | % { [U]::SetCursorPos([int]($c[0] + ($e[0] - $c[0]) * $_ / $pas), $c[1] + 2) | Out-Null; Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 120; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
 foreach ($sombre in $true, $false) {
   $s = if ($sombre) { 'sombre' } else { 'clair' }; if (-not $sombre) { Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside }
-  Ouvrir 'look'; (Named $mots[0]).SetFocus(); Start-Sleep 1; Clic-Mot 0; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot "SBA-posee-$s"; Check "$s : Lun choisi" ((Choisi) -eq '0'); Posee 0 $s
+  Ouvrir 'look'; (Le-Mot 0).SetFocus(); Start-Sleep 1; Clic-Mot 0; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot "SBA-posee-$s"; Check "$s : Lun choisi" ((Choisi) -eq '0'); Posee 0 $s
   $m0 = (Milieu 0)[0] - (Barre-Choix)[0]; $m1 = (Milieu 1)[0] - (Barre-Choix)[0]; $m6 = (Milieu 6)[0] - (Barre-Choix)[0]
   Trajet "SBB-voisin-$s" { Clic-Mot 1 }; Check "$s, clic voisin : Mar choisi" ((Choisi) -eq '1'); Check 'elle passe par le chemin' ((Entre $m0 $m1) -ge 1); Posee 1 'voisin'; Clic-Mot 0; Start-Sleep 1
   Trajet "SBC-bout-$s" { Clic-Mot 6 }; Check "$s, d'un bout à l'autre : Dim choisi" ((Choisi) -eq '6'); Check 'elle passe par le chemin' ((Entre $m0 $m6) -ge 3); Check 'elle s''étire en route' (($largeurs | Measure-Object -Maximum).Maximum -gt $largeurs[-1] + 10); Posee 6 'bout'
@@ -1995,7 +1996,7 @@ $c = Milieu 1; $e = Milieu 6; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..1
 # Au doigt, comme sur un écran tactile
 $c = Milieu 6; $e = Milieu 2; $d = ''; Trajet 'SBG-doigt' { $script:d = [Bulle]::Glisser($c[0], $e[0], $c[1]) }; "Doigt : $d"; if ($d -eq 'ok') { Start-Sleep 1; Check 'au doigt : Mer choisi' ((Choisi) -eq '2'); Posee 2 'doigt' }
 # Au clavier
-(Named $mots[4]).SetFocus(); Start-Sleep -Milliseconds 300; Keys 0x20; Check 'au clavier : Ven choisi' ((Choisi) -eq '4'); Shot 'SBH-clavier'; Posee 4 'clavier'
+(Le-Mot 4).SetFocus(); Start-Sleep -Milliseconds 300; Keys 0x20; Check 'au clavier : Ven choisi' ((Choisi) -eq '4'); Shot 'SBH-clavier'; Posee 4 'clavier'
 # Sans les animations de Windows : elle change de place d'un coup
 [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 3); Start-Sleep 1; Trajet 'SBI-sans-animation' { Clic-Mot 0 }; Check 'sans animation : aucune image entre les deux' ((Entre $m0 ((Milieu 4)[0] - (Barre-Choix)[0])) -eq 0); Check 'et le choix est fait' ((Choisi) -eq '0'); Posee 0 'sans animation'; [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3); Start-Sleep 1
 Click-Row 'Style du verre : Liquid Glass'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SBJ-liquid'; Click-Row 'Style du verre : Classique'; Start-Sleep 2; Fermer
