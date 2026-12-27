@@ -65,39 +65,6 @@ namespace Docks
         }
     }
 
-    /// <summary>Un choix parmi quelques mots, dans une seule gélule : la plaque claire glisse sous celui qu'on prend.</summary>
-    class Segments : Grid
-    {
-        readonly Capsule plate = new Capsule { HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = new TranslateTransform() }; readonly List<Button> all = new List<Button>(); int at = -1;
-        /// <param name="say">Le nom lu pour chaque choix, et son identifiant.</param>
-        public Segments(IEnumerable<string> names, int now, Action<int> pick, Func<string, (string name, string id)> say, double pad = 14, bool even = false)
-        {
-            var back = new Capsule(); back.SetResourceReference(Border.BackgroundProperty, "Fill"); plate.SetResourceReference(Border.BackgroundProperty, "Plate"); plate.Margin = new Thickness(2); HorizontalAlignment = even ? HorizontalAlignment.Stretch : HorizontalAlignment.Left; VerticalAlignment = VerticalAlignment.Center; Height = 30;
-            Panel row = even ? new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 } : (Panel)new StackPanel { Orientation = Orientation.Horizontal }; row.Margin = new Thickness(2); Children.Add(back); Children.Add(plate); Children.Add(row);
-            foreach (var n in names)
-            {
-                int me = all.Count; var t = Ui.Text(n); t.HorizontalAlignment = HorizontalAlignment.Center; var b = new Button { Content = t, Style = (Style)Application.Current.Resources["Bare"], Padding = new Thickness(pad, 0, pad, 1), MinWidth = 46 };
-                var (name, id) = say(n); AutomationProperties.SetName(b, name); if (id != null) AutomationProperties.SetAutomationId(b, id); b.Click += (s, e) => { if (at == me) return; Mark(me); Slide(true); pick(me); }; all.Add(b); row.Children.Add(b);
-            }
-            Mark(now); SizeChanged += (s, e) => Slide(false); Loaded += (s, e) => Slide(false);
-        }
-        /// <summary>Le choix qui se trouve sous un point, ou -1.</summary>
-        public int Under(Point p) => all.FindIndex(b => new Rect(b.TranslatePoint(new Point(), this), b.RenderSize).Contains(p));
-        /// <summary>Entoure un choix sur lequel on peut déposer ; -1 : aucun.</summary>
-        public void Offer(int i) { for (int n = 0; n < all.Count; n++) if (n == i) all[n].SetResourceReference(BackgroundProperty, "FillHover"); else all[n].ClearValue(BackgroundProperty); }
-        void Mark(int i)
-        {
-            at = i; for (int n = 0; n < all.Count; n++) { AutomationProperties.SetItemStatus(all[n], n == i ? "activé" : "désactivé"); ((TextBlock)all[n].Content).FontWeight = n == i ? FontWeights.SemiBold : FontWeights.Normal; }
-        }
-        void Slide(bool smooth)
-        {
-            if (at < 0 || at >= all.Count) { plate.Visibility = Visibility.Hidden; return; } plate.Visibility = Visibility.Visible; if (!IsLoaded) return; UpdateLayout();
-            var b = all[at]; double x = b.TranslatePoint(new Point(), this).X - 2, w = b.ActualWidth; var to = (TranslateTransform)plate.RenderTransform; if (w < 1) return;
-            if (!smooth || !Anim.On || double.IsNaN(plate.Width)) { to.BeginAnimation(TranslateTransform.XProperty, null); plate.BeginAnimation(WidthProperty, null); to.X = x; plate.Width = w; return; }
-            to.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(x, TimeSpan.FromMilliseconds(280)) { EasingFunction = Anim.Out }); plate.BeginAnimation(WidthProperty, new DoubleAnimation(w, TimeSpan.FromMilliseconds(280)) { EasingFunction = Anim.Out });
-        }
-    }
-
     /// <summary>Un bouton du panneau Paramètres : tout le bloc est coloré quand il est actif. En large, le rond est coloré, avec le titre et l'état à droite ; en grand, ils sont en bas.</summary>
     class Slab : Button
     {

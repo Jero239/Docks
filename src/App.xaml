@@ -46,6 +46,17 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <!-- Un mot d'une barre à choix : en pilule, sans fond -->
+    <Style x:Key="Choice" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusPill}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border CornerRadius="99" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <!-- Bouton à symbole : rond ou en gélule au survol -->
     <Style x:Key="Icon" TargetType="Button">
       <Setter Property="d:Anim.Press" Value="0.9"/>

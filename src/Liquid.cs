@@ -11,14 +11,11 @@ namespace Docks
 {
     /// <summary>
     /// Le Liquid Glass : un verre épais, plat au milieu et bombé sur ses bords. Il montre l'image vivante de ce qui est derrière, à peine floutée ;
-    /// sur les bords, chaque anneau la prend un peu plus à l'intérieur, comme une lentille. Tout est fait par Windows, sur la carte graphique.
+    /// sur les bords, elle est prise un peu plus à l'intérieur et s'étire, comme dans une lentille. Tout est fait par Windows, sur la carte graphique.
     /// </summary>
     sealed class Liquid
     {
-        /// <summary>Les anneaux du bord vers l'intérieur, en points : fins là où la courbe est forte.</summary>
-        static readonly double[] Rings = { 1, 1, 1, 1, 1, 1, 1.5, 1.5, 2, 2, 2.5, 3 };
-        static readonly string Lab = "," + Environment.GetEnvironmentVariable("DOCKS_LAB") + ","; static bool L(string s) => Lab.Contains("," + s + ",");
-        const double Pull = 15; // de combien l'image est déviée tout au bord
+        const double Pull = 12; // de combien l'image est déviée tout au bord
 
         static IntPtr device; static Compositor compositor;
         /// <summary>Le compositeur capable de lire l'image du bureau ; nul si cette version de Windows ne le permet pas.</summary>
@@ -31,28 +28,24 @@ namespace Docks
             Marshal.ThrowExceptionForHR(((IInteropFactory)WindowsRuntimeMarshal.GetActivationFactory(typeof(Compositor))).CreateInteropCompositor(at, IntPtr.Zero, ref desk, out device)); compositor = (Compositor)Marshal.GetObjectForIUnknown(device); Marshal.Release(at); Marshal.Release(d3d);
         }
 
-        readonly IntPtr hwnd; readonly ContainerVisual behind, sharp; readonly CompositionVisualSurface seen, soft; readonly SpriteVisual blurred, flat; readonly CompositionSurfaceBrush raw; IntPtr thumb;
-        readonly Ring[] rings = new Ring[Rings.Length]; double scale = 1, blur = -1, amount; RECT area; IntPtr[] own = new IntPtr[0], others = new IntPtr[0], without; static readonly HashSet<IntPtr> glasses = new HashSet<IntPtr>(); Vector4 laid = new Vector4(-1); float round_;
+        readonly IntPtr hwnd; readonly ContainerVisual behind, sharp; IntPtr thumb; readonly Part[] parts = new Part[9];
+        double scale = 1, blur = -1, amount; RECT area; IntPtr[] own = new IntPtr[0], others = new IntPtr[0], without; Vector4 laid = new Vector4(-1); float round_;
         /// <summary>Tout le verre, sans découpe : elle se fait autour.</summary>
         public readonly ContainerVisual Root;
 
-        sealed class Ring { public ContainerVisual Box; public CompositionRoundedRectangleGeometry Clip; public readonly SpriteVisual[] Parts = new SpriteVisual[8]; public readonly CompositionSurfaceBrush[] Brushes = new CompositionSurfaceBrush[8]; }
+        /// <summary>
+        /// Un morceau du verre : le milieu, un côté ou un coin. Windows refait le flou pour chaque morceau qui s'en sert, à chaque image : il y en a donc peu, et chacun ne floute que sa part de l'écran.
+        /// </summary>
+        sealed class Part { public CompositionVisualSurface Seen, Soft; public SpriteVisual Blurred, Face; public CompositionSurfaceBrush Raw, Brush; }
 
         public Liquid(IntPtr hwnd)
         {
-            this.hwnd = hwnd; var c = Compositor; Hide(hwnd); lock (glasses) glasses.Add(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
-            seen = c.CreateVisualSurface(); seen.SourceVisual = sharp; raw = Plain(seen); blurred = c.CreateSpriteVisual(); soft = c.CreateVisualSurface(); if (!L("sanssoft")) soft.SourceVisual = blurred; else soft = seen;
-            flat = c.CreateSpriteVisual(); flat.Brush = Plain(soft); if (!L("sansflat")) Root.Children.InsertAtTop(flat);
-            for (int i = 0; i < rings.Length; i++)
+            this.hwnd = hwnd; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
+            for (int i = 0; i < parts.Length; i++)
             {
-                // Du plus large au plus petit : chacun recouvre l'intérieur du précédent.
-                var r = rings[i] = new Ring { Box = c.CreateContainerVisual(), Clip = c.CreateRoundedRectangleGeometry() }; r.Box.Clip = c.CreateGeometricClip(r.Clip); for (int k = 0; k < 8; k++) { var s = r.Parts[k] = c.CreateSpriteVisual(); s.Brush = r.Brushes[k] = Plain(soft); r.Box.Children.InsertAtTop(s); }
-                if (!L("sansanneaux")) Root.Children.InsertAtTop(r.Box);
+                var p = parts[i] = new Part { Seen = c.CreateVisualSurface(), Soft = c.CreateVisualSurface(), Blurred = c.CreateSpriteVisual(), Face = c.CreateSpriteVisual() }; p.Seen.SourceVisual = sharp; p.Raw = Plain(p.Seen); p.Soft.SourceVisual = p.Blurred; p.Face.Brush = p.Brush = Plain(p.Soft); Root.Children.InsertAtTop(p.Face);
             }
-            var mid = c.CreateSpriteVisual(); core = mid; core.Brush = Plain(soft); coreClip = c.CreateRoundedRectangleGeometry(); core.Clip = c.CreateGeometricClip(coreClip); if (!L("sanscoeur")) Root.Children.InsertAtTop(core);
-           
         }
-        readonly SpriteVisual core; readonly CompositionRoundedRectangleGeometry coreClip;
         static CompositionSurfaceBrush Plain(CompositionVisualSurface s) { var b = compositor.CreateSurfaceBrush(s); b.Stretch = CompositionStretch.None; b.HorizontalAlignmentRatio = b.VerticalAlignmentRatio = 0; return b; }
 
         /// <summary>Sans cette marque, Windows refuse de lui donner l'image du bureau.</summary>
@@ -69,14 +62,14 @@ namespace Docks
                 {
                     // Le fond d'écran, puis toutes les fenêtres.
                     var size = new RECT { Right = screen.Right - screen.Left, Bottom = screen.Bottom - screen.Top }; var p = new Props { flags = 1 | 2 | 4 | 8 | 16 | 0x4000000, to = size, from = size, opacity = 255, visible = 1 };
-                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); if (!L("sansfond")) behind.Children.InsertAtBottom(wall); }
-                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); if (!L("sansfenetres")) behind.Children.InsertAtTop(windows);
+                    if (DwmpCreateSharedThumbnailVisual(hwnd, FindWindow("Progman", null), 2, ref p, device, out var desk, out _) >= 0) { wall = (Visual)Marshal.GetObjectForIUnknown(desk); Marshal.Release(desk); behind.Children.InsertAtBottom(wall); }
+                    if (DwmpCreateSharedMultiWindowVisual(hwnd, device, out var all, out thumb) < 0) { thumb = IntPtr.Zero; return false; } windows = (Visual)Marshal.GetObjectForIUnknown(all); Marshal.Release(all); behind.Children.InsertAtTop(windows);
                 }
                 if (fresh && !Ask()) { print = 0; return false; }
             }
             // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
             var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
-            sharp.Size = seen.SourceSize = blurred.Size = soft.SourceSize = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
+            sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
         }
         readonly object gate = new object(); RECT whole; int print;
         bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
@@ -93,12 +86,12 @@ namespace Docks
             }
         }
         /// <summary>
-        /// Les autres verres, sauf ceux posés dessous et touchés par celui-ci. Deux verres qui se montreraient l'un l'autre se redessineraient sans fin.
+        /// Les fenêtres qui ne sont pas derrière ce verre : ailleurs, ou devant. S'il les gardait, un curseur qui clignote à l'autre bout de l'écran le ferait redessiner, et deux verres pourraient se montrer l'un l'autre sans fin.
         /// </summary>
         IntPtr[] Others(List<(IntPtr h, RECT r)> all)
         {
-            var l = new List<IntPtr>(); int pad = Pad, me = all.FindIndex(w => w.h == hwnd); // pas encore à l'écran : il va s'ouvrir devant
-            lock (glasses) for (int i = 0; i < all.Count; i++) { var (h, r) = all[i]; if (h != hwnd && glasses.Contains(h) && (i < me || r.Left >= area.Right + pad || r.Right <= area.Left - pad || r.Top >= area.Bottom + pad || r.Bottom <= area.Top - pad)) l.Add(h); }
+            var l = new List<IntPtr>(); int far = Pad * 3, me = all.FindIndex(w => w.h == hwnd); // pas encore à l'écran : il va s'ouvrir devant
+            for (int i = 0; i < all.Count; i++) { var (h, r) = all[i]; if (h != hwnd && (i < me || r.Left >= area.Right + far || r.Right <= area.Left - far || r.Top >= area.Bottom + far || r.Bottom <= area.Top - far)) l.Add(h); }
             return l.ToArray();
         }
         /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>
@@ -118,38 +111,36 @@ namespace Docks
         {
             double dev = (.4 + 11 * amount * amount) * scale * (Math.Min(laid.Z, laid.W) > 140 * scale ? 1.8 : 1); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
             // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
-            if (blurred.Brush == null || dark != Theme.Dark) { dark = Theme.Dark; var old = blurred.Brush; blurred.Brush = Softened(raw, dark); old?.Dispose(); }
-            blur = dev; blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev);
+            bool fresh = parts[0].Blurred.Brush == null || dark != Theme.Dark; dark = Theme.Dark; blur = dev;
+            foreach (var p in parts) { if (fresh) { var old = p.Blurred.Brush; p.Blurred.Brush = Softened(p.Raw, dark); old?.Dispose(); } p.Blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev); }
+            if (laid.Z > 0) Cut();
         }
-
-        /// <summary>De combien l'image est déviée à cette distance du bord.</summary>
-        static double Bend(double d, double wide) { double left = Math.Max(0, 1 - d / wide); return Pull * Math.Pow(left, 2.3); }
 
         /// <summary>La forme du verre, en pixels, dans la fenêtre.</summary>
         public void Shape(double x, double y, double w, double h, double radius)
         {
-            var now = new Vector4((float)x, (float)y, (float)w, (float)h); if (now == laid && round_ == (float)radius) return; laid = now; round_ = (float)radius; Root.Offset = new Vector3(now.X, now.Y, 0); var size = new Vector2(now.Z, now.W); if (w < 2 || h < 2) return;
-            float pad = Pad, W = now.Z, H = now.W, R = Math.Min(round_, Math.Min(W, H) / 2); var home = new Vector2(-pad - now.X, -pad - now.Y); // où commence l'image dans le verre
-            float wide = 0; foreach (var r in Rings) wide += (float)(r * scale); float shrink = Math.Min(1, (Math.Min(W, H) / 2 - 1) / wide), at = 0; wide *= shrink; double points = wide / scale;
-            flat.Size = size; ((CompositionSurfaceBrush)flat.Brush).Offset = home;
-            for (int i = 0; i < rings.Length; i++)
+            var now = new Vector4((float)x, (float)y, (float)w, (float)h); if (now == laid && round_ == (float)radius) return; laid = now; round_ = (float)radius; if (w < 2 || h < 2) return; double was = blur; Soften(); if (was == blur) Cut();
+        }
+        /// <summary>
+        /// Découpe le verre en neuf : le milieu, tel quel ; les côtés et les coins, aussi larges que l'arrondi, où l'image est étirée vers le bord. Les coins s'étirent depuis le centre de leur arrondi : tout se raccorde.
+        /// </summary>
+        void Cut()
+        {
+            double R = Math.Min(round_, Math.Min(laid.Z, laid.W) / 2), k = R < 4 ? 1 : 1 - Math.Min(R * .5, Pull * scale) / R; float more = (float)Math.Min(Pad, Math.Ceiling(blur * 3) + 1), pad = Pad; // le flou a besoin de voir un peu plus loin
+            // Les limites tombent sur des pixels entiers, sinon on verrait un trait entre deux morceaux.
+            float[] Lines(double from, double size) { double a = Math.Floor(from), b = Math.Round(from + R), c = Math.Max(b, Math.Round(from + size - R)); return new[] { (float)a, (float)b, (float)c, (float)Math.Ceiling(from + size) }; }
+            var xs = Lines(laid.X, laid.Z); var ys = Lines(laid.Y, laid.W);
+            for (int i = 0; i < 9; i++)
             {
-                float thick = (float)(Rings[i] * scale) * shrink, mid = at + thick / 2, move = (float)(Bend(mid / scale, points) * scale) * shrink, over = thick + 1, r = Math.Max(0, R - at); var g = rings[i]; g.Box.Size = size; g.Clip.Offset = new Vector2(at); g.Clip.Size = size - new Vector2(2 * at); g.Clip.CornerRadius = new Vector2(r);
-                float from = Math.Max(R, at); var long_ = W - 2 * from; var tall = H - 2 * from;
-                Put(0, from, at, long_, over, 1, default, new Vector2(0, move)); Put(1, from, H - at - over, long_, over, 1, default, new Vector2(0, -move)); Put(2, at, from, over, tall, 1, default, new Vector2(move, 0)); Put(3, W - at - over, from, over, tall, 1, default, new Vector2(-move, 0));
-                // Dans un coin, l'image se resserre vers le centre de l'arrondi.
-                float rad = R - mid, k = rad > .5f ? (rad - move) / rad : 0; bool any = R - at > .5f; if (Math.Abs(k) < .04f) k = .04f;
-                Put(4, 0, 0, any ? R : 0, R, k, new Vector2(R, R), default); Put(5, W - R, 0, any ? R : 0, R, k, new Vector2(W - R, R), default); Put(6, 0, H - R, any ? R : 0, R, k, new Vector2(R, H - R), default); Put(7, W - R, H - R, any ? R : 0, R, k, new Vector2(W - R, H - R), default);
-                at += thick;
-                void Put(int n, float px, float py, float pw, float ph, float zoom, Vector2 center, Vector2 shift)
-                {
-                    var v = g.Parts[n]; v.Offset = new Vector3(px, py, 0); v.Size = new Vector2(Math.Max(0, pw), Math.Max(0, ph)); var b = g.Brushes[n]; b.Scale = new Vector2(1 / zoom); b.Offset = zoom == 1 ? home - new Vector2(px, py) - shift : center + (home - center) / zoom - new Vector2(px, py);
-                }
+                var (ax, aw, fx, sx) = Side(xs, i % 3); var (ay, ah, fy, sy) = Side(ys, i / 3); var p = parts[i]; p.Face.IsVisible = aw > 0 && ah > 0; if (!p.Face.IsVisible) continue;
+                p.Face.Offset = new Vector3(ax, ay, 0); p.Face.Size = new Vector2(aw, ah); p.Seen.SourceOffset = new Vector2(fx + pad - more, fy + pad - more);
+                p.Seen.SourceSize = p.Blurred.Size = p.Soft.SourceSize = new Vector2(aw * sx + 2 * more, ah * sy + 2 * more); p.Brush.Scale = new Vector2(1 / sx, 1 / sy); p.Brush.Offset = new Vector2(-more / sx, -more / sy);
             }
-            core.Size = size; ((CompositionSurfaceBrush)core.Brush).Offset = home; coreClip.Offset = new Vector2(at); coreClip.Size = size - new Vector2(2 * at); coreClip.CornerRadius = new Vector2(Math.Max(0, R - at)); Soften();
+            // Où est ce morceau, sa taille, d'où vient son image, et de combien elle est resserrée.
+            (float at, float size, float from, float squeeze) Side(float[] l, int n) { float s = n == 1 ? 1 : (float)k; return (l[n], l[n + 1] - l[n], n == 0 ? l[1] + (l[0] - l[1]) * s : l[n], s); }
         }
 
-        public void Dispose() { Behind.Remove(this); lock (glasses) glasses.Remove(hwnd); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); blurred.Dispose(); seen.Dispose(); soft.Dispose(); }
+        public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); foreach (var p in parts) { p.Blurred.Dispose(); p.Seen.Dispose(); p.Soft.Dispose(); } }
 
         // ---- Flou et couleurs plus vives : des effets de Direct2D, décrits à la main. En sombre, ce qui est clair derrière s'assombrit, pour que le texte blanc se lise.
         static CompositionBrush Softened(CompositionBrush of, bool dark)

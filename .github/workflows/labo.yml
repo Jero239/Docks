@@ -5,18 +5,21 @@ permissions:
 jobs:
   labo:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        v: ["'base', 'sansanneaux', 'sansanneaux,sanscoeur'", "'sansfenetres', 'sansfond', 'sansflat,sansanneaux,sanscoeur'", "'sanssoft', 'sanssoft,sansanneaux', 'base'"]
+        v: [./labo/poids.ps1, ./test/ui.ps1 -Exe "$pwd/apres/Docks.exe" -Partie 25]
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres
       - shell: pwsh
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-          ./labo/poids.ps1 ${{ matrix.v }}
+          ${{ matrix.v }}
       - if: always()
         shell: pwsh
-        run: foreach ($f in Get-ChildItem *.jpg) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem captures/*.png -ErrorAction SilentlyContinue) { $i = [Drawing.Image]::FromFile($f.FullName); $i.Save("$pwd/$($f.BaseName).jpg", [Drawing.Imaging.ImageFormat]::Jpeg) }
+          foreach ($f in Get-ChildItem *.jpg) { "IMG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
