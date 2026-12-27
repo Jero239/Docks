@@ -98,6 +98,8 @@ namespace Docks
             Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); Native.GetWindowThreadProcessId(h, out var pid); Early(pid); its.BeginInvoke(new Action(() => Follow(h)));
         }
 
+        /// <summary>Une fenêtre qu'il cache, le temps de la fermer : les docks n'en montrent pas l'icône.</summary>
+        public static bool Hides(IntPtr h) => veiled.ContainsKey(h);
         static void Veil(IntPtr h)
         {
             int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE); veiled.TryAdd(h, (ex & 0x80000) != 0); if ((ex & 0x80000 /*LAYERED*/) == 0) Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex | 0x80000); Native.SetLayeredWindowAttributes(h, 0, 0, 2);

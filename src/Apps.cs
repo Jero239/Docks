@@ -345,7 +345,7 @@ namespace Docks
             var list = new List<AppWindow>(); var seen = new HashSet<IntPtr>(); var pids = new HashSet<uint>();
             Native.EnumWindows((h, l) =>
             {
-                if (!Native.IsWindowVisible(h)) return true; if (Finder.Owns(h)) { list.Add(new AppWindow { Hwnd = h, Aumid = Explorer.Id }); return true; }
+                if (!Native.IsWindowVisible(h)) return true; if (Explorer.Hides(h)) return true; if (Finder.Owns(h)) { list.Add(new AppWindow { Hwnd = h, Aumid = Explorer.Id }); return true; }
                 int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
                 bool app = (ex & Native.WS_EX_APPWINDOW) != 0;
                 if (!app && ((ex & (Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0 || Native.GetWindow(h, 4) != IntPtr.Zero)) return true;
