@@ -30,7 +30,7 @@ namespace Docks
             ScrollViewer Roll(UIElement e) => new ScrollViewer { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             var home = Roll(page); var found = Roll(rows); found.Visibility = Visibility.Collapsed; var both = new Grid { Height = high }; both.Children.Add(home); both.Children.Add(found);
             // Les onglets : tous les genres qui ont une application. La molette les fait défiler s'il y en a trop.
-            var tabs = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Height = 30, Margin = new Thickness(0, 2, 0, 8) }; tabs.PreviewMouseWheel += (s, e) => { if (tabs.ScrollableWidth <= 0) return; e.Handled = true; tabs.ScrollToHorizontalOffset(tabs.HorizontalOffset - e.Delta); };
+            var tabs = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Height = Segments.Tall + 24, Margin = new Thickness(-10, -4, -10, -10) }; /*de la place autour, pour que la bulle et son ombre ne soient pas coupées*/ tabs.PreviewMouseWheel += (s, e) => { if (tabs.ScrollableWidth <= 0) return; e.Handled = true; tabs.ScrollToHorizontalOffset(tabs.HorizontalOffset - e.Delta); };
 
             box.TextChanged += (s, e) => { bool look = box.Text.Trim() != ""; home.Visibility = look ? Visibility.Collapsed : Visibility.Visible; found.Visibility = look ? Visibility.Visible : Visibility.Collapsed; tabs.Opacity = look ? .4 : 1; tabs.IsHitTestVisible = !look; if (look) Mark(null); };
             box.PreviewKeyDown += (s, e) =>
@@ -71,7 +71,7 @@ namespace Docks
             {
                 var names = groups.Where(g => g.Cells.Count > 0).Select(g => g.Kind).ToList(); if (tab != null && !names.Contains(tab)) tab = null; names.Insert(0, "Tout"); Segments bar = null;
                 bar = new Segments(names, tab == null ? 0 : names.IndexOf(tab), i => { tab = i == 0 ? null : names[i]; Mark(null); Sift(); home.ScrollToTop(); foreach (var g in groups.Where(Shown).Take(2)) Anim.Cascade(g.Grid, 0, 12); }, n => (n, "kind-" + n), 9);
-                Catch(bar, e => { int i = bar.Under(e.GetPosition(bar)); bar.Offer(i > 0 ? i : -1); return i > 0 ? names[i] : null; }, on => { if (!on) bar.Offer(-1); }); bar.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => box.Focus()), true); /*on continue d'écrire et de se déplacer aux flèches*/ tabs.Content = bar; Sift();
+                Catch(bar, e => { int i = bar.Under(e.GetPosition(bar)); bar.Offer(i > 0 ? i : -1); return i > 0 ? names[i] : null; }, on => { if (!on) bar.Offer(-1); }); bar.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((s, e) => box.Focus()), true); /*on continue d'écrire et de se déplacer aux flèches*/ bar.Margin = new Thickness(10, 6, 10, 18); tabs.Content = bar; Sift();
             }
             // Une application glissée sur un onglet ou dans un autre groupe change de genre.
             void Catch(FrameworkElement on, Func<DragEventArgs, string> where, Action<bool> light)
