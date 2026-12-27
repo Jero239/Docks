@@ -1945,7 +1945,7 @@ Start-Sleep 2; $p.Refresh(); $t0 = $p.TotalProcessorTime; Start-Sleep 6; $p.Refr
 "Processeur au repos : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f (($p.TotalProcessorTime - $t0).TotalSeconds / 6 * 100), ($p.WorkingSet64 / 1MB)
 if ($Partie -in 0, 25) {
 # Les barres à choix : une bulle de verre va d'un mot à l'autre, s'attrape, et ne fait rien au repos.
-Add-Type -ReferencedAssemblies System.Drawing, System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms, System.Collections, System.Linq, System.Threading, System.Threading.Thread, System.Runtime @'
+Add-Type -ReferencedAssemblies System.Drawing, System.Drawing.Common, System.Drawing.Primitives, System.Private.Windows.Core, System.Windows.Forms, System.Collections, System.Linq, System.Threading, System.Threading.Thread, System.Runtime @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Imaging; using System.Linq; using System.Runtime.InteropServices; using System.Threading;
 public static class Bulle {
   [StructLayout(LayoutKind.Sequential)] struct Point_ { public int X, Y; } [StructLayout(LayoutKind.Sequential)] struct Rect_ { public int L, T, R, B; }

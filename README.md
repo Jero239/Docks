@@ -104,6 +104,8 @@ Le panneau **Paramètres** réunit tout en blocs, façon Centre de contrôle du 
 
 **Liquid Glass** : *Réglages › Apparence › Style du verre* donne à tout le verre du dock l'allure de celui d'iOS : ce qu'il y a derrière se voit en direct, net au centre et courbé sur les bords comme dans une loupe, avec une lumière fine au bord. Plus une fenêtre est grande, plus son verre est épais et flou, pour rester lisible. Chaque style garde son opacité et son flou.
 
+**Barres à choix** : dans les réglages, le menu Démarrer, les widgets, les modes et *Temps d'écran*, le mot choisi est dans une bulle de verre, comme sur iPhone. Un clic la fait glisser jusqu'au mot voulu ; on peut aussi l'attraper et la tirer, à la souris ou au doigt.
+
 **Transparence et flou** : les réglages *Opacité du fond* et *Flou* valent pour tout : le dock, les panneaux, les notifications, les captures rangées et l'éditeur. Là où il y a du texte, un minimum d'opacité reste pour qu'il se lise.
 
 **Fond derrière les icônes** : un carré arrondi de la couleur du dock, noir en mode sombre, blanc en mode clair. Une icône qui y serait invisible (noire sur noir, blanche sur blanc) garde le fond inverse. Se coupe dans *Réglages*.

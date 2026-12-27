@@ -5,7 +5,7 @@ Elles viennent des « Human Interface Guidelines » d'Apple (images et textes de
 Les mesures sont dans `src/Kit.cs`, les couleurs dans `src/Theme.cs`, les contrôles dans `src/App.xaml` et la classe `Ui` : on s'en sert, on n'en refait pas.
 
 ## Verre
-- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre. Son bord intérieur est un `Lens`, qui dessine la lumière du *Liquid Glass* quand ce style est choisi. La courbure et le flou, eux, viennent de `Liquid` (dans `Backdrop`) : il montre ce qui est derrière, sans teinte ni trait, et `Behind` lui redemande l'image quand une fenêtre bouge derrière lui.
+- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre (la bulle d'un choix est seulement peinte). Son bord intérieur est un `Lens`, qui dessine la lumière du *Liquid Glass* quand ce style est choisi. La courbure et le flou, eux, viennent de `Liquid` (dans `Backdrop`) : il montre ce qui est derrière, sans teinte ni trait, et `Behind` lui redemande l'image quand une fenêtre bouge derrière lui.
 - Fond noir en sombre, blanc en clair, comme la barre.
 - Dedans, on groupe avec un fond léger (`Card`), jamais avec un cadre.
 
@@ -44,7 +44,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - **Bouton à symbole** (`Ui.Icon`) : rond au survol. Dans une barre d'outils, ceux qui vont ensemble partagent une gélule (`Ui.Bunch`).
 - **Fermer un élément** (`Ui.Cross`) : petit rond gris avec une croix.
 - **Retour** (`ControlCenter.Page`) : un rond avec le chevron, puis le titre de la page.
-- **Un choix parmi 2 à 6 mots** (`Segments`) : une seule gélule, avec une plaque claire qui glisse. Les onglets du menu Démarrer peuvent en avoir plus : un seul mot chacun. Ailleurs, au-delà de 6, une liste avec une coche bleue à droite (`Ui.Tick`) ; le symbole de la ligne ne change pas.
+- **Un choix parmi 2 à 6 mots** (`Segments`) : une seule barre (38 de haut, marge 3), et le mot choisi toujours dans une bulle de verre, posée comme en route. Au clic elle se soulève, glisse avec des ressorts, puis se pose ; on peut l'attraper et la glisser. Rien ne tourne au repos ; sans les animations de Windows, elle change de place d'un coup. Les onglets du menu Démarrer peuvent en avoir plus : un seul mot chacun. Ailleurs, au-delà de 6, une liste avec une coche bleue à droite (`Ui.Tick`) ; le symbole de la ligne ne change pas.
 - **Interrupteur** : à droite de la ligne, bleu quand il est actif, bouton en gélule.
 - **Curseur** : la grosse barre bleue à rond blanc, partout le même.
 - **Barre de défilement** : un trait arrondi, sans rail, là quand on défile ; plus large sous la souris, puis elle s'efface.
