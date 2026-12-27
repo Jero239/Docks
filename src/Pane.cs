@@ -34,6 +34,9 @@ namespace Docks
             StateChanged += (s, e) => { bool full = WindowState == WindowState.Maximized; if (WindowState != WindowState.Minimized && Full != full) { Full = full; Settings.Save(); } Beat(WindowState != WindowState.Minimized); };
             Closed += (s, e) => Beat(false); moves = new Moves(this, outer, inner, Metric.Window);
         }
+        /// <summary>Sans panneau à gauche : tout est posé sur le décor. « Left » : la largeur de cette moitié.</summary>
+        protected void Bare() { side.Background = side.BorderBrush = null; side.BorderThickness = side.Margin = new Thickness(0); }
+        protected double Left_ { set { if (side.Width != value) side.Width = value; } }
         /// <summary>Les coins de ce fond suivent ceux de la fenêtre, carrés quand elle prend tout l'écran.</summary>
         protected void Round(Border b) => b.SetBinding(Border.CornerRadiusProperty, new System.Windows.Data.Binding("CornerRadius") { Source = inner });
         /// <summary>La ramène devant.</summary>
