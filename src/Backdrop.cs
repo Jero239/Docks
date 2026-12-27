@@ -110,7 +110,7 @@ namespace Docks
                     liquid = new Liquid(Hwnd); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) Behind.Add(liquid); return;
                 }
                 catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; }
-            if (mode == Mode.None) return; // la fenêtre reste cachée, elle sert seulement de propriétaire
+            if (mode == Mode.None) { laid = was; return; } // la fenêtre reste cachée, elle sert seulement de propriétaire
             if (mode == Mode.Tight) Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED);
             try
             {
@@ -134,7 +134,7 @@ namespace Docks
         /// <summary>Position du verre, en pixels physiques relatifs à la fenêtre.</summary>
         public void SetShape(double x, double y, double w, double h, double radius)
         {
-            if (visual == null || laid == (x, y, w, h, radius)) return; laid = (x, y, w, h, radius);
+            if (laid == (x, y, w, h, radius)) return; laid = (x, y, w, h, radius); if (visual == null) return; // retenue même sans verre : il peut arriver plus tard
             if (wet) { var box = new Vector2((float)Math.Max(0, w), (float)Math.Max(0, h)); visual.Size = new Vector2(area.Width, area.Height); shape.Offset = new Vector2((float)x, (float)y); shape.Size = box; shape.CornerRadius = new Vector2((float)radius); liquid.Shape(x, y, box.X, box.Y, radius); return; }
             if (mode == Mode.Tight)
                 Native.SetWindowPos(Hwnd, under, area.Left + (int)Math.Round(x), area.Top + (int)Math.Round(y), (int)Math.Round(w), (int)Math.Round(h), Native.SWP_NOACTIVATE | (under == IntPtr.Zero ? 4u /*NOZORDER*/ : 0));
