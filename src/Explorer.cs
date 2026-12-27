@@ -87,7 +87,7 @@ namespace Docks
             {
                 its = Dispatcher.CurrentDispatcher; seen = Seen; Native.EnumWindows((h, l) => { if (Native.Class(h) == "CabinetWClass") known.Add(h); return true; }, IntPtr.Zero); // celles d'avant restent
                 Native.SetWinEventHook(0x8002 /*montrée*/, 0x8002, IntPtr.Zero, seen, 0, 0, 0); Native.GetWindowThreadProcessId(Native.FindWindow("Progman", null), out var pid); Early(pid); Dispatcher.Run();
-            }) { IsBackground = true, Name = "Explorateur" };
+            }) { IsBackground = true, Name = "Explorateur", Priority = ThreadPriority.Highest /*il dort presque toujours, et doit cacher la fenêtre avant sa première image*/ };
             thread.SetApartmentState(ApartmentState.STA); thread.Start();
         }
         /// <summary>Prévenu dès qu'une fenêtre est créée, avant qu'elle se montre : trop d'appels pour l'écouter chez toutes les applications.</summary>
@@ -128,20 +128,26 @@ namespace Docks
                 Tell(d => { Allow(); if (zip != null) Finder.Open(d, Path.GetDirectoryName(zip), zip, true); else if (dir == "") Finder.Call(d, true); else Finder.Open(d, dir); });
                 // Une application qui montre un fichier ne le choisit qu'une fois le dossier ouvert.
                 if (dir != null && dir != "" && dir != Bin.Path) for (int i = 0; i < 25 && IsWindow(h); i++) { await Task.Delay(20); var s = Shown(h, true); if (s == null || !Eq(Path.GetDirectoryName(s), dir.Length > 3 ? dir.TrimEnd('\\') : dir)) continue; Tell(d => Finder.Open(d, dir, s)); break; }
-                Native.PostMessage(h, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero); for (int i = 0; i < 40 && IsWindow(h); i++) await Task.Delay(50); if (IsWindow(h)) Log.Write("L'Explorateur n'a pas fermé " + at); Unveil(h); veiled.TryRemove(h, out _);
+                // Encore en train de se charger, elle peut oublier une demande de fermeture : on la refait, sans la montrer.
+                for (int i = 0; i < 200 && IsWindow(h); i++) { if (i % 20 == 0) { if (i % 40 == 20) Quit(h); else Native.PostMessage(h, 0x10 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero); } await Task.Delay(50); }
+                if (IsWindow(h)) Log.Write("L'Explorateur n'a pas fermé " + at); Unveil(h); veiled.TryRemove(h, out _);
             }
             catch (Exception e) { Log.Write("Dossier ouvert ailleurs", e); Unveil(h); }
         }
+        static void Quit(IntPtr h) => Ask(h, w => { w.Quit(); return null; });
         /// <summary>Le dossier de cette fenêtre, ou le fichier qui y est choisi ; null si on ne le sait pas encore.</summary>
-        static string Shown(IntPtr h, bool chosen)
+        static string Shown(IntPtr h, bool chosen) => Ask(h, w =>
+        {
+            dynamic view = w.Document; if (view == null) return null; if (!chosen) return view.Folder.Self.Path; dynamic items = view.SelectedItems(); return items.Count == 1 ? (string)items.Item(0).Path : null;
+        });
+        static string Ask(IntPtr h, Func<dynamic, string> what)
         {
             try
             {
                 shell = shell ?? Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")); dynamic all = shell.Windows(); int n = all.Count;
                 for (int i = 0; i < n; i++)
                 {
-                    dynamic w = all.Item(i); if (w == null || (long)w.HWND != (long)h) continue; dynamic view = w.Document; if (view == null) return null;
-                    if (!chosen) return view.Folder.Self.Path; dynamic items = view.SelectedItems(); return items.Count == 1 ? (string)items.Item(0).Path : null;
+                    dynamic w = all.Item(i); if (w != null && (long)w.HWND == (long)h) return what(w);
                 }
             }
             catch (COMException) { shell = null; } // elle s'ouvre encore, ou l'Explorateur a redémarré
