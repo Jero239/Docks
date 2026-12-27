@@ -70,7 +70,7 @@ namespace Docks
         // Tous les verres suivent le réglage « Flou » ; « level » est leur propre fondu, par-dessus.
         static readonly System.Collections.Generic.List<Backdrop> live = new System.Collections.Generic.List<Backdrop>(); double level = 1;
         double Strength => wet || Settings.Current == null ? 1 : Theme.Liquid ? Math.Min(1, 2 * Theme.Blur) : Theme.Blur;
-        public static void Follow() { foreach (var b in live.ToArray()) { if (b.wet != Live) b.Build(); if (b.wet) b.liquid.Blur(Theme.Blur); b.SetOpacity(b.level); } }
+        public static void Follow() { foreach (var b in live.ToArray()) { if (b.wet != Live) { b.Build(); b.Show(b.asked, b.forced); /*sans flou ordinaire, il était resté caché*/ } if (b.wet) b.liquid.Blur(Theme.Blur); b.SetOpacity(b.level); } }
 
         /// <param name="under">Fenêtre ordinaire sous laquelle le verre reste ; sinon il est au premier plan, comme le dock.</param>
         public Backdrop(IntPtr under = default) : this(Current)
@@ -163,9 +163,10 @@ namespace Docks
         void Bring() { if (liquid.Place(area, GetDpiForWindow(Hwnd) / 96.0) || Liquid.Worked /*refusé un instant : il redemandera*/) return; Log.Write("Liquid Glass refusé par Windows"); refused = true; Application.Current?.Dispatcher.BeginInvoke(new Action(() => { Theme.Glass(); Follow(); })); }
         [DllImport("user32")] static extern int GetDpiForWindow(IntPtr h);
 
+        bool asked, forced;
         public void Show(bool on, bool force = false)
         {
-            if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
+            asked = on; forced = force; if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
             bool visible = on && visual != null && (force || Theme.Transparency);
             if (wet) { if (visible) Behind.Add(liquid); else Behind.Remove(liquid); } shown = visible;
             Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
