@@ -23,7 +23,7 @@ namespace Docks
         /// <summary>Le Finder, connu des docks comme une application.</summary>
         public const string Id = "Docks.Finder", App = Apps.AppsFolder + Id;
         const string Theirs = "Microsoft.Windows.Explorer";
-        public static bool On => Settings.Current.MacFinder;
+        public static bool On => Settings.Current?.MacFinder == true; // pas encore lus pendant le diagnostic
         public static string Reveal => On ? "Afficher dans le Finder" : "Afficher dans l'Explorateur";
         static bool Eq(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         static bool Its(string exe) => exe != null && (Eq(exe, "explorer.exe") || exe.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase));
