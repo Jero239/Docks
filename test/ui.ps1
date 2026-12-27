@@ -1953,7 +1953,8 @@ public static class Bulle {
   [StructLayout(LayoutKind.Sequential)] struct Touch_ { public Pointer_ p; public uint flags, mask; public Rect_ contact, raw; public uint orientation, pressure; }
   [DllImport("user32", SetLastError = true)] static extern bool InitializeTouchInjection(uint n, uint mode); [DllImport("user32", SetLastError = true)] static extern bool InjectTouchInput(uint n, Touch_[] c);
   static bool ready; static bool Doigt(int x, int y, int flags) { var t = new Touch_(); t.p.type = 2; t.p.flags = flags; t.p.px.X = x; t.p.px.Y = y; t.mask = 1; t.contact = new Rect_ { L = x - 2, T = y - 2, R = x + 2, B = y + 2 }; return InjectTouchInput(1, new[] { t }); }
-  public static string Glisser(int x0, int x1, int y) { if (!ready && !InitializeTouchInjection(1, 1)) return "refusé " + Marshal.GetLastWin32Error(); ready = true; if (!Doigt(x0, y, 0x10006)) return "refusé " + Marshal.GetLastWin32Error(); Thread.Sleep(60); for (int i = 1; i <= 20; i++) { Doigt(x0 + (x1 - x0) * i / 20, y, 0x20006); Thread.Sleep(16); } Thread.Sleep(60); Doigt(x1, y, 0x40000); return "ok"; }
+  public static bool Brancher() { return ready || (ready = InitializeTouchInjection(1, 1)); }
+  public static string Glisser(int x0, int x1, int y) { if (!Doigt(x0, y, 0x10006)) return "refusé " + Marshal.GetLastWin32Error(); Thread.Sleep(60); for (int i = 1; i <= 20; i++) { Doigt(x0 + (x1 - x0) * i / 20, y, 0x20006); Thread.Sleep(16); } Thread.Sleep(60); Doigt(x1, y, 0x40000); return "ok"; }
   public static List<Bitmap> Images = new List<Bitmap>(); public static List<long> Temps = new List<long>(); static Thread fil;
   public static void Filmer(int x, int y, int w, int h, int ms) { Images = new List<Bitmap>(); Temps = new List<long>(); fil = new Thread(() => { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { var b = new Bitmap(w, h); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, b.Size); if (Images.Count == 0 || !Pareil(b, Images[Images.Count - 1])) { Images.Add(b); Temps.Add(t.ElapsedMilliseconds); } Thread.Sleep(2); } }); fil.Start(); }
   public static void Fini() { fil.Join(); }
@@ -1993,14 +1994,17 @@ foreach ($sombre in $true, $false) {
 $c = Milieu 1; [U]::SetCursorPos($c[0], $c[1]) | Out-Null; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 700; Shot 'SBF-soulevee'; [U]::SetCursorPos($c[0] + 5, $c[1]) | Out-Null; Start-Sleep -Milliseconds 100; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1; Check 'moins de 7 px : ce n''est pas un glisser' ((Choisi) -eq '1'); Posee 1 'relâchée'
 # Trop loin à droite : elle reste dans la barre, et choisit le dernier
 $c = Milieu 1; $e = Milieu 6; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); 1..12 | % { [U]::SetCursorPos([int]($c[0] + ($e[0] + 250 - $c[0]) * $_ / 12), $c[1]) | Out-Null; Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 700; $z = Barre-Choix; [Bulle]::Filmer($z[0], $z[1], $z[2], $z[3], 200); [Bulle]::Fini(); $q = [Bulle]::Bords([Bulle]::Images[-1], 20); "Tirée hors de la barre : de $($q[0]) à $($q[1]) sur $($z[2])"; Check 'elle ne sort pas de la barre' ($q[1] -gt $z[2] - 40 -and $q[1] -lt $z[2] - 4); [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1; Check 'lâchée dehors : le dernier' ((Choisi) -eq '6'); Posee 6 'dehors'
-# Au doigt, comme sur un écran tactile
-$c = Milieu 6; $e = Milieu 2; $d = ''; Trajet 'SBG-doigt' { $script:d = [Bulle]::Glisser($c[0], $e[0], $c[1]) }; "Doigt : $d"; if ($d -eq 'ok') { Start-Sleep 1; Check 'au doigt : Mer choisi' ((Choisi) -eq '2'); Posee 2 'doigt' }
 # Au clavier
 (Le-Mot 4).SetFocus(); Start-Sleep -Milliseconds 300; Keys 0x20; Check 'au clavier : Ven choisi' ((Choisi) -eq '4'); Shot 'SBH-clavier'; Posee 4 'clavier'
 # Sans les animations de Windows : elle change de place d'un coup
 [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]::Zero, 3); Start-Sleep 1; Trajet 'SBI-sans-animation' { Clic-Mot 0 }; Check 'sans animation : aucune image entre les deux' ((Entre $m0 ((Milieu 4)[0] - (Barre-Choix)[0])) -eq 0); Check 'et le choix est fait' ((Choisi) -eq '0'); Posee 0 'sans animation'; [void][U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3); Start-Sleep 1
 Click-Row 'Style du verre : Liquid Glass'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SBJ-liquid'; Click-Row 'Style du verre : Classique'; Start-Sleep 2; Fermer
 Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside; Keys 0x5B; Start-Sleep 3; Shot 'SBK-demarrer'; Click-Tile 'kind-Internet'; Start-Sleep 2; Shot 'SBL-demarrer-internet'; Keys 0x1B; Start-Sleep 1
+# Au doigt : l'écran tactile est là avant le dock, comme sur un vrai PC. Il ne l'apprend qu'à son départ.
+if ([Bulle]::Brancher()) {
+  Stop-Process $p; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Ouvrir 'look'; (Le-Mot 0).SetFocus(); Start-Sleep 1; $c = Milieu 0; $e = Milieu 4; [U]::SetCursorPos(300, 1000) | Out-Null
+  $script:d = ''; Trajet 'SBG-doigt' { $script:d = [Bulle]::Glisser($c[0], $e[0], $c[1]) }; "Doigt : $d"; Start-Sleep 1; Check 'au doigt : Ven choisi' ((Choisi) -eq '4'); Check 'elle suit le doigt' ((Entre $m0 ((Milieu 4)[0] - (Barre-Choix)[0])) -ge 4); Posee 4 'doigt'; Fermer
+} else { 'Pas de tactile sur cette machine' }
 }
 
 if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 45; Pese 'dock au repos' 20; Start-Sleep 30; Pese 'plus tard' 20 }
