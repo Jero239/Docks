@@ -43,7 +43,7 @@ namespace Docks
             if (b.Format != PixelFormats.Bgr32) b = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = b.PixelWidth, h = b.PixelHeight; var px = new byte[4 * w * h]; b.CopyPixels(px, 4 * w, 0); double strong = dark ? 1.5 : 1.3, k = dark ? 1.55 : 2.3;
             for (int i = 0; i < px.Length; i += 4)
             {
-                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0; if (!dark) { B = 1 - B; G = 1 - G; R = 1 - R; } double l = .213 * R + .715 * G + .072 * B, f = .97 / (1 + k * l * Math.Sqrt(l));
+                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0; if (!dark) { B = 1 - B; G = 1 - G; R = 1 - R; } double l = .213 * R + .715 * G + .072 * B, most = Math.Max(R, Math.Max(G, B)), f = .97 / (1 + k * (1 - .5 * (most - Math.Min(R, Math.Min(G, B))) / Math.Max(most, .02)) * l * Math.Sqrt(l));
                 byte To(double v) { v = Math.Max(0, l + (v - l) * strong) * f; v = dark ? v + .025 : 1 - v; return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, v))); } px[i] = To(B); px[i + 1] = To(G); px[i + 2] = To(R);
             }
             var to = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, px, 4 * w); to.Freeze(); return to;
