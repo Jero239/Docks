@@ -43,7 +43,7 @@ namespace Docks
         readonly Canvas canvas = new Canvas();
         readonly Bar main;
         readonly Rectangle hotEdge = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
-        readonly Border bubble = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
+        readonly Tip bubble = new Tip(System.Windows.Controls.Dock.Right);
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = LabelRoom - 40 };
         List<Tile> tiles => main.Tiles;
         readonly DispatcherTimer second = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -1092,8 +1092,8 @@ namespace Docks
         void PlaceBubble(double y, double right)
         {
             bubble.Measure(new Size(LabelRoom, 100));
-            Canvas.SetLeft(bubble, Math.Max(0, right - bubble.DesiredSize.Width));
-            Canvas.SetTop(bubble, Math.Max(0, Math.Min(ActualHeight - bubble.DesiredSize.Height, y - bubble.DesiredSize.Height / 2)));
+            Canvas.SetLeft(bubble, Math.Max(0, right + 6 - bubble.DesiredSize.Width));
+            double top = Math.Max(0, Math.Min(ActualHeight - bubble.DesiredSize.Height, y - bubble.DesiredSize.Height / 2)); Canvas.SetTop(bubble, top); bubble.Aim = y - top;
         }
 
         // ------------------------------------------------------------------ Animation : agrandissement façon macOS

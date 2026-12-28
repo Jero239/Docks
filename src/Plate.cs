@@ -55,6 +55,10 @@ namespace Docks
             }
         }
 
+        static Brush Shine
+        {
+            get { var b = new LinearGradientBrush { StartPoint = new Point(.1, 0), EndPoint = new Point(.9, 1) }; foreach (var (at, a) in new[] { (0.0, 170), (.28, 60), (.5, 18), (.74, 40), (1.0, 120) }) b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a, 255, 255, 255), at)); return b; }
+        }
         public ImageSource Draw(int size = (int)Side)
         {
             BitmapSource Inked()
@@ -68,7 +72,7 @@ namespace Docks
                 var shape = new RectangleGeometry(place, Radius, Radius); bool tint = Tint.On && ink != null; BitmapSource part = tint ? Inked() : new CroppedBitmap(icon, box);
                 if (tint) dc.DrawGeometry(Tint.Ground, null, shape);
                 if (tint && Tint.Clear) dc.DrawGeometry(null, Tint.Edge, new RectangleGeometry(new Rect(Inset + 2, Inset + 2, s - 4, s - 4), Radius - 2, Radius - 2));
-                if (full) { dc.PushClip(shape); dc.DrawImage(part, place); }
+                if (full) { dc.PushClip(shape); dc.DrawImage(part, place); dc.Pop(); }
                 else
                 {
                     Color C(byte g, byte b) => Color.FromRgb(g, g, b);
@@ -76,6 +80,8 @@ namespace Docks
                     if (!tint) dc.DrawGeometry(dark ? new LinearGradientBrush(C(62, 64), C(36, 38), 90) : new LinearGradientBrush(C(255, 255), C(233, 237), 90), null, shape);
                     double k = s * Share / Math.Max(box.Width, box.Height), w = box.Width * k, h = box.Height * k; dc.DrawImage(part, new Rect((Side - w) / 2, (Side - h) / 2, w, h));
                 }
+                // En Liquid Glass, le bord de l'icône prend aussi la lumière : dessiné une fois, il ne coûte rien.
+                if (Theme.Liquid && !(tint && Tint.Clear)) dc.DrawGeometry(null, new Pen(Shine, 4), new RectangleGeometry(new Rect(Inset + 2, Inset + 2, s - 4, s - 4), Radius - 2, Radius - 2));
             }
             var r = new RenderTargetBitmap(size, size, 96 * size / Side, 96 * size / Side, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
         }

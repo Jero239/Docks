@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Manager = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
 using Session = global::Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
@@ -129,10 +130,10 @@ namespace Docks
             if (Settings.Current.Loud) LoudBubble.Tell(v, Audio.Muted, Audio.Head, Audio.Set);
         }
 
-        public static StackPanel Buttons(Track t, double size = 0)
+        public static StackPanel Buttons(Track t, double size = 0, double sign = 19)
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            bar.Children.Add(Ui.Icon("\uE892", "Précédent", t.Previous)); bar.Children.Add(Ui.Icon(t.Playing ? "\uE769" : "\uE768", t.Playing ? "Pause" : "Lecture", t.Toggle, 19)); bar.Children.Add(Ui.Icon("\uE893", "Suivant", t.Next));
+            bar.Children.Add(Ui.Icon("\uE892", "Précédent", t.Previous)); bar.Children.Add(Ui.Icon(t.Playing ? "\uE769" : "\uE768", t.Playing ? "Pause" : "Lecture", t.Toggle, sign)); bar.Children.Add(Ui.Icon("\uE893", "Suivant", t.Next));
             if (size > 0) foreach (Button b in bar.Children) { b.Width = b.Height = size; b.Margin = new Thickness(6, 0, 6, 0); }
             return bar;
         }
@@ -146,11 +147,44 @@ namespace Docks
                 var t = await Read(); if (!first && t == shown) return; first = false; shown = t; root.Children.Clear();
                 if (t == null) { root.Children.Add(Ui.Wrap("Rien en lecture.")); return; }
                 root.Children.Add(Keys(Picture(t, Side, 14), t));
-                foreach (var x in new[] { Ui.Text(t.Title, 13, true), Ui.Text(t.Artist, 12, false, "Fg2") }) { x.TextAlignment = TextAlignment.Center; x.Margin = new Thickness(0, root.Children.Count == 1 ? 12 : 2, 0, 0); x.ToolTip = x.Text; root.Children.Add(x); }
-                root.Children.Add(Buttons(t, 40).With(b => b.Margin = new Thickness(0, 8, 0, 0)));
+                var names = Ui.Stack(Ui.Text(t.Title, 15, true), Ui.Text(t.Artist, 13, false, "Fg2")); foreach (TextBlock x in names.Children) x.ToolTip = x.Text; var top = new DockPanel { Margin = new Thickness(2, 12, 2, 0) }; if (t.Playing) { var dance = new Dance { Margin = new Thickness(10, 0, 0, 0) }; DockPanel.SetDock(dance, Dock.Right); top.Children.Add(dance); } top.Children.Add(names); root.Children.Add(top);
+                root.Children.Add(new Progress(t, w) { Margin = new Thickness(0, 10, 0, 0) }); root.Children.Add(Buttons(t, 44, 26).With(b => b.Margin = new Thickness(0, 4, 0, 0)));
                 root.Children.Add(Ui.Pill("Paroles", () => { w.Dismiss(); Lyrics.Open(dock); }).With(b => { AutomationProperties.SetAutomationId(b, "player-lyrics"); b.HorizontalAlignment = HorizontalAlignment.Center; b.Margin = new Thickness(0, 8, 0, 0); }));
             }
             Update(); w.Refresh += Update; return root;
+        }
+    }
+
+    /// <summary>Où en est le titre : une barre à tirer, le temps écoulé et celui qui reste. Absente si le lecteur ne le dit pas.</summary>
+    class Progress : StackPanel
+    {
+        readonly Playhead head = new Playhead(); readonly System.Windows.Threading.DispatcherTimer let = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) }; bool moving;
+        public Progress(Track t, PanelWindow w)
+        {
+            Slider bar = Ui.Level("Position dans le titre", 0, 1, 0, v => { if (moving) return; let.Stop(); let.Start(); }); bar.SmallChange = 5; bar.LargeChange = 10; bar.Style = (Style)Application.Current.Resources["Slim"]; AutomationProperties.SetAutomationId(bar, "player-at");
+            TextBlock gone = Ui.Text("", 11, false, "Fg2"), left = Ui.Text("", 11, false, "Fg2"); foreach (var x in new[] { gone, left }) System.Windows.Documents.Typography.SetNumeralAlignment(x, FontNumeralAlignment.Tabular); DockPanel.SetDock(left, Dock.Right);
+            Children.Add(bar); Children.Add(new DockPanel { LastChildFill = false, Margin = new Thickness(1, 0, 1, 0), Children = { gone, left } }); let.Tick += (s, e) => { let.Stop(); head.Seek(t, bar.Value); Show(); };
+            string Say(double s) => TimeSpan.FromSeconds(Math.Max(0, s)).ToString(s >= 3600 ? "h\\:mm\\:ss" : "m\\:ss");
+            void Show()
+            {
+                if (let.IsEnabled || bar.IsMouseCaptureWithin) return; var (at, end) = head.Read(t); Visibility = end > 0 ? Visibility.Visible : Visibility.Collapsed; if (end <= 0) return;
+                moving = true; bar.Maximum = end; bar.Value = at; moving = false; gone.Text = Say(at); left.Text = "-" + Say(end - at);
+            }
+            Show(); w.Refresh += Show; Unloaded += (s, e) => { let.Stop(); w.Refresh -= Show; };
+        }
+    }
+
+    /// <summary>Quatre petites barres qui dansent : quelque chose joue. Elles s'arrêtent dès qu'on ne les voit plus.</summary>
+    class Dance : StackPanel
+    {
+        public Dance(double high = 16)
+        {
+            Orientation = Orientation.Horizontal; Height = high; VerticalAlignment = VerticalAlignment.Center; var pace = new[] { 430, 560, 380, 510 }; var rest = new[] { .45, .8, .6, .35 };
+            for (int i = 0; i < 4; i++)
+            {
+                var size = new ScaleTransform(1, rest[i]); var b = new Border { Width = 3, Height = high, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(i == 0 ? 0 : 2, 0, 0, 0), RenderTransform = size, RenderTransformOrigin = new Point(.5, .5) }; b.SetResourceReference(Border.BackgroundProperty, "Accent"); Children.Add(b); int n = i;
+                IsVisibleChanged += (s, e) => { if (IsVisible && Anim.On) { var a = new DoubleAnimation(.25, 1, TimeSpan.FromMilliseconds(pace[n])) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, BeginTime = TimeSpan.FromMilliseconds(-140 * n), EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }; Timeline.SetDesiredFrameRate(a, 30); size.BeginAnimation(ScaleTransform.ScaleYProperty, a); } else size.BeginAnimation(ScaleTransform.ScaleYProperty, null); };
+            }
         }
     }
 

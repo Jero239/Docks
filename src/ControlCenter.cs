@@ -316,7 +316,7 @@ namespace Docks
                 var t = await Docks.Music.Read(); if (t == shown && !first) return; first = false; shown = t; host.Children.Clear();
                 double W = x * Board.Step - Board.Gap - 2 * Pad, H = y * Board.Step - Board.Gap - 2 * Pad; bool beside = y > 1 && x > y, slim = x == 1, mini = slim && y == 1, small = x == 2 && y == 2;
                 // La pochette grandit avec le bloc ; il reste toujours de la place pour le titre et les boutons.
-                double side = mini ? Board.Side : slim ? W : y == 1 ? 50 : small ? 52 : beside ? Math.Min(H, W - 130) : Math.Min(W, H - 90); var pic = Docks.Music.Picture(t, side, mini ? Metric.Tile : side > 90 ? 14 : 10);
+                double side = mini ? Board.Side : slim ? W : y == 1 ? 50 : small ? 52 : beside ? Math.Min(H, W - 130) : Math.Min(W, H - 118); var pic = Docks.Music.Picture(t, side, mini ? Metric.Tile : side > 90 ? 14 : 10);
                 if (t != null)
                 {
                     pic = Docks.Music.Keys(pic, t);
@@ -333,6 +333,8 @@ namespace Docks
                 bool middle = !beside && !small; pic.HorizontalAlignment = middle ? HorizontalAlignment.Center : HorizontalAlignment.Left; pic.VerticalAlignment = VerticalAlignment.Top; texts.VerticalAlignment = VerticalAlignment.Top; host.Children.Add(pic); host.Children.Add(texts);
                 texts.Margin = beside ? new Thickness(side + 14, 4, 0, 0) : new Thickness(0, side + 8, 0, 0); if (middle) foreach (TextBlock l in texts.Children) l.HorizontalAlignment = HorizontalAlignment.Center;
                 if (bar != null) { bar.VerticalAlignment = VerticalAlignment.Bottom; bar.Margin = new Thickness(beside ? side + 14 : 0, 0, 0, -4); if (!beside || W - side > 150) foreach (Button b in bar.Children) b.Margin = new Thickness(5, 0, 5, 0); host.Children.Add(bar); }
+                if (bar != null && x > 2 && y > 1) host.Children.Add(new Progress(t, w) { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(beside ? side + 14 : 0, 0, 0, 36) });
+                if (t?.Playing == true && beside && x > 3) { texts.Margin = new Thickness(side + 14, 4, 30, 0); host.Children.Add(new Dance(14) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 0, 0) }); }
             }
             Update(); w.Refresh += Update; return Card(host, x == 1 && y == 1 ? 0 : Pad);
         }

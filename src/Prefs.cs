@@ -160,7 +160,7 @@ namespace Docks
                 Slide("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }, () => "× " + S.Zoom.ToString("0.0", Day.French))),
             Icons_(),
             Group("Verre",
-                Among("Style du verre", new[] { (false, "Classique"), (true, "Liquid Glass") }, () => S.Liquid, v => { if (v == S.Liquid) return; S.Liquid = v; Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); Go("look"); }),
+                Among("Style du verre", new[] { (false, "Classique"), (true, "Liquid Glass") }, () => S.Liquid, v => { if (v == S.Liquid) return; S.Liquid = v; Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); dock.IconsChanged(); Go("look"); }),
                 Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { Theme.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
                 Slide("Flou", 0, 1, Theme.Blur, v => { Theme.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(Theme.Blur * 100) + " %" : "–", Theme.CanBlur),
                 Theme.CanBlur ? null : Theme.Transparency ? (UIElement)Ui.Text("Flou indisponible avec cette carte graphique", 13, false, "Fg2").With(t => t.Margin = new Thickness(12, 14, 12, 14)) : Way("\uE790", "Le flou demande les « Effets de transparence » de Windows", () => Shell.Open("ms-settings:colors"), Arrow())),

@@ -39,6 +39,24 @@ namespace Docks
         }
     }
 
+    /// <summary>Le nom d'une case, avec sa petite pointe vers elle, comme sur le Dock du Mac.</summary>
+    class Tip : Border
+    {
+        const double Tail = 6, Half = 7; readonly System.Windows.Controls.Dock side; double aim = double.NaN;
+        public Tip(System.Windows.Controls.Dock side) { this.side = side; bool down = side == System.Windows.Controls.Dock.Bottom; CornerRadius = new CornerRadius(10); BorderThickness = new Thickness(1); IsHitTestVisible = false; Opacity = 0; Padding = new Thickness(12, 5, 12 + (down ? 0 : Tail), 6 + (down ? Tail : 0)); }
+        /// <summary>Où la pointe vise, le long du côté ; au milieu sinon.</summary>
+        public double Aim { set { if (value.Equals(aim) || Math.Abs(value - aim) < .3) return; aim = value; InvalidateVisual(); } }
+        protected override void OnRender(DrawingContext d)
+        {
+            bool down = side == System.Windows.Controls.Dock.Bottom; double w = ActualWidth - 1 - (down ? 0 : Tail), h = ActualHeight - 1 - (down ? Tail : 0), r = CornerRadius.TopLeft; if (w < 2 * r || h < 2 * r) return;
+            double far = down ? w : h, at = double.IsNaN(aim) ? far / 2 : Math.Max(r + Half, Math.Min(far - r - Half, aim)); if (far < 2 * (r + Half)) at = far / 2;
+            // La pointe : deux courbes qui partent du bord et se rejoignent en rond.
+            string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture); string P(double along, double off) => down ? N(at + along) + "," + N(h + off) : N(w + off) + "," + N(at + along);
+            var tail = Geometry.Parse($"M {P(-Half - 2, -1)} L {P(-Half - 2, 0)} C {P(-Half + 2, 0)} {P(-2.6, Tail - .6)} {P(0, Tail - .6)} C {P(2.6, Tail - .6)} {P(Half - 2, 0)} {P(Half + 2, 0)} L {P(Half + 2, -1)} Z");
+            var all = Geometry.Combine(new RectangleGeometry(new Rect(0, 0, w, h), r, r), tail, GeometryCombineMode.Union, null); d.PushTransform(new TranslateTransform(.5, .5)); d.DrawGeometry(Background, new Pen(BorderBrush, 1), all); d.Pop();
+        }
+    }
+
     /// <summary>Un fond en gélule : ses coins suivent sa hauteur, sans dépasser « Most » pour les grandes cases.</summary>
     class Capsule : Border
     {

@@ -296,7 +296,7 @@ namespace Docks
         /// <summary>Un verre du dock : celui des applications au milieu, celui de l'heure dans le coin.</summary>
         class Plate { public readonly Border Glass = new Lens { BorderThickness = new Thickness(1) }, Rim = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false }; public readonly Rectangle Low = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) }; public Backdrop Blur; public double X, W; }
         readonly Plate middle, corner;
-        readonly Border bubble = new Border { CornerRadius = new CornerRadius(Metric.Row), Padding = new Thickness(11, 5, 11, 6), IsHitTestVisible = false, Opacity = 0, BorderThickness = new Thickness(1) };
+        readonly Tip bubble = new Tip(System.Windows.Controls.Dock.Bottom);
         readonly TextBlock bubbleText = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 260 };
         readonly Stopwatch clock = Stopwatch.StartNew();
         IntPtr hwnd; double px = 1, size = 42, zoom, zoomGoal, slide, slideGoal, mouseX, lastFrame; bool rendering, placed, hidden, dragging, tearing; Tile hover, pressed, notice; double noticeEnd; Point pressAt, dragAt;
@@ -564,7 +564,7 @@ namespace Docks
         void Bubble(Tile t) { bubbleText.Text = t.Label; if (bubbleText.Text == "") { Hush(); return; } bubble.Tag = t; Fade(1); }
         void Hush() { bubble.Tag = null; Fade(0); }
         void Fade(double to) => bubble.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 0 ? 90 : 130)));
-        void PlaceBubble(double x, double bottom) { bubble.Measure(new Size(300, 100)); Canvas.SetLeft(bubble, Math.Max(4, Math.Min(ActualWidth - bubble.DesiredSize.Width - 4, x - bubble.DesiredSize.Width / 2))); Canvas.SetTop(bubble, Math.Max(0, bottom - bubble.DesiredSize.Height)); }
+        void PlaceBubble(double x, double bottom) { bubble.Measure(new Size(300, 100)); double left = Math.Max(4, Math.Min(ActualWidth - bubble.DesiredSize.Width - 4, x - bubble.DesiredSize.Width / 2)); Canvas.SetLeft(bubble, left); bubble.Aim = x - left; Canvas.SetTop(bubble, Math.Max(0, bottom + 6 - bubble.DesiredSize.Height)); }
 
         // ------------------------------------------------------------------ Animation
 

@@ -190,13 +190,14 @@ float4 Verre(Coin c) : SV_Target
 {
     float2 p = c.at.xy; float d = 1e9, r = 0, ombre = 1e9; float4 f = 0;
     [loop] for (int i = 0; i < (int)count; i++) { float2 h = box[i].zw * .5, o = p - box[i].xy - h; float e = Loin(o, h, rond[i].x); if (e < d) { d = e; f = box[i]; r = rond[i].x; } ombre = min(ombre, Loin(o - float2(0, 5 * k), h, rond[i].x)); }
-    float noir = count > 1 ? .22 * exp(-max(ombre, 0) / (9 * k)) : 0; if (d > 1) return float4(0, 0, 0, noir);
+    float noir = count > 1 ? .24 * exp(-max(ombre, 0) / (4.5 * k)) * (1 - smoothstep(3 * k, 9 * k, d)) : 0; // elle finit avant le bord de la fenetre
+     if (d > 1) return float4(0, 0, 0, noir);
     float2 b = f.zw * .5, g = Cote(p - f.xy - b, b, r); float prof = max(-d, 0), B = min(26 * k, min(b.x, b.y) * .92), x = 1 - saturate(prof / max(B, 1));
     // Un bord bombe : l'image s'ecarte de plus en plus vite en approchant du bord, et ne bouge pas au milieu.
     float dev = B * (1.05 * (1 - sqrt(max(1 - x * x * x * x, 0))) + .3 * x * x), clair = smoothstep(.55, 1, x) * .65; float3 v;
     float2 a0 = (p - g * dev * .93 + pad) / size.zw, a1 = (p - g * dev + pad) / size.zw, a2 = (p - g * dev * 1.07 + pad) / size.zw;
     v.r = lerp(flou.SampleLevel(lisse, a0, 0).r, net.SampleLevel(lisse, a0, 0).r, clair); v.g = lerp(flou.SampleLevel(lisse, a1, 0).g, net.SampleLevel(lisse, a1, 0).g, clair); v.b = lerp(flou.SampleLevel(lisse, a2, 0).b, net.SampleLevel(lisse, a2, 0).b, clair);
-    float l = dot(v, float3(.213, .715, .072)); v = max(lerp(l.xxx, v, 1.35), 0); v = dark > .5 ? pow(v, .9) * .74 + .03 : v * .8 + .2; v = lerp(v, tint.rgb, tint.a);
+    float l = dot(v, float3(.213, .715, .072)); v = max(lerp(l.xxx, v, 1.35), 0); v = dark > .5 ? pow(v, .9) * .74 + .03 : v * .7 + .3; v = lerp(v, tint.rgb, tint.a);
     // La lumiere : un arc du cote ou elle arrive, son echo en face, dans la couleur de ce qui est derriere.
     float2 vers = mouse - p; float s = pres * .85; float2 L = normalize(lerp(float2(-.6, -.8), vers / max(length(vers), 1), s) + 1e-4); float lampe = pres * exp(-dot(vers, vers) / (2 * 80 * 80 * k * k));
     float face = dot(g, L), b1 = pow(max(face, 0), 2.2), b2 = pow(max(-face, 0), 2.6) * .75; float3 vive = flou.SampleLevel(lisse, (p + g * 6 * k + pad) / size.zw, 0).rgb * .5 + v * .8; vive = lerp(1, vive / max(max(vive.r, vive.g), max(vive.b, .02)), .5);
