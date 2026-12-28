@@ -73,7 +73,7 @@ namespace Docks
             // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
             var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
             cover.Size = new Vector2(r.Right - r.Left, r.Bottom - r.Top); if (prism == null) { sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true; }
-            try { prism.Size(r.Right - r.Left, r.Bottom - r.Top, pad, new POINT { X = r.Left, Y = r.Top }); if (running) Run(true); } catch (Exception e) { NoPrism(e); } return true;
+            try { if (prism.Size(r.Right - r.Left, r.Bottom - r.Top, pad, new POINT { X = r.Left, Y = r.Top })) plain.IsVisible = stones == null || !Prism.Works; if (running) Run(true); } catch (Exception e) { NoPrism(e); } return true;
         }
         /// <summary>À l'écran ou non : caché, il ne demande plus rien à la carte graphique.</summary>
         public void Run(bool on)

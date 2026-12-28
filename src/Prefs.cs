@@ -74,11 +74,27 @@ namespace Docks
                 b.Click += (s, e) => Go(id); tabs[id] = b; list.Children.Add(b);
             }
             glow.SetResourceReference(Border.BackgroundProperty, "FillHover"); glow.Margin = new Thickness(8, 0, 8, 0); var both = new Grid(); both.Children.Add(glow); both.Children.Add(list);
-            var bar = new Border { Padding = new Thickness(0, 44, 0, 0), Child = new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
+            // Écrire dans le champ montre les réglages qui correspondent, à la place des rubriques.
+            var found = new StackPanel { Margin = new Thickness(8, 0, 8, 8), Visibility = Visibility.Collapsed }; both.Children.Add(found);
+            var seek = new TextBox { Style = (Style)Application.Current.Resources["Field"], Padding = new Thickness(28, 0, 8, 0) }; AutomationProperties.SetName(seek, "Rechercher un réglage"); AutomationProperties.SetAutomationId(seek, "set-find");
+            var hint = Ui.Text("Rechercher", 13, false, "Fg2"); hint.Margin = new Thickness(30, 0, 0, 0); hint.IsHitTestVisible = false; var sign = Ui.Glyph("\uE721", 12, "Fg2"); sign.Margin = new Thickness(10, 0, 0, 0); sign.HorizontalAlignment = HorizontalAlignment.Left; sign.IsHitTestVisible = false;
+            var field = new Grid { Margin = new Thickness(8, 0, 8, 10), Children = { seek, hint, sign } }; List<Place> hits = null;
+            seek.TextChanged += (s, e) =>
+            {
+                hint.Visibility = seek.Text == "" ? Visibility.Visible : Visibility.Collapsed; bool on = seek.Text.Trim().Length > 1; found.Visibility = on ? Visibility.Visible : Visibility.Collapsed; list.Visibility = glow.Visibility = on ? Visibility.Hidden : Visibility.Visible; found.Children.Clear(); hits = null; if (!on) return;
+                hits = Place.Find(Place.Docks, seek.Text, 12); if (hits.Count == 0) found.Children.Add(Ui.Text("Aucun réglage", 13, false, "Fg2").With(t => t.Margin = new Thickness(8, 6, 0, 0)));
+                foreach (var h in hits)
+                {
+                    var g = Ui.Glyph(h.Glyph, 15, "Accent"); g.Width = 22; g.TextAlignment = TextAlignment.Center; g.Margin = new Thickness(0, 0, 10, 0); var words = Ui.Stack(Ui.Text(h.Name, 13), h.Label == null ? null : Ui.Text(h.Part, 11, false, "Fg2"));
+                    var b = new Button { Content = new DockPanel { Children = { g, words } }, Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(8, 5, 8, 5), MinHeight = 34, Margin = new Thickness(0, 0, 0, 2), ToolTip = h.Name }; AutomationProperties.SetName(b, h.Name); AutomationProperties.SetAutomationId(b, "set-hit"); b.Click += (o, a) => Point(dock, h.To, h.Label); found.Children.Add(b);
+                }
+            };
+            seek.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && seek.Text != "") { e.Handled = true; seek.Text = ""; } else if (e.Key == Key.Enter && hits?.Count > 0) { e.Handled = true; Point(dock, hits[0].To, hits[0].Label); } };
+            var scroll = new ScrollViewer { Content = both, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; DockPanel.SetDock(field, System.Windows.Controls.Dock.Top); var bar = new Border { Padding = new Thickness(0, 46, 0, 0), Child = new DockPanel { Children = { field, scroll } } };
             Loaded += (s, e) => { Glow(false); Anim.Cascade(list, -14, 0); };
 
             title.Margin = new Thickness(30, 16, 30, 12); AutomationProperties.SetAutomationId(title, "set-title"); var main = new DockPanel(); DockPanel.SetDock(title, System.Windows.Controls.Dock.Top); main.Children.Add(title); main.Children.Add(body); Frame(bar, main); Closed += (s, e) => { open = null; Keymap.Quit(); }; Deactivated += (s, e) => Keymap.Quit();
-            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && !(seek.IsKeyboardFocused && seek.Text != "")) { e.Handled = true; Close(); } };
         }
 
         void Go(string id)

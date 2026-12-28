@@ -5,7 +5,8 @@ Elles viennent des « Human Interface Guidelines » d'Apple (images et textes de
 Les mesures sont dans `src/Kit.cs`, les couleurs dans `src/Theme.cs`, les contrôles dans `src/App.xaml` et la classe `Ui` : on s'en sert, on n'en refait pas.
 
 ## Verre
-- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre (la bulle d'un choix est seulement peinte). Son bord intérieur est un `Lens`, qui dessine la lumière du *Liquid Glass* quand ce style est choisi. La courbure et le flou, eux, viennent de `Liquid` (dans `Backdrop`) : il montre ce qui est derrière, sans teinte ni trait, et `Behind` lui redemande l'image quand une fenêtre bouge derrière lui.
+- Une fenêtre, un panneau, un menu, une notification : une seule couche de verre (`Metric.Glass`), avec l'opacité et le flou réglés pour la barre. Jamais de verre sur du verre (la bulle d'un choix est seulement peinte). Son bord intérieur est un `Lens`, qui dessine la lumière du *Liquid Glass* quand ce style est choisi. La courbure, le flou, la teinte et la lumière viennent de `Liquid` (dans `Backdrop`) : `Prism` les calcule pour chaque pixel, avec un bord qui prend la couleur du fond et suit un peu la souris, et `Behind` redemande l'image quand une fenêtre bouge derrière. Si la carte graphique ne le permet pas, le verre en neuf morceaux et le trait du `Lens` reprennent.
+- En *Liquid Glass*, un panneau fait de blocs n'a pas de fond : chaque bloc est son propre morceau de verre (`PanelWindow.Stones`).
 - Fond noir en sombre, blanc en clair, comme la barre.
 - Dedans, on groupe avec un fond léger (`Card`), jamais avec un cadre.
 
@@ -31,7 +32,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - Pas de phrase d'aide ni de commentaire.
 
 ## Couleurs
-- Le bleu (`Accent`) montre ce qui est actif, choisi, ou le bouton principal ; une ou deux fois par vue. Tout le reste est neutre.
+- Le bleu (`Accent`) montre ce qui est actif, choisi, ou le bouton principal ; une ou deux fois par vue. Tout le reste est neutre. En *Liquid Glass*, un bouton allumé est blanc avec son symbole en couleur, comme sur iPhone (`Metric.Lit`).
 - Rouge : supprimer ou forcer. Vert, orange : un état.
 - Symboles d'une seule couleur, sans fond derrière, sauf dans le rond d'un bouton du centre de contrôle et les pastilles des rubriques.
 

@@ -64,18 +64,18 @@ namespace Docks
 
         public Prism(Compositor c, Visual source, Action ready) { compositor = c; this.source = source; this.ready = ready; Face = c.CreateSpriteVisual(); Face.IsVisible = false; }
 
-        /// <summary>La taille de la fenêtre, et de combien l'image du fond la dépasse. Elle ne fait que grandir, par paliers : refaire ses images prend un instant.</summary>
-        public void Size(int w, int h, int pad, POINT at)
+        /// <summary>La taille de la fenêtre, et de combien l'image du fond la dépasse. Elle ne fait que grandir, par paliers : refaire ses images prend un instant, et elle dit alors « vrai ».</summary>
+        public bool Size(int w, int h, int pad, POINT at)
         {
             lock (gate)
             {
-                origin = new Vector2(at.X, at.Y); if (swap != IntPtr.Zero && w <= wide && h <= high && pad == this.pad) return; bool was = running; Stop(); Free();
+                origin = new Vector2(at.X, at.Y); if (swap != IntPtr.Zero && w <= wide && h <= high && pad == this.pad) return false; bool was = running; Stop(); Free();
                 wide = Math.Max(wide, Step(w)); high = Math.Max(high, Step(h)); this.pad = pad; source.Size = new Vector2(wide + 2 * pad, high + 2 * pad);
                 var d = stackalloc int[12]; d[0] = wide; d[1] = high; d[2] = 87 /*BGRA*/; d[3] = 0; d[4] = 1; d[5] = 0; d[6] = 0x20; d[7] = 2; d[8] = 0; d[9] = 3; d[10] = 1 /*transparence*/; d[11] = 0;
                 Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int*, IntPtr, out IntPtr, int>)Method(factory, 24))(factory, device, d, IntPtr.Zero, out swap));
                 var id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(((delegate* unmanaged[Stdcall]<IntPtr, int, ref Guid, out IntPtr, int>)Method(swap, 9))(swap, 0, ref id, out var page)); target = View(page, 9); Marshal.Release(page);
                 ((IInterop)(object)compositor).CreateCompositionSurfaceForSwapChain(swap, out var at_); var surface = (ICompositionSurface)Marshal.GetObjectForIUnknown(at_); Marshal.Release(at_);
-                var brush = compositor.CreateSurfaceBrush(surface); brush.Stretch = CompositionStretch.None; brush.HorizontalAlignmentRatio = brush.VerticalAlignmentRatio = 0; var old = Face.Brush; Face.Brush = brush; old?.Dispose(); Face.Size = new Vector2(wide, high); if (was) Start();
+                var brush = compositor.CreateSurfaceBrush(surface); brush.Stretch = CompositionStretch.None; brush.HorizontalAlignmentRatio = brush.VerticalAlignmentRatio = 0; var old = Face.Brush; Face.Brush = brush; old?.Dispose(); Face.Size = new Vector2(wide, high); if (was) Start(); return true;
             }
             int Step(int v) => (Math.Max(8, v) + 127) / 128 * 128;
         }
@@ -203,7 +203,7 @@ float4 Verre(Coin c) : SV_Target
     float face = dot(g, L), b1 = pow(max(face, 0), 2.2), b2 = pow(max(-face, 0), 2.6) * .75; float3 vive = flou.SampleLevel(lisse, (p + g * 6 * k + pad) / size.zw, 0).rgb * .5 + v * .8; vive = lerp(1, vive / max(max(vive.r, vive.g), max(vive.b, .02)), .5);
     float trait = exp(-pow(max(prof - .6 * k, 0) / (.75 * k), 2)), halo = exp(-prof / (5 * k));
     v += vive * trait * (.18 + .8 * b1 + .72 * b2 + .5 * lampe) + vive * halo * (.05 + .15 * b1 + .12 * b2 + .12 * lampe) + .045 * lampe;
-    v *= 1 - (dark > .5 ? .18 : .05) * exp(-pow((prof - 6 * k) / (4.5 * k), 2)) * (1 - b1); // le creux juste apres le bord : l'epaisseur
+    v *= 1 - (dark > .5 ? .13 : .05) * exp(-pow((prof - 6 * k) / (4.5 * k), 2)) * (1 - b1); // le creux juste apres le bord : l'epaisseur
     v += .03 * (1 - saturate((p.y - f.y) / max(f.w, 1)));
     float plein = saturate(.5 - d); return float4(saturate(v) * plein, max(plein, noir));
 }";
