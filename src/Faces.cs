@@ -522,7 +522,7 @@ namespace Docks
         static UIElement PhotoPage(PanelWindow w)
         {
             void Set(string p) { if (p == null) return; S.Photo = p; Settings.Save(); Widgets.Tick(); }
-            return Ui.Stack(Ui.Row("\uE91B", "Choisir une photo…", () => { w.Dismiss(); var d = new Microsoft.Win32.OpenFileDialog { Filter = "Images|" + string.Join(";", pictures.Select(x => "*" + x)) }; if (d.ShowDialog() == true) Set(d.FileName); }),
+            return Ui.Stack(Ui.Row("\uE91B", "Choisir une photo…", () => { w.Dismiss(); var d = new Microsoft.Win32.OpenFileDialog { Filter = "Images|" + string.Join(";", pictures.Select(x => "*" + x)) }; if (d.ShowDialog(DockWindow.Here) == true) Set(d.FileName); }),
                 Ui.Row("\uE8B7", "Diaporama d'un dossier…", () => { w.Dismiss(); using (var d = new System.Windows.Forms.FolderBrowserDialog { ShowNewFolderButton = false }) if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Set(d.SelectedPath); }),
                 S.Photo == null ? null : Ui.Row("\uE8A7", "Ouvrir", () => { w.Dismiss(); Shell.Open(S.Photo); })).With(s => s.Width = 240);
         }
