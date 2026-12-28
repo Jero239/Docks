@@ -38,6 +38,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Icônes des applications
 - Une application du dock (Clips, Paroles, Temps d'écran, Notes, Fichiers…) a une vraie icône : carré arrondi en dégradé, dessin en relief avec ombre et reflet, lisible à 48. Un simple outil garde son symbole.
+- Transparentes, elles sont en verre épais (`Plate.Slice`) : la tranche dépasse en bas et prend la lumière.
 - Elles se dessinent dans `tools/icones.js` (`node tools/icones.js planche.png` pour les voir toutes) et se prennent avec `AppIcon.Of`.
 
 ## Contrôles
@@ -54,6 +55,10 @@ Le rayon du dedans est celui du dehors moins la marge.
 ## Fenêtres
 - Trois ronds en haut à gauche (`Lights`) : fermer, réduire, agrandir ; gris quand la fenêtre n'est pas devant.
 - Colonne de gauche posée dans la fenêtre avec une marge. Le titre est celui de la page.
+
+## L'île (`Island`)
+- Une pastille noire en haut de l'écran, en clair comme en sombre, avec du texte blanc. Elle n'existe que s'il se passe quelque chose, une seule chose à la fois, et jamais en jeu.
+- Petite au repos, elle s'ouvre sous la souris, et d'elle-même seulement s'il y a une réponse à donner. Elle ne prend jamais le clavier.
 
 ## Menus
 - `Ui.Menu` ou `Ui.AsMenu` : lignes de 26, la ligne survolée devient bleue avec le texte blanc, traits entre les groupes, « … » si une fenêtre suit.
@@ -72,4 +77,4 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Le panneau Paramètres
 
-Un quadrillage de 4 cases de 78, espacées de 8 (`Board`). Un petit bloc est un `Slab` : symbole, nom, et tout le bloc coloré quand il est actif. En large : rond coloré, titre, état. En grand : le rond en haut à gauche, les mots en bas (`Ui.Corners`). Un bloc doit être beau de 1 × 1 à 4 × 4 cases. Le son et la luminosité sont des barres (`Pillar`), debout ou couchées si le bloc est plus large que haut, qui se remplissent de blanc ; c'est le seul endroit où un curseur n'est pas bleu. Clic droit : le détail.
+Un quadrillage de 4 cases de 78, espacées de 8 (`Board`). Un bloc d'une case est un rond (`Metric.Disc`) : le symbole seul, tout le rond coloré quand il est actif, le nom sous la souris. En large : rond coloré, titre, état. En grand : le rond en haut à gauche, les mots en bas (`Ui.Corners`). Un bloc doit être beau de 1 × 1 à 4 × 4 cases. Le son et la luminosité sont des barres (`Pillar`), debout ou couchées si le bloc est plus large que haut, qui se remplissent de blanc ; c'est le seul endroit où un curseur n'est pas bleu. Clic droit : le détail.

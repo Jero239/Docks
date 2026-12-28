@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: ["./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 27", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 1", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 11", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 14", "./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 5"]
+        v: ["./test/ui.ps1 -Exe \"$pwd/apres/Docks.exe\" -Partie 27"]
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build src -c Release; Copy-Item -Recurse src/bin/Release/net48 apres

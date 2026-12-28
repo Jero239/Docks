@@ -120,7 +120,7 @@ namespace Docks
                 case "call": (view, w, h) = (Talking(call), 340, 76); break;
                 default: (view, w, h) = (Quiet(call), 144, Small); break;
             }
-            view.Width = w - 2; view.Height = h - 2; view.HorizontalAlignment = HorizontalAlignment.Center; view.VerticalAlignment = VerticalAlignment.Center; pill.Child = view; Size(w, h); if (Anim.On) { view.Opacity = 0; Anim.Glide(view, OpacityProperty, 1, 260, 90); }
+            view = new Grid { Children = { view } }; view.Width = w - 2; view.Height = h - 2; view.HorizontalAlignment = HorizontalAlignment.Center; view.VerticalAlignment = VerticalAlignment.Center; pill.Child = view; Size(w, h); if (Anim.On) { view.Opacity = 0; Anim.Glide(view, OpacityProperty, 1, 260, 90); }
             AutomationProperties.SetItemStatus(this, what); tell?.Invoke();
         }
 
@@ -129,7 +129,7 @@ namespace Docks
         static readonly Brush soft = Still("#98989F"), green = Still("#30D158"), red = Still("#FF453A"), grey = Still("#3A3A3C"), blue = Still("#0A84FF"); static Brush Still(string c) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
         static TextBlock Text(string t, double size = 13, bool bold = false, Brush color = null) { var b = Ui.Text(t, size, bold); b.Foreground = color ?? Brushes.White; b.TextTrimming = TextTrimming.CharacterEllipsis; return b; }
         static Button Round(string glyph, string name, string id, Action click) { var g = Ui.Glyph(glyph, 16); g.Foreground = Brushes.White; return Bare(g, name, id, click, 42, 42, grey); }
-        static Button Pill(string text, string id, Action click, Brush back) => Bare(Text(text, 13, true), text, id, click, double.NaN, 34, back);
+        static Button Pill(string text, string id, Action click, Brush back) => Bare(Text(text, 13, true).With(t => t.Margin = new Thickness(16, 0, 16, 0)), text, id, click, double.NaN, 34, back);
         static Button Bare(FrameworkElement face, string name, string id, Action click, double w, double h, Brush back)
         {
             var b = new Button { Content = face, Style = (Style)Application.Current.Resources["Slab"], Tag = new CornerRadius(h / 2), Width = w, Height = h, Background = back, Focusable = false, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, id); b.Click += (s, e) => { e.Handled = true; click(); }; return b;
@@ -185,7 +185,7 @@ namespace Docks
         FrameworkElement Arrived((string path, string from, int many) x)
         {
             bool none = x.path == null; var name = none ? "Rien n'est arrivé" : x.many == 1 ? Path.GetFileName(x.path) : x.many + " fichiers"; var pic = none ? (FrameworkElement)Ui.Glyph("\uE783", 26).With(g => g.Foreground = red) : Picture(44, () => Icons.Preview(x.path, 96)); var sub = failed && !none ? "L'envoi s'est arrêté" : x.from;
-            var texts = Ui.Stack(Text(name, 15, true), Text(sub, 13, false, failed ? red : soft)); if (none) return Line(pic, texts); return Line(pic, texts, Pill(x.many == 1 ? "Ouvrir" : "Voir", "island-open", () => { got = null; Sync(); if (x.many == 1) DockWindow.Here.OpenFile(x.path); else Explorer.Show(x.path); }, blue).With(b => b.Padding = new Thickness(16, 0, 16, 0)));
+            var texts = Ui.Stack(Text(name, 15, true), Text(sub, 13, false, failed ? red : soft)); if (none) return Line(pic, texts); return Line(pic, texts, Pill(x.many == 1 ? "Ouvrir" : "Voir", "island-open", () => { got = null; Sync(); if (x.many == 1) DockWindow.Here.OpenFile(x.path); else Explorer.Show(x.path); }, blue));
         }
         public static string FileSize(long n) => n < 1000 ? n + " o" : n < 1000000 ? Math.Round(n / 1e3) + " ko" : n < 1e9 ? (n / 1e6).ToString(n < 1e7 ? "0.0" : "0", Day.French) + " Mo" : (n / 1e9).ToString("0.0", Day.French) + " Go";
     }
