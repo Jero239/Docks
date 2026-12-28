@@ -14,7 +14,7 @@ using System.Windows.Media;
 
 namespace Docks
 {
-    /// <summary>La recherche au milieu de l'écran : une application, un fichier, un calcul, une conversion, une commande, ou le web.</summary>
+    /// <summary>La recherche au milieu de l'écran : une application, un fichier, un calcul, une conversion, une commande, un réglage du dock ou de Windows, ce qui a été copié, ou le web.</summary>
     static class Search
     {
         class Hit { public string Title, Sub, Glyph; public Func<ImageSource> Icon; public Action Run; public string Id; public bool Sum => Id == "find-sum" || Id == "find-unit"; }
@@ -51,6 +51,9 @@ namespace Docks
                 foreach (var a in all.Select(a => (a, r: Rank(a.Name, text))).Where(x => x.r < 9).OrderBy(x => x.r > 2).ThenByDescending(x => Math.Round(used(x.a))).ThenBy(x => x.r).ThenBy(x => x.a.Name.Length).Take(5)) // les plus utilisées d'abord
                     first.Add(new Hit { Id = "find-app", Title = a.a.Name, Sub = "Application", Icon = () => Icons.Get(a.a.Path, 64), Run = () => { Usage.Opened(a.a); Task.Run(() => Shell.Open(a.a.Path)); } });
                 first.AddRange(maybe.Select(Do));
+                first.AddRange(Place.Find(Place.Docks, text, 3).Select(p => new Hit { Id = "find-set", Title = p.Name, Sub = p.Part == p.Name ? "Réglages du dock" : "Réglages du dock › " + p.Part, Glyph = p.Glyph, Run = () => Prefs.Point(dock, p.To, p.Label) }));
+                first.AddRange(Place.Find(Place.Windows, text, 3).Select(p => new Hit { Id = "find-win", Title = p.Name, Sub = "Réglages de Windows", Glyph = p.Glyph, Run = () => Shell.Open(p.To) }));
+                if (text.Length > 2) first.AddRange(Clips.All.Where(c => c.Kind == 't' && Words(text).All(m => Has(c.Text, m))).Take(2).Select(c => new Hit { Id = "find-clip", Title = Around(c.Text, Words(text)[0]), Sub = "Copié", Glyph = "\uE77F", Run = () => dock.Paste(c) }));
                 var web = new Hit { Id = "find-web", Title = $"Chercher « {text} » sur le web", Glyph = "\uE774", Run = () => Shell.Open("https://www.google.com/search?q=" + Uri.EscapeDataString(text)) };
                 // Les fichiers déjà trouvés pour les lettres d'avant restent s'ils conviennent encore : la liste ne saute pas à chaque lettre.
                 var kept = now.Where(h => h.Id == "find-file" && Words(text).All(m => Has(h.Title, m))).ToList(); at = 0; Fill(first.Concat(kept).Append(web).ToList());
@@ -77,6 +80,11 @@ namespace Docks
 
         static readonly CompareInfo compare = CultureInfo.GetCultureInfo("fr-FR").CompareInfo; const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         public static bool Has(string name, string word) => compare.IndexOf(name, word, Loose) >= 0;
+        public static bool Starts(string name, string word) => compare.IsPrefix(name, word, Loose);
+        /// <summary>Les mots d'un nom, et ceux à trait d'union aussi d'un bloc : « wifi » trouve « Wi-Fi ».</summary>
+        public static IEnumerable<string> Parts(string name) => name.Split(' ', '-', '\'', '(', ')', ',').Concat(name.Split(' ').Where(m => m.Contains("-")).Select(m => m.Replace("-", ""))).Where(m => m != "");
+        /// <summary>Une ligne de ce texte, celle où ce mot se trouve.</summary>
+        static string Around(string text, string word) { var l = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x != ""); var s = l.FirstOrDefault(x => Has(x, word)) ?? l.FirstOrDefault() ?? ""; int i = Math.Max(0, compare.IndexOf(s, word, Loose) - 30); s = (i > 0 ? "…" : "") + s.Substring(i); return s.Length > 90 ? s.Substring(0, 90) + "…" : s; }
         public static string[] Words(string t) => t.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
         /// <summary>0 : même nom ; 1 : commence pareil ; 2 : un des mots commence pareil ; 3 : contient ; 9 : rien à voir.</summary>
         static int Rank(string name, string text)

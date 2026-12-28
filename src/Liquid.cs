@@ -78,7 +78,7 @@ namespace Docks
         /// <summary>À l'écran ou non : caché, il ne demande plus rien à la carte graphique.</summary>
         public void Run(bool on)
         {
-            running = on; if (on) Behind.Add(this); else Behind.Remove(this); if (prism == null) return; if (!on) plain.IsVisible = true; try { prism.Run(on); } catch (Exception e) { NoPrism(e); }
+            running = on; if (on) Behind.Add(this); else Behind.Remove(this); if (prism == null) return; if (!on) plain.IsVisible = stones == null || !Prism.Works; try { prism.Run(on); } catch (Exception e) { NoPrism(e); }
         }
         void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; }
         readonly object gate = new object(); RECT whole; int print;
@@ -138,7 +138,8 @@ namespace Docks
             var now = new Vector4((float)x, (float)y, (float)w, (float)h); if (now == laid && round_ == (float)radius) return; laid = now; round_ = (float)radius; if (w < 2 || h < 2) return; double was = blur; Soften(); if (was == blur) Cut(); if (stones == null) prism?.Shape(new[] { new Pebble { X = now.X, Y = now.Y, W = now.Z, H = now.W, R = round_ } });
         }
         /// <summary>Plusieurs morceaux de verre au lieu d'un seul ; rien pour revenir au grand.</summary>
-        public bool Split(Pebble[] l) { stones = l; if (prism == null) return false; prism.Shape(l ?? new[] { new Pebble { X = laid.X, Y = laid.Y, W = laid.Z, H = laid.W, R = round_ } }); return true; }
+        public bool Splits => prism != null;
+        public void Split(Pebble[] l) { stones = l; if (prism == null) return; if (l != null && Prism.Works) plain.IsVisible = false; /*le grand verre d'attente se verrait un instant*/ prism.Shape(l ?? new[] { new Pebble { X = laid.X, Y = laid.Y, W = laid.Z, H = laid.W, R = round_ } }); }
         Pebble[] stones;
         /// <summary>
         /// Découpe le verre en neuf : le milieu, tel quel ; les côtés et les coins, aussi larges que l'arrondi, où l'image est étirée vers le bord. Les coins s'étirent depuis le centre de leur arrondi : tout se raccorde.

@@ -12,8 +12,8 @@ using Windows.UI.Composition;
 
 namespace Docks
 {
-    /// <summary>Une forme de verre : sa place en pixels dans la fenêtre, son arrondi, et combien elle est pleine de blanc (un bouton actif), de 0 à 1.</summary>
-    struct Pebble { public float X, Y, W, H, R, White; }
+    /// <summary>Une forme de verre : sa place en pixels dans la fenêtre, et son arrondi.</summary>
+    struct Pebble { public float X, Y, W, H, R; }
 
     /// <summary>
     /// La lumière du Liquid Glass, calculée pour chaque pixel par la carte graphique. Windows donne l'image de ce qui est derrière à chaque fois qu'elle change ; elle est floutée,
@@ -25,7 +25,8 @@ namespace Docks
         public const int Most = 40;
 
         // ---- Commun à tous les verres
-        static IntPtr device, context, factory, vertex, down, soften, glass, sampler, constants; static IDirect3DDevice shared; static bool tried, failed; static volatile bool worked;
+        static IntPtr device, context, factory, vertex, down, soften, glass, sampler, constants; static IDirect3DDevice shared; static bool tried, failed; static volatile bool worked; /// <summary>Il a déjà dessiné sur ce PC.</summary>
+        public static bool Works => worked && !failed;
         static readonly List<Prism> all = new List<Prism>(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static Thread thread;
 
         /// <summary>Faux si la carte graphique ou Windows ne le permet pas : le verre ordinaire reste alors.</summary>
@@ -87,7 +88,7 @@ namespace Docks
         {
             lock (gate)
             {
-                n = Math.Min(Most, stones.Length); fixed (float* to = data.box, more = data.more) for (int i = 0; i < n; i++) { var s = stones[i]; to[4 * i] = s.X; to[4 * i + 1] = s.Y; to[4 * i + 2] = s.W; to[4 * i + 3] = s.H; more[4 * i] = s.R; more[4 * i + 1] = s.White; } data.count = n; dirty = true;
+                n = Math.Min(Most, stones.Length); fixed (float* to = data.box, round = data.round) for (int i = 0; i < n; i++) { var s = stones[i]; to[4 * i] = s.X; to[4 * i + 1] = s.Y; to[4 * i + 2] = s.W; to[4 * i + 3] = s.H; round[4 * i] = s.R; } data.count = n; dirty = true;
             }
             wake.Set();
         }
@@ -167,11 +168,11 @@ namespace Docks
         }
         static IntPtr View(IntPtr page, int how) { Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void*, out IntPtr, int>)Method(device, how))(device, page, null, out var v)); return v; }
 
-        [StructLayout(LayoutKind.Sequential)] struct Data { public Vector4 pass, size; public float pad, scale, dark, count; public Vector4 tint; public Vector2 mouse; public float near, rest; public fixed float box[4 * Most], more[4 * Most]; }
+        [StructLayout(LayoutKind.Sequential)] struct Data { public Vector4 pass, size; public float pad, scale, dark, count; public Vector4 tint; public Vector2 mouse; public float near, rest; public fixed float box[4 * Most], round[4 * Most]; }
 
         // ---- Ce que calcule la carte graphique
         const string Code = @"
-cbuffer Tout : register(b0) { float4 pas, size; float pad, k, dark, count; float4 tint; float2 mouse; float pres, rest; float4 box[40], more[40]; };
+cbuffer Tout : register(b0) { float4 pas, size; float pad, k, dark, count; float4 tint; float2 mouse; float pres, rest; float4 box[40], rond[40]; };
 Texture2D net : register(t0); Texture2D flou : register(t1); SamplerState lisse : register(s0);
 struct Coin { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 Coin Plein(uint i : SV_VertexID) { Coin c; c.uv = float2(i == 1 ? 2 : 0, i == 2 ? 2 : 0); c.at = float4(c.uv.x * 2 - 1, 1 - c.uv.y * 2, 0, 1); return c; }
@@ -187,8 +188,8 @@ float Loin(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return min(
 float2 Cote(float2 p, float2 b, float r) { float2 q = abs(p) - b + r, s = float2(p.x < 0 ? -1 : 1, p.y < 0 ? -1 : 1); if (q.x > 0 && q.y > 0) return s * q / max(length(q), 1e-4); float m = saturate((q.x - q.y) / (6 * k) + .5); float2 g = float2(m, 1 - m); return s * g / length(g); }
 float4 Verre(Coin c) : SV_Target
 {
-    float2 p = c.at.xy; float d = 1e9, r = 0, blanc = 0, ombre = 1e9; float4 f = 0;
-    [loop] for (int i = 0; i < (int)count; i++) { float2 h = box[i].zw * .5, o = p - box[i].xy - h; float e = Loin(o, h, more[i].x); if (e < d) { d = e; f = box[i]; r = more[i].x; blanc = more[i].y; } ombre = min(ombre, Loin(o - float2(0, 5 * k), h, more[i].x)); }
+    float2 p = c.at.xy; float d = 1e9, r = 0, ombre = 1e9; float4 f = 0;
+    [loop] for (int i = 0; i < (int)count; i++) { float2 h = box[i].zw * .5, o = p - box[i].xy - h; float e = Loin(o, h, rond[i].x); if (e < d) { d = e; f = box[i]; r = rond[i].x; } ombre = min(ombre, Loin(o - float2(0, 5 * k), h, rond[i].x)); }
     float noir = count > 1 ? .22 * exp(-max(ombre, 0) / (9 * k)) : 0; if (d > 1) return float4(0, 0, 0, noir);
     float2 b = f.zw * .5, g = Cote(p - f.xy - b, b, r); float prof = max(-d, 0), B = min(26 * k, min(b.x, b.y) * .92), x = 1 - saturate(prof / max(B, 1));
     // Un bord bombe : l'image s'ecarte de plus en plus vite en approchant du bord, et ne bouge pas au milieu.
@@ -203,7 +204,7 @@ float4 Verre(Coin c) : SV_Target
     v += vive * trait * (.18 + .8 * b1 + .72 * b2 + .5 * lampe) + vive * halo * (.05 + .15 * b1 + .12 * b2 + .12 * lampe) + .045 * lampe;
     v *= 1 - (dark > .5 ? .18 : .05) * exp(-pow((prof - 6 * k) / (4.5 * k), 2)) * (1 - b1); // le creux juste apres le bord : l'epaisseur
     v += .03 * (1 - saturate((p.y - f.y) / max(f.w, 1)));
-    v = lerp(v, dark > .5 ? .96 : 1, blanc * .94); float plein = saturate(.5 - d); return float4(saturate(v) * plein, max(plein, noir));
+    float plein = saturate(.5 - d); return float4(saturate(v) * plein, max(plein, noir));
 }";
 
         // ---- Windows

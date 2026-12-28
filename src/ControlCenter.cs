@@ -108,6 +108,13 @@ namespace Docks
             var root = Ui.Stack(board, more); root.Margin = new Thickness(7); var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-7) };
             // La barre du bas reste toujours visible, même quand les blocs dépassent de l'écran.
             DockPanel.SetDock(foot, Dock.Bottom); var view = new DockPanel { Tag = Metric.IsBoard, Children = { foot, scroll } };
+            // En Liquid Glass, pas de panneau derrière : chaque bloc est son propre morceau de verre, et la barre du bas aussi.
+            w.Stones = () =>
+            {
+                line.Visibility = Visibility.Hidden; double end = foot.TranslatePoint(new Point(), w).Y - 6; var l = new List<(Rect at, double round)> { (Around(foot, 1, 8, -2), 99) };
+                foreach (var c in board.Hosts.Concat(more.IsVisible ? new[] { more } : new FrameworkElement[0])) { var r = c == more ? Around(c, 7, 6, 4) : Around(c, 0, 0, 0); r.Intersect(new Rect(0, 0, w.ActualWidth, Math.Max(0, end))); if (!r.IsEmpty && r.Height > 1) l.Add((r, Metric.Tile)); }
+                return l; Rect Around(FrameworkElement e, double x, double low, double high) => new Rect(e.TranslatePoint(new Point(-x, high), w), e.TranslatePoint(new Point(e.ActualWidth + x, e.ActualHeight + low), w));
+            };
             starts.Remove(view); starts.Add(view, Change); return view;
         }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action> starts = new System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action>();
@@ -157,8 +164,7 @@ namespace Docks
             public string Glyph { set => glyph.Text = value; }
             public void Active(string color)
             {
-                if (IsLoaded && color != was) Anim.Pop(glyph); was = color; SetResourceReference(BackgroundProperty, color ?? "Fill");
-                if (color == null) glyph.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else glyph.Foreground = Brushes.White;
+                if (IsLoaded && color != was) Anim.Pop(glyph); was = color; Metric.Lit(c => SetResourceReference(BackgroundProperty, c), glyph, null, color, "Fill");
                 AutomationProperties.SetItemStatus(this, color == null ? "désactivé" : "activé");
             }
         }

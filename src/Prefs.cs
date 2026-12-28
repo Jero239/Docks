@@ -32,6 +32,23 @@ namespace Docks
             if (open == null) { open = new Prefs(dock); open.Go(section ?? last); open.Appear(1120, 780); return; }
             if (section != null) open.Go(section); open.Come();
         }
+        public static IEnumerable<(string id, string name, string glyph)> Sections => sections.Select(s => (s.id, s.name, s.glyph));
+        /// <summary>L'ouvre sur un réglage précis : la page descend jusqu'à lui, et sa ligne s'éclaire un instant.</summary>
+        public static void Point(DockWindow dock, string section, string label)
+        {
+            Open(dock, section); if (label == null) return; var p = open;
+            p.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                TextBlock Find(DependencyObject o) { if (o is TextBlock t && t.Text == label && t.IsVisible) return t; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Find(VisualTreeHelper.GetChild(o, i)) is TextBlock f) return f; return null; }
+                var at = Find(p.body); if (at == null) return; FrameworkElement row = at; while (VisualTreeHelper.GetParent(row) is FrameworkElement up && !(up is StackPanel s && s.Children.Count > 0 && s.Children.Contains(row) && s.Orientation == Orientation.Vertical && row.ActualWidth > 300)) row = up;
+                row.BringIntoView(); if (System.Windows.Documents.AdornerLayer.GetAdornerLayer(row) is System.Windows.Documents.AdornerLayer l) { var shine = new Shine(row); l.Add(shine); var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(900) }; fade.Completed += (s, e) => l.Remove(shine); shine.BeginAnimation(OpacityProperty, fade); }
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        class Shine : System.Windows.Documents.Adorner
+        {
+            public Shine(UIElement on) : base(on) { IsHitTestVisible = false; }
+            protected override void OnRender(DrawingContext d) { var c = ((SolidColorBrush)Application.Current.Resources["Accent"]).Color; d.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(46, c.R, c.G, c.B)), null, new Rect(AdornedElement.RenderSize), Metric.Row, Metric.Row); }
+        }
         /// <summary>L'ouvre sur ce mode.</summary>
         public static void Mode_(DockWindow dock, Mode m) { if (open == null) Open(dock, "modes"); open.mode = Math.Max(0, S.Modes.IndexOf(m)); Open(dock, "modes"); }
         /// <summary>La rubrique affichée, si la fenêtre se voit.</summary>

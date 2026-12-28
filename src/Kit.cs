@@ -23,6 +23,14 @@ namespace Docks
         /// <summary>Marque un contenu qui est un menu : marges et coins plus petits.</summary>
         public const string IsMenu = "menu";
 
+        /// <summary>Un bouton allumé : blanc avec son symbole en couleur en Liquid Glass, comme sur iPhone ; sinon, plein de sa couleur avec un symbole blanc.</summary>
+        public static void Lit(Action<string> back, TextBlock sign, TextBlock text, string color, string off)
+        {
+            bool white = color != null && Theme.Liquid; back(white ? "Lit" : color ?? off);
+            if (color == null || white) sign.SetResourceReference(TextBlock.ForegroundProperty, color ?? "Fg"); else sign.Foreground = Brushes.White;
+            if (text == null) return; if (color == null) text.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else text.Foreground = white ? Brushes.Black : Brushes.White;
+        }
+
         /// <summary>Le verre d'une fenêtre : un trait clair dedans, un trait sombre dehors.</summary>
         public static (Border outer, Border inner) Glass(string tint, double round, Thickness pad)
         {
@@ -89,9 +97,7 @@ namespace Docks
         public void Active(string color)
         {
             if (color == was) return; if (IsLoaded) Anim.Pop(glyph); was = color;
-            if (wide) Rond.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, color ?? "Fill"); else SetResourceReference(BackgroundProperty, color ?? "Card");
-            if (wide) SetResourceReference(BackgroundProperty, "Card");
-            foreach (var t in wide ? new[] { glyph } : new[] { glyph, label }) if (color == null) t.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); else t.Foreground = Brushes.White;
+            if (wide) { Metric.Lit(c => Rond.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, c), glyph, null, color, "Fill"); SetResourceReference(BackgroundProperty, "Card"); } else Metric.Lit(c => SetResourceReference(BackgroundProperty, c), glyph, label, color, "Card");
             AutomationProperties.SetItemStatus(this, color == null ? "désactivé" : "activé");
         }
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -17,7 +18,7 @@ namespace Docks
         readonly Backdrop backdrop;
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         readonly Border card, rim; double round = Metric.Panel;
-        Delegate built; bool closing;
+        Delegate built; Func<PanelWindow, UIElement> built_ /*la page affichée*/; bool closing;
         int right, centerY; bool alone; System.Drawing.Rectangle area; double scale = 1;
         IntPtr hwnd;
 
@@ -87,14 +88,14 @@ namespace Docks
         /// <param name="alone">Au milieu de l'écran au lieu d'à côté du dock.</param>
         public void Open(Func<PanelWindow, UIElement> build, int right, int centerY, System.Drawing.Rectangle area, double scale, bool alone = false)
         {
-            built = build; this.right = right; this.centerY = centerY; this.area = area; this.scale = scale; this.alone = alone;
+            built = built_ = build; this.right = right; this.centerY = centerY; this.area = area; this.scale = scale; this.alone = alone;
             MaxHeight = area.Height / scale - 16;
             // Placée d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
             var h = new WindowInteropHelper(this).EnsureHandle();
             Native.SetWindowPos(h, IntPtr.Zero, right - 340, centerY, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4);
             if (over is (_, int low)) MaxHeight = (low - area.Top) / scale - 8;
             if (alone) { this.scale = scale = Native.GetDpiForWindow(h) / 96.0; MaxHeight = area.Height * .75 / scale; }
-            card.Child = build(this); Shape();
+            card.Child = build(this); Shape(); LayoutUpdated += (s, e) => Scatter(); Stir(900);
             Opacity = Anim.On ? 0 : 1; if (Anim.On) SetValue(Shift, 16.0);
             Show(); Place(); backdrop.Show(true);
             if (Anim.On)
@@ -112,14 +113,31 @@ namespace Docks
             var tag = (card.Child as FrameworkElement)?.Tag as string; bool menu = tag == Metric.IsMenu; round = menu ? Metric.Menu : tag == Metric.IsBoard ? Metric.Board : Metric.Panel;
             card.CornerRadius = new CornerRadius(round); rim.CornerRadius = new CornerRadius(round + 1); card.Padding = new Thickness(menu ? Metric.MenuGap : Metric.Gap);
         }
-        public virtual void Replace(UIElement content) { card.Child = content; Shape(); Anim.Grow(content as FrameworkElement, .95, 260); }
+        public virtual void Replace(UIElement content) { Stones = null; Whole(); card.Child = content; Shape(); Anim.Grow(content as FrameworkElement, .95, 260); }
         /// <summary>Change de page ; l'ancienne cesse d'être actualisée.</summary>
         public virtual void Navigate(Func<PanelWindow, UIElement> build) 
         {
-            bool from = IsPage(card.Child); Refresh = null; card.Child = build(this); Shape(); bool to = IsPage(card.Child); Anim.Enter(card.Child as FrameworkElement, to ? 26 : from ? -26 : 0, to || from ? 0 : 8);
+            built_ = build; bool from = IsPage(card.Child); Refresh = null; Stones = null; card.Child = build(this); Shape(); if (Stones == null) Whole(); else Stir(700); bool to = IsPage(card.Child); Anim.Enter(card.Child as FrameworkElement, to ? 26 : from ? -26 : 0, to || from ? 0 : 8);
         }
         /// <summary>Marque une page où l'on entre : elle arrive de la droite, et celle d'avant revient de la gauche.</summary>
         public const string Deep = "page"; static bool IsPage(UIElement e) => (e as FrameworkElement)?.Tag as string == Deep;
+
+        /// <summary>Les morceaux de verre séparés de cette page, dans la fenêtre. Elle seule sait où ils sont ; rien pour un panneau d'une pièce.</summary>
+        public Func<List<(Rect at, double round)>> Stones; Pebble[] laid; DateTime until; bool stirring;
+        /// <summary>Le verre suit ses blocs image par image pendant ce temps, puis seulement quand la page change.</summary>
+        void Stir(int ms)
+        {
+            if (Stones == null) return; until = DateTime.UtcNow.AddMilliseconds(ms); if (stirring) return; stirring = true; EventHandler step = null;
+            step = (s, e) => { Scatter(); if (DateTime.UtcNow > until || closing) { stirring = false; CompositionTarget.Rendering -= step; } }; CompositionTarget.Rendering += step;
+        }
+        void Scatter()
+        {
+            if (Stones == null || closing || hwnd == IntPtr.Zero || !IsVisible) return; if (!backdrop.Splits) { if (laid != null) { Whole(); Navigate(built_); } return; }
+            var l = Stones().Take(Prism.Most).Select(x => new Pebble { X = (float)(x.at.X * scale), Y = (float)(x.at.Y * scale), W = (float)(x.at.Width * scale), H = (float)(x.at.Height * scale), R = (float)(Math.Min(x.round, Math.Min(x.at.Width, x.at.Height) / 2) * scale) }).ToArray();
+            if (laid != null && laid.SequenceEqual(l)) return; backdrop.Split(l);
+            if (laid == null) { rim.BorderBrush = card.BorderBrush = Brushes.Transparent; card.Resources["Card"] = Brushes.Transparent; } laid = l;
+        }
+        void Whole() { if (laid == null) return; laid = null; backdrop.Split(null); rim.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); card.SetResourceReference(Border.BorderBrushProperty, "Stroke"); card.Resources.Remove("Card"); }
 
         // De combien le panneau est encore décalé vers ce qui l'a ouvert, quand il arrive ou s'en va.
         static readonly DependencyProperty Shift = DependencyProperty.Register("Shift", typeof(double), typeof(PanelWindow), new PropertyMetadata(0.0, (o, e) => ((PanelWindow)o).Place()));

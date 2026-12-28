@@ -41,6 +41,8 @@ namespace Docks
             foreach (var b in blocks) Put(b.Copy()); Fit(); Move(0);
         }
         public List<Block> Blocks => cells.Select(c => c.Block.Copy()).ToList();
+        /// <summary>Les cadres des blocs, là où ils sont en ce moment.</summary>
+        public IEnumerable<FrameworkElement> Hosts => cells.Select(c => (FrameworkElement)c.Host);
         public bool Has(string id) => cells.Any(c => c.Block.Id == id);
 
         // ------------------------------------------------------------------ Rangement (sans rien d'affiché)

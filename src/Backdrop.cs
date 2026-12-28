@@ -102,7 +102,7 @@ namespace Docks
         /// <summary>Peint le verre dans sa fenêtre : à la création, et quand on change de style.</summary>
         void Build()
         {
-            target?.Dispose(); liquid?.Dispose(); target = null; liquid = null; visual = null; var was = laid; laid = null; wet = Settings.Current != null && live.Contains(this) && Live;
+            liquid?.Dispose(); target?.Dispose(); /*dans cet ordre : la fenêtre emporte ses images*/ target = null; liquid = null; visual = null; var was = laid; laid = null; wet = Settings.Current != null && live.Contains(this) && Live;
             if (wet)
                 try
                 {
@@ -145,6 +145,10 @@ namespace Docks
             shape.CornerRadius = new Vector2((float)radius);
         }
 
+        /// <summary>Le verre en plusieurs morceaux séparés, en pixels de la fenêtre ; rien pour un seul.</summary>
+        public void Split(Pebble[] l) { if (wet) liquid.Split(l); }
+        /// <summary>Vrai si ce verre sait se séparer.</summary>
+        public bool Splits => wet && liquid.Splits;
         public void SetOpacity(double o) { level = o; if (visual != null) visual.Opacity = (float)(o * Strength); }
 
         public void FadeIn(int ms)
@@ -175,7 +179,7 @@ namespace Docks
 
         public void Dispose()
         {
-            live.Remove(this); target?.Dispose(); liquid?.Dispose(); target = null; liquid = null; visual = null; wet = false; // une animation de sa fenêtre peut encore le placer
+            live.Remove(this); liquid?.Dispose(); target?.Dispose(); target = null; liquid = null; visual = null; wet = false; // une animation de sa fenêtre peut encore le placer
             Native.DestroyWindow(Hwnd);
         }
 
