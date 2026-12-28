@@ -74,7 +74,7 @@ namespace Docks
         // ------------------------------------------------------------------ Ce que les autres ouvrent
 
         static Thread thread; static Native.WinEventProc seen; static Dispatcher its; static dynamic shell;
-        static readonly HashSet<IntPtr> known = new HashSet<IntPtr>(); static readonly ConcurrentDictionary<IntPtr, bool> veiled = new ConcurrentDictionary<IntPtr, bool>(); static readonly HashSet<uint> early = new HashSet<uint>();
+        static readonly HashSet<IntPtr> known = new HashSet<IntPtr>(); static readonly ConcurrentDictionary<IntPtr, bool> veiled = new ConcurrentDictionary<IntPtr, bool>();
         static string spare; static int until;
         /// <summary>Le Finder n'a pas su ouvrir cette archive : l'Explorateur a le droit de la montrer.</summary>
         public static void Leave(string file) { spare = file; until = Environment.TickCount + 15000; Shell.Open(file); }
@@ -87,16 +87,16 @@ namespace Docks
             thread = new Thread(() =>
             {
                 seen = Seen; Native.EnumWindows((h, l) => { if (Native.Class(h) == "CabinetWClass") known.Add(h); return true; }, IntPtr.Zero); // celles d'avant restent
-                Native.SetWinEventHook(0x8002 /*montrée*/, 0x8002, IntPtr.Zero, seen, 0, 0, 0); Native.GetWindowThreadProcessId(Native.FindWindow("Progman", null), out var pid); Early(pid); Dispatcher.Run();
+                Native.SetWinEventHook(0x8000 /*créée, avant de se montrer*/, 0x8000, IntPtr.Zero, seen, 0, 0, 0); Native.SetWinEventHook(0x8002 /*montrée*/, 0x8002, IntPtr.Zero, seen, 0, 0, 0); Dispatcher.Run(); // chez toutes les applications : l'Explorateur se lance souvent dans un processus tout neuf
             }) { IsBackground = true, Name = "Explorateur", Priority = ThreadPriority.Highest /*il dort presque toujours, et doit cacher la fenêtre avant sa première image*/ };
             thread.SetApartmentState(ApartmentState.STA); thread.Start();
         }
-        /// <summary>Prévenu dès qu'une fenêtre est créée, avant qu'elle se montre : trop d'appels pour l'écouter chez toutes les applications.</summary>
-        static void Early(uint pid) { if (pid != 0 && early.Add(pid)) Native.SetWinEventHook(0x8000 /*créée*/, 0x8000, IntPtr.Zero, seen, pid, 0, 0); }
-        static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
+        static long labn, labt; static readonly DateTime lab0 = DateTime.Now;
+        static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time) { long t0 = Stopwatch.GetTimestamp(); Seen2(k, ev, h, obj, child, th, time); labt += Stopwatch.GetTimestamp() - t0; if (++labn % 1000 == 0) Log.Write($"LABO {labn} appels en {(DateTime.Now - lab0).TotalSeconds:0} s, {labt * 1000.0 / Stopwatch.Frequency:0.0} ms"); }
+        static void Seen2(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
         {
             if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
-            Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); Native.GetWindowThreadProcessId(h, out var pid); Early(pid); its.BeginInvoke(new Action(() => Follow(h)));
+            Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); its.BeginInvoke(new Action(() => Follow(h)));
         }
 
         /// <summary>Une fenêtre qu'il cache, le temps de la fermer : les docks n'en montrent pas l'icône.</summary>

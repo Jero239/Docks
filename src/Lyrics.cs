@@ -554,7 +554,7 @@ namespace Docks
         void Frame(object s, EventArgs e)
         {
             var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalMilliseconds; if (gap < (Depth == 0 && Singing ? 15 : 31)) return; drawn = t; if (track == null) return;
-            double by = Math.Min(.1, (t - turned).TotalSeconds); if (melt != null && by > .03 && (Depth == 0 || stir > TimeSpan.Zero)) { turned = t; double fast = Depth == 0 ? 1 : 3 * Math.Sin(Math.PI * Math.Min(1, stir.TotalSeconds)); stir = by < stir.TotalSeconds ? stir - TimeSpan.FromSeconds(by) : TimeSpan.Zero; melt.Time += by * fast; melt.Draw(); }
+            double by = Math.Min(.1, (t - turned).TotalSeconds); if (melt != null && by > (Depth == 0 ? .045 : .03) && (Depth == 0 || stir > TimeSpan.Zero)) { turned = t; double fast = Depth == 0 ? 1 : 3 * Math.Sin(Math.PI * Math.Min(1, stir.TotalSeconds)); stir = by < stir.TotalSeconds ? stir - TimeSpan.FromSeconds(by) : TimeSpan.Zero; melt.Time += by * fast; melt.Draw(); }
             Draw(head.Read(track).at + Shift);
         }
         /// <summary>Remplit les mots de la ligne chantée. Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>
