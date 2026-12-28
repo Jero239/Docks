@@ -104,11 +104,7 @@ namespace Docks
                 }
                 else
                 {
-                    byte[] png = null; BitmapSource img = null;
-                    if (d.GetDataPresent("PNG", false) && d.GetData("PNG", false) is MemoryStream m) try { png = m.ToArray(); img = Decode(png); } catch { img = null; }
-                    // Sans PNG, l'image de Windows n'a pas de transparence fiable : elle est rendue opaque.
-                    if (img == null && Clipboard.GetImage() is BitmapSource b) { img = new FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0); png = Encode(img); }
-                    if (img == null || png.Length > MaxItem) return;
+                    var (img, png) = Picture(d); if (img == null || png.Length > MaxItem) return;
                     double k = Math.Min(1, Math.Min(560.0 / img.PixelWidth, 240.0 / img.PixelHeight));
                     Add(new Clip { Kind = 'i', Text = $"Image {img.PixelWidth} × {img.PixelHeight}", Thumb = Encode(k < 1 ? new TransformedBitmap(img, new ScaleTransform(k, k)) : img) }, Pack(("PNG", png)));
                 }
@@ -208,6 +204,13 @@ namespace Docks
             return m.ToArray();
         }
         static byte[] Encode(BitmapSource s) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(s)); var m = new MemoryStream(); e.Save(m); return m.ToArray(); }
+        /// <summary>L'image du presse-papiers, et le même contenu en PNG ; null s'il n'y en a pas.</summary>
+        public static (BitmapSource img, byte[] png) Picture(IDataObject d)
+        {
+            if (d.GetDataPresent("PNG", false) && d.GetData("PNG", false) is MemoryStream m) try { var png = m.ToArray(); return (Decode(png), png); } catch { }
+            // Sans PNG, l'image de Windows n'a pas de transparence fiable : elle est rendue opaque.
+            if (!(Clipboard.GetImage() is BitmapSource b)) return (null, null); var img = new FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0); return (img, Encode(img));
+        }
         public static BitmapSource Decode(byte[] b) { var f = BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad); f.Freeze(); return f; }
         static bool Has(string format) => IsClipboardFormatAvailable(RegisterClipboardFormat(format));
 

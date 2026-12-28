@@ -67,13 +67,14 @@ namespace Docks
         {
             get
             {
-                var o = Liquid ? Settings.Current.LiquidOpacity : Settings.Current.Opacity;
-                return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Liquid ? Dark ? .3 : .52 /*juste assez pour que les symboles se lisent*/ : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
+                // Le Liquid Glass se règle tout seul : il est toujours comme il a été dessiné.
+                if (Liquid) return !Transparency ? 1 : Rich ? Dark ? .2 : .32 : Dark ? .3 : .52 /*juste assez pour que les symboles se lisent*/;
+                var o = Settings.Current.Opacity; return SystemParameters.HighContrast ? 1 : o >= 0 ? o : !Transparency ? 1 : Backdrop.Current == Backdrop.Mode.None ? .85 : .53;
             }
-            set { if (Liquid) Settings.Current.LiquidOpacity = value; else Settings.Current.Opacity = value; }
+            set => Settings.Current.Opacity = value;
         }
         public static bool Liquid => Settings.Current.Liquid && !SystemParameters.HighContrast;
-        public static double Blur { get => Liquid ? Settings.Current.LiquidSoft : Settings.Current.Blur; set { if (Liquid) Settings.Current.LiquidSoft = value; else Settings.Current.Blur = value; } }
+        public static double Blur { get => !Liquid ? Settings.Current.Blur : Rich ? .35 : .45; set => Settings.Current.Blur = value; }
         /// <summary>Le flou est peint par Windows ; il manque si les effets de transparence sont coupés ou sans carte graphique adaptée.</summary>
         public static bool CanBlur => Transparency && (Backdrop.Current != Backdrop.Mode.None || Backdrop.Live);
 

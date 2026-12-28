@@ -141,7 +141,7 @@ namespace Docks
             try
             {
                 var got = await Read(p); if (p != path || leaving) { got.stop?.Invoke(); return; }
-                stop?.Invoke(); stop = got.stop; name.Text = Bin.Called(p) ?? (Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p); name.Opacity = got.named ? 0 : 1; page.Child = got.view; Fit(got.size); got.start?.Invoke();
+                stop?.Invoke(); stop = got.stop; name.Text = Bin.Called(p) ?? (NotePics.Mine(p) ? "Image" : null) ?? (Path.GetFileName(p.TrimEnd('\\')) is string n && n != "" ? n : p); name.Opacity = got.named ? 0 : 1; page.Child = got.view; Fit(got.size); got.start?.Invoke();
             }
             catch (Exception e) { Log.Write("Coup d'œil sur " + p, e); if (hwnd == IntPtr.Zero) Glance.Close(); }
         }
@@ -206,7 +206,7 @@ namespace Docks
             var i = new Image { Source = img, Width = s.Width, Height = s.Height, Clip = new RectangleGeometry(new Rect(s), 9, 9), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); AutomationProperties.SetAutomationId(i, "glance-photo"); return i;
         }
         /// <summary>L'image dans le bon sens, lue à la taille utile : une photo de téléphone est souvent enregistrée couchée.</summary>
-        static BitmapSource Upright(string p, int most)
+        public static BitmapSource Upright(string p, int most)
         {
             int turn = 0, wide, high;
             using (var f = Reading(p))

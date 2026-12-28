@@ -31,7 +31,7 @@ namespace Docks
         /// <summary>Flou derrière le dock, de 0 à 1, indépendant de l'opacité.</summary>
         [DataMember] public double Blur = 1;
         /// <summary>Verre façon iOS, très clair, au bord lumineux ; avec sa propre opacité et son propre flou.</summary>
-        [DataMember] public bool Liquid; [DataMember] public double LiquidOpacity = -1, LiquidSoft = .45;
+        [DataMember] public bool Liquid;
         /// <summary>Les nouveaux blocs du panneau Paramètres déjà montrés.</summary>
         [DataMember] public int PanelNews;
         /// <summary>L'île en haut de l'écran pendant un appel.</summary>
@@ -137,7 +137,7 @@ namespace Docks
         [DataMember] public List<Favorite> HiddenApps;
 
         // Le désérialiseur n'exécute pas les initialiseurs : sans ceci, un champ absent vaudrait 0.
-        [OnDeserializing] void Defaults(StreamingContext c) { LiquidOpacity = -1; LiquidSoft = .45; ReplayShow = true; ReplaySeconds = 30; ReplayMods = 3; ReplayKey = 0x52; ToastTime = 8; FirstDay = 1; ShotTime = Stay; Times = true; MacFinder = Finds; Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
+        [OnDeserializing] void Defaults(StreamingContext c) { ReplayShow = true; ReplaySeconds = 30; ReplayMods = 3; ReplayKey = 0x52; ToastTime = 8; FirstDay = 1; ShotTime = Stay; Times = true; MacFinder = Finds; Loud = LightKeys = true; Badges = Glance = Mission = MacFolders = true; AppleStart = true; MainSize = 42; MainGap = 7; IconSize = 48; Zoom = 1.6; Reserve = true; ShowRunning = true; Opacity = -1; Blur = 1; WindowsToasts = 2; Captures = true; Clips = true; Peek = true; ClearTaskbar = true; Voicemeeter = true; VmOut = VmMic = -1; Plates = true; SearchMods = 1; SearchKey = 0x20; HotkeyMods = 3; HotkeyKey = 0x44; Monitor = ""; Hidden = new List<string>(); }
 
         public static readonly string File_ = System.IO.Path.Combine(Log.Dir, "settings.json"), Before = File_ + ".avant", Kept = System.IO.Path.Combine(Log.Dir, "settings.garde.json");
         public static Settings Current;
@@ -193,7 +193,6 @@ namespace Docks
             Current.ShotTime = Math.Min(600, Math.Max(5, Current.ShotTime));
             if (Current.FirstDay < 0 || Current.FirstDay > 6) Current.FirstDay = 1;
             Current.Zoom = Math.Min(2.2, Math.Max(1, Current.Zoom));
-            Current.LiquidOpacity = Current.LiquidOpacity < 0 ? -1 : Math.Min(1, Current.LiquidOpacity); Current.LiquidSoft = Math.Max(0, Math.Min(1, Current.LiquidSoft));
             Current.Opacity = Current.Opacity < 0 ? -1 : Math.Min(1, Current.Opacity);
             Current.Blur = Current.Blur < 0 ? 1 : Math.Min(1, Current.Blur); // la 1.2.0 écrivait -1 pour « suit l'opacité »
             Current.Muted = Current.Muted ?? new List<string>(); Current.LowDisks = Current.LowDisks ?? new List<string>();
