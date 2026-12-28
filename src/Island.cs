@@ -80,7 +80,11 @@ namespace Docks
             Got(first, o.Who, o.Kept);
         }
         /// <summary>Des fichiers sont là.</summary>
-        public static void Got(string path, string from, int many) { if (DockWindow.Here?.InPlay != false) return; got = (path, from, many); until = DateTime.UtcNow.AddSeconds(7); Sync(true); }
+        public static void Got(string path, string from, int many)
+        {
+            var past = path == null ? null : History.Add(Toast.Badge("\uE896", "Accent"), many == 1 ? Path.GetFileName(path) : many + " fichiers", "Dans " + Path.GetFileName(Path.GetDirectoryName(path)), () => Explorer.Show(path), from, null);
+            if (DockWindow.Here?.InPlay != false) return; if (past != null) History.See(past); got = (path, from, many); until = DateTime.UtcNow.AddSeconds(7); Sync(true);
+        }
         public static void Playing(bool on) { if (on && offer != null && offer.Answer == null) { offer.Reply("jeu"); offer = null; } Sync(); }
 
         static void Sync(bool again = false)
@@ -94,7 +98,7 @@ namespace Docks
         Island()
         {
             Title = "Île"; AutomationProperties.SetAutomationId(this, "island"); WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false; ShowActivated = false; Width = Wide; Height = Deep; SetResourceReference(FontFamilyProperty, "Font");
-            pill.Width = Small; pill.Height = Small; Content = new Grid { Children = { pill } }; pill.MouseEnter += (s, e) => Draw(); pill.MouseLeave += (s, e) => { if (got != null) until = DateTime.UtcNow.AddSeconds(3); Draw(); };
+            pill.Width = Small; pill.Height = Small; Content = new Grid { Children = { pill } }; pill.MouseEnter += (s, e) => Sync(); pill.MouseLeave += (s, e) => { if (got != null) until = DateTime.UtcNow.AddSeconds(3); Sync(); }; // en repartant, il n'y a peut-être plus rien à montrer
             hwnd = new WindowInteropHelper(this).EnsureHandle(); Native.SetWindowLong(hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
             Place(); Show(); Place(); Closed += (s, e) => { if (open == this) open = null; };
         }
