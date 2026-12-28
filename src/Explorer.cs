@@ -79,13 +79,14 @@ namespace Docks
         /// <summary>Le Finder n'a pas su ouvrir cette archive : l'Explorateur a le droit de la montrer.</summary>
         public static void Leave(string file) { spare = file; until = Environment.TickCount + 15000; Shell.Open(file); }
 
-        /// <summary>Guette les fenêtres de l'Explorateur, sur un fil à part : elles sont cachées avant d'être vues.</summary>
+        /// <summary>Guette les fenêtres de l'Explorateur, sur un fil à part : elles sont cachées avant d'être vues. Un autre fil les interroge : leur réponse peut tarder, et ferait rater la suivante.</summary>
         public static void Watch()
         {
             if (!On || thread != null) return;
+            var ready = new ManualResetEventSlim(); var asks = new Thread(() => { its = Dispatcher.CurrentDispatcher; ready.Set(); Dispatcher.Run(); }) { IsBackground = true, Name = "Explorateur, questions" }; asks.SetApartmentState(ApartmentState.STA); asks.Start(); ready.Wait();
             thread = new Thread(() =>
             {
-                its = Dispatcher.CurrentDispatcher; seen = Seen; Native.EnumWindows((h, l) => { if (Native.Class(h) == "CabinetWClass") known.Add(h); return true; }, IntPtr.Zero); // celles d'avant restent
+                seen = Seen; Native.EnumWindows((h, l) => { if (Native.Class(h) == "CabinetWClass") known.Add(h); return true; }, IntPtr.Zero); // celles d'avant restent
                 Native.SetWinEventHook(0x8002 /*montrée*/, 0x8002, IntPtr.Zero, seen, 0, 0, 0); Native.GetWindowThreadProcessId(Native.FindWindow("Progman", null), out var pid); Early(pid); Dispatcher.Run();
             }) { IsBackground = true, Name = "Explorateur", Priority = ThreadPriority.Highest /*il dort presque toujours, et doit cacher la fenêtre avant sa première image*/ };
             thread.SetApartmentState(ApartmentState.STA); thread.Start();
@@ -94,7 +95,7 @@ namespace Docks
         static void Early(uint pid) { if (pid != 0 && early.Add(pid)) Native.SetWinEventHook(0x8000 /*créée*/, 0x8000, IntPtr.Zero, seen, pid, 0, 0); }
         static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
         {
-            if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
+            if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; Log.Write($"LABO {(ev == 0x8000 ? "créée" : "montrée")} {h} su après {unchecked(Environment.TickCount - (int)time)} ms"); if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
             Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); Native.GetWindowThreadProcessId(h, out var pid); Early(pid); its.BeginInvoke(new Action(() => Follow(h)));
         }
 
