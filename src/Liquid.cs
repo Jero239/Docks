@@ -32,19 +32,22 @@ namespace Docks
         double scale = 1, blur = -1, amount; RECT area; IntPtr[] own = new IntPtr[0], others = new IntPtr[0], without; Vector4 laid = new Vector4(-1); float round_;
         /// <summary>Tout le verre, sans découpe : elle se fait autour.</summary>
         public readonly ContainerVisual Root;
+        /// <summary>Les reflets et la vraie déviation. En attendant leur première image, ou si la carte graphique les refuse, les neuf morceaux.</summary>
+        Prism prism; readonly ContainerVisual plain; readonly SpriteVisual cover; readonly string tone; bool running;
 
         /// <summary>
         /// Un morceau du verre : le milieu, un côté ou un coin. Windows refait le flou pour chaque morceau qui s'en sert, à chaque image : il y en a donc peu, et chacun ne floute que sa part de l'écran.
         /// </summary>
         sealed class Part { public CompositionVisualSurface Seen, Soft; public SpriteVisual Blurred, Face; public CompositionSurfaceBrush Raw, Brush; }
 
-        public Liquid(IntPtr hwnd)
+        public Liquid(IntPtr hwnd, string tone)
         {
-            this.hwnd = hwnd; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
+            this.hwnd = hwnd; this.tone = tone; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); plain = c.CreateContainerVisual(); Root.Children.InsertAtTop(plain); cover = c.CreateSpriteVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
             for (int i = 0; i < parts.Length; i++)
             {
-                var p = parts[i] = new Part { Seen = c.CreateVisualSurface(), Soft = c.CreateVisualSurface(), Blurred = c.CreateSpriteVisual(), Face = c.CreateSpriteVisual() }; p.Seen.SourceVisual = sharp; p.Raw = Plain(p.Seen); p.Soft.SourceVisual = p.Blurred; p.Face.Brush = p.Brush = Plain(p.Soft); Root.Children.InsertAtTop(p.Face);
+                var p = parts[i] = new Part { Seen = c.CreateVisualSurface(), Soft = c.CreateVisualSurface(), Blurred = c.CreateSpriteVisual(), Face = c.CreateSpriteVisual() }; p.Seen.SourceVisual = sharp; p.Raw = Plain(p.Seen); p.Soft.SourceVisual = p.Blurred; p.Face.Brush = p.Brush = Plain(p.Soft); plain.Children.InsertAtTop(p.Face);
             }
+            plain.Children.InsertAtTop(cover); if (Prism.On) try { prism = new Prism(c, sharp, () => plain.IsVisible = false); Root.Children.InsertAtTop(prism.Face); } catch (Exception e) { Log.Write("Reflets du verre", e); prism = null; }
         }
         static CompositionSurfaceBrush Plain(CompositionVisualSurface s) { var b = compositor.CreateSurfaceBrush(s); b.Stretch = CompositionStretch.None; b.HorizontalAlignmentRatio = b.VerticalAlignmentRatio = 0; return b; }
 
@@ -69,8 +72,15 @@ namespace Docks
             }
             // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
             var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
-            sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true;
+            cover.Size = new Vector2(r.Right - r.Left, r.Bottom - r.Top); if (prism == null) { sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true; }
+            try { prism.Size(r.Right - r.Left, r.Bottom - r.Top, pad, new POINT { X = r.Left, Y = r.Top }); if (running) Run(true); } catch (Exception e) { NoPrism(e); } return true;
         }
+        /// <summary>À l'écran ou non : caché, il ne demande plus rien à la carte graphique.</summary>
+        public void Run(bool on)
+        {
+            running = on; if (on) Behind.Add(this); else Behind.Remove(this); if (prism == null) return; if (!on) plain.IsVisible = true; try { prism.Run(on); } catch (Exception e) { NoPrism(e); }
+        }
+        void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; }
         readonly object gate = new object(); RECT whole; int print;
         bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
         /// <summary>Windows a déjà donné son image une fois.</summary>
@@ -105,7 +115,13 @@ namespace Docks
         int Pad => (int)Math.Ceiling(24 * scale); Visual wall, windows;
 
         /// <summary>Le flou, de 0 à 1. Un grand verre est plus épais, donc plus flou : on y lit du texte.</summary>
-        public void Blur(double v) { amount = v; Soften(); }
+        public void Blur(double v) { amount = v; Soften(); Colour(); }
+        /// <summary>La teinte est dans le verre, sous la lumière du bord.</summary>
+        void Colour()
+        {
+            if (prism != null && !Prism.On) NoPrism(null); var t = Theme.Tone(tone); if (t != painted) { painted = t; var old = cover.Brush; cover.Brush = Compositor.CreateColorBrush(Windows.UI.Color.FromArgb(t.A, t.R, t.G, t.B)); old?.Dispose(); } prism?.Look(blur, scale, Theme.Dark, t);
+        }
+        System.Windows.Media.Color painted;
         bool dark; static readonly CompositionEffectFactory[] made = new CompositionEffectFactory[2];
         void Soften()
         {
@@ -113,14 +129,17 @@ namespace Docks
             // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
             bool fresh = parts[0].Blurred.Brush == null || dark != Theme.Dark; dark = Theme.Dark; blur = dev;
             foreach (var p in parts) { if (fresh) { var old = p.Blurred.Brush; p.Blurred.Brush = Softened(p.Raw, dark); old?.Dispose(); } p.Blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev); }
-            if (laid.Z > 0) Cut();
+            if (laid.Z > 0) Cut(); Colour();
         }
 
         /// <summary>La forme du verre, en pixels, dans la fenêtre.</summary>
         public void Shape(double x, double y, double w, double h, double radius)
         {
-            var now = new Vector4((float)x, (float)y, (float)w, (float)h); if (now == laid && round_ == (float)radius) return; laid = now; round_ = (float)radius; if (w < 2 || h < 2) return; double was = blur; Soften(); if (was == blur) Cut();
+            var now = new Vector4((float)x, (float)y, (float)w, (float)h); if (now == laid && round_ == (float)radius) return; laid = now; round_ = (float)radius; if (w < 2 || h < 2) return; double was = blur; Soften(); if (was == blur) Cut(); if (stones == null) prism?.Shape(new[] { new Pebble { X = now.X, Y = now.Y, W = now.Z, H = now.W, R = round_ } });
         }
+        /// <summary>Plusieurs morceaux de verre au lieu d'un seul ; rien pour revenir au grand.</summary>
+        public bool Split(Pebble[] l) { stones = l; if (prism == null) return false; prism.Shape(l ?? new[] { new Pebble { X = laid.X, Y = laid.Y, W = laid.Z, H = laid.W, R = round_ } }); return true; }
+        Pebble[] stones;
         /// <summary>
         /// Découpe le verre en neuf : le milieu, tel quel ; les côtés et les coins, aussi larges que l'arrondi, où l'image est étirée vers le bord. Les coins s'étirent depuis le centre de leur arrondi : tout se raccorde.
         /// </summary>
@@ -140,7 +159,7 @@ namespace Docks
             (float at, float size, float from, float squeeze) Side(float[] l, int n) { float s = n == 1 ? 1 : (float)k; return (l[n], l[n + 1] - l[n], n == 0 ? l[1] + (l[0] - l[1]) * s : l[n], s); }
         }
 
-        public void Dispose() { Behind.Remove(this); lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); foreach (var p in parts) { p.Blurred.Dispose(); p.Seen.Dispose(); p.Soft.Dispose(); } }
+        public void Dispose() { Behind.Remove(this); prism?.Dispose(); prism = null; lock (gate) { if (thumb != IntPtr.Zero) DwmUnregisterThumbnail(thumb); thumb = IntPtr.Zero; } Root.Dispose(); sharp.Dispose(); foreach (var p in parts) { p.Blurred.Dispose(); p.Seen.Dispose(); p.Soft.Dispose(); } }
 
         // ---- Flou et couleurs plus vives : des effets de Direct2D, décrits à la main. En sombre, ce qui est clair derrière s'assombrit, pour que le texte blanc se lise.
         static CompositionBrush Softened(CompositionBrush of, bool dark)

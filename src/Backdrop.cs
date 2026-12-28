@@ -72,13 +72,14 @@ namespace Docks
         double Strength => wet || Settings.Current == null ? 1 : Theme.Liquid ? Math.Min(1, 2 * Theme.Blur) : Theme.Blur;
         public static void Follow() { foreach (var b in live.ToArray()) { if (b.wet != Live) { b.Build(); b.Show(b.asked, b.forced); /*sans flou ordinaire, il était resté caché*/ } if (b.wet) b.liquid.Blur(Theme.Blur); b.SetOpacity(b.level); } }
 
+        /// <param name="tone">Sa teinte, une de celles de <see cref="Theme.Tone"/>.</param>
         /// <param name="under">Fenêtre ordinaire sous laquelle le verre reste ; sinon il est au premier plan, comme le dock.</param>
-        public Backdrop(IntPtr under = default) : this(Current)
+        public Backdrop(IntPtr under = default, string tone = "PanelTint") : this(Current)
         {
-            this.under = under; live.Add(this); if (Live) Build(); SetOpacity(1);
+            this.under = under; this.tone = tone; live.Add(this); if (Live) Build(); SetOpacity(1);
             if (under != IntPtr.Zero) Native.SetWindowPos(Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 2 /*NOMOVE*/);
         }
-        readonly IntPtr under;
+        readonly IntPtr under; readonly string tone;
         /// <summary>Reste toujours au-dessus de cet autre verre, qui suit donc le même premier plan.</summary>
         public void Over(Backdrop other) => Native.SetWindowLongPtr(Hwnd, -8 /*GWLP_HWNDPARENT*/, other.Hwnd);
 
@@ -107,9 +108,9 @@ namespace Docks
                 {
                     var c = Liquid.Compositor; Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
                     ((ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(Hwnd, false, out var at); target = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at);
-                    liquid = new Liquid(Hwnd); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) Behind.Add(liquid); return;
+                    liquid = new Liquid(Hwnd, tone); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) liquid.Run(true); return;
                 }
-                catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; }
+                catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; Application.Current?.Dispatcher.BeginInvoke(new Action(Theme.Glass)); }
             if (mode == Mode.None) { laid = was; return; } // la fenêtre reste cachée, elle sert seulement de propriétaire
             if (mode == Mode.Tight) Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED);
             try
@@ -168,7 +169,7 @@ namespace Docks
         {
             asked = on; forced = force; if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
             bool visible = on && visual != null && (force || Theme.Transparency);
-            if (wet) { if (visible) Behind.Add(liquid); else Behind.Remove(liquid); } shown = visible;
+            if (wet) liquid.Run(visible); shown = visible;
             Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
         }
 

@@ -115,7 +115,7 @@ namespace Docks
     class Viewer : Window
     {
         const double Head = 46, Side = 10;
-        readonly WinForms.Screen screen; readonly Backdrop drop = new Backdrop(); readonly Border page = new Border { Margin = new Thickness(Side, 0, Side, Side) }, inner; readonly TextBlock name = Ui.Text("", 13, true);
+        readonly WinForms.Screen screen; readonly Backdrop drop = new Backdrop(tone: "PageTint"); readonly Border page = new Border { Margin = new Thickness(Side, 0, Side, Side) }, inner; readonly TextBlock name = Ui.Text("", 13, true);
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         IntPtr hwnd; double k = 1; string path; bool leaving; readonly Moves moves; Action stop;
 

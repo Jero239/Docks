@@ -81,15 +81,18 @@ namespace Docks
         {
             // Même opacité partout. Là où il y a du texte, un minimum pour qu'il se lise : plus le flou est fort, plus ça peut être transparent.
             double o = Opacity, least = !CanBlur ? .7 : Liquid ? .6 - .25 * Blur : .7 - .25 * Blur;
-            // Jamais tout à fait nul : Windows laisserait passer les clics entre les cases.
-            Set("Tint", $"#{Math.Max(1, (int)(o * 255)):X2}" + (Dark ? "1C1C1E" : "ECECF1"));
-            Set("PageTint", $"#{(int)(Math.Max(CanBlur ? .82 - .2 * Blur : .93, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9")); // une grande page, faite pour être lue
+            Tinted("Tint", o, Dark ? "1C1C1E" : "ECECF1"); Tinted("PageTint", Math.Max(CanBlur ? .82 - .2 * Blur : .93, o) /*une grande page, faite pour être lue*/, Dark ? "1C1C1E" : "F6F6F9"); Tinted("PanelTint", Math.Max(least, o), Dark ? "1C1C1E" : "F6F6F9");
             // Le trait du bord : partout pareil, ou une lumière qui en fait le tour.
             Set("StrokeIn", Dark ? "#38FFFFFF" : "#99FFFFFF"); // une surface posée dans le verre : jamais le bord lumineux
             if (Liquid) { var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; foreach (var (at, a) in new[] { (0.0, 190), (.2, 80), (.5, Dark ? 30 : 70), (.8, 65), (1.0, 150) }) b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a, 255, 255, 255), at)); b.Freeze(); Application.Current.Resources["Stroke"] = b; Set("StrokeOuter", Dark ? "#59000000" : "#24000000"); }
             else { Set("Stroke", Dark ? "#38FFFFFF" : "#99FFFFFF"); Set("StrokeOuter", Dark ? "#80000000" : "#2E000000"); }
-            Set("PanelTint", $"#{(int)(Math.Max(least, o) * 255):X2}" + (Dark ? "1C1C1E" : "F6F6F9"));
+            if (Backdrop.Live && Prism.On) { Set("Stroke", Dark ? "#0AFFFFFF" : "#14FFFFFF"); Set("StrokeOuter", Dark ? "#40000000" : "#1A000000"); } // le verre dessine son propre bord, avec sa lumière
         }
+
+        /// <summary>La teinte d'un verre. Le Liquid Glass la porte en lui, sous sa lumière ; sinon c'est le fond de la fenêtre. Jamais tout à fait nulle : Windows laisserait passer les clics entre les cases.</summary>
+        static void Tinted(string k, double o, string rgb) { tones[k] = (Color)ColorConverter.ConvertFromString($"#{(int)(o * 255):X2}{rgb}"); Set(k, $"#{(Backdrop.Live ? 1 : Math.Max(1, (int)(o * 255))):X2}{rgb}"); }
+        static readonly System.Collections.Generic.Dictionary<string, Color> tones = new System.Collections.Generic.Dictionary<string, Color>();
+        public static Color Tone(string k) => tones.TryGetValue(k, out var c) ? c : Colors.Transparent;
 
         static void Set(string k, string c)
         {

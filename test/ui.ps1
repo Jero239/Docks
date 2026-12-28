@@ -2040,6 +2040,20 @@ if ([Bulle]::Brancher()) {
 } else { 'Pas de tactile sur cette machine' }
 }
 
+if ($Partie -eq 26) {
+# Les reflets du Liquid Glass : calculés par la carte graphique (ici, par le processeur), à partir de ce qui est vraiment derrière.
+$bmp = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.Clear([Drawing.Color]::FromArgb(3, 28, 38))
+0..15 | % { $i = $_; $r = New-Object Drawing.Drawing2D.GraphicsPath; $x = -500 + $i * 190; $r.AddBezier($x, 1080, $x + 40, 700, $x + 420, 420, $x + 380, 0); $r.AddLine($x + 380, 0, $x + 490, 0); $r.AddBezier($x + 490, 0, $x + 560, 420, $x + 150, 760, $x + 110, 1080); $r.CloseFigure(); $u = if ($i % 4 -eq 3) { [Drawing.Color]::FromArgb(255, 170, 90) } elseif ($i % 2) { [Drawing.Color]::FromArgb(40, 130, 160) } else { [Drawing.Color]::FromArgb(205, 238, 250) }; $l = New-Object Drawing.Drawing2D.LinearGradientBrush (New-Object Drawing.Point 0, 0), (New-Object Drawing.Point 0, 1080), $u, ([Drawing.Color]::FromArgb(8, 60, 80)); $g.FillPath($l, $r) }
+$g.Dispose(); $wp = "$env:TEMP\plumes.bmp"; $bmp.Save($wp, [Drawing.Imaging.ImageFormat]::Bmp); $bmp.Dispose(); [U]::SystemParametersInfo(20, 0, $wp, 3) | Out-Null; Start-Sleep 2; Outside
+function Journal { if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 | ? { $_ -match 'Reflets|Liquid' } } }
+Ouvrir 'look'; Click-Row 'Style du verre : Liquid Glass'; Start-Sleep 5; Shot 'SCA-reglages'; Fermer; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 8; Journal; Shot 'SCB-docks'
+Check 'les reflets marchent' (-not (Journal))
+$z = (Tile 'settings').Current.BoundingRectangle; [U]::SetCursorPos([int]$z.X - 60, [int]$z.Y) | Out-Null; Start-Sleep 2; Shot 'SCC-souris-pres'; [U]::SetCursorPos(300, 500) | Out-Null
+Click-Tile 'settings'; Start-Sleep 3; Shot 'SCD-panneau'; Click-Tile 'cc-dark'; Start-Sleep 4; Shot 'SCE-panneau-autre'; Outside; Start-Sleep 1; Shot 'SCF-docks-autre'; Keys 0x5B; Attendre 'le menu Démarrer' { (Applis).Count -gt 5 }; Start-Sleep 3; Shot 'SCG-demarrer-autre'; Keys 0x1B; Start-Sleep 1; Click-Tile 'settings'; Start-Sleep 1; Click-Tile 'cc-dark'; Start-Sleep 3; Outside
+Keys 0x5B; Start-Sleep 4; Shot 'SCH-demarrer'; Keys 0x1B; Start-Sleep 1; Keys 0x12 0x20; Start-Sleep 2; Shot 'SCI-recherche'; Keys 0x1B; Start-Sleep 2
+[U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 5; Pese 'verre au repos' 10; Journal
+}
+
 if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 45; Pese 'dock au repos' 20; Start-Sleep 30; Pese 'plus tard' 20 }
 Check 'le dock tourne toujours' (-not $p.HasExited)
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue

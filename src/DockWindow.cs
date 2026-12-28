@@ -69,7 +69,7 @@ namespace Docks
             Title = "Docks"; WindowStyle = WindowStyle.None; Thin.Dress(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font");
-            main = new Bar(new Backdrop());
+            main = new Bar(new Backdrop(tone: "Tint"));
             bubble.SetResourceReference(Border.BackgroundProperty, "Bubble"); bubble.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
             bubbleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); bubble.Child = bubbleText;
             canvas.Children.Add(hotEdge);

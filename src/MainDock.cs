@@ -292,7 +292,7 @@ namespace Docks
         double Pad => Margin_(size); static double Edge => S.MainGap; double Radius => Math.Min(20, Math.Round(Thick * .36));
         static Settings S => Settings.Current;
         public readonly string Device; readonly DockWindow dock;
-        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(), side = new Backdrop(); public readonly List<Tile> tiles = new List<Tile>();
+        readonly Canvas canvas = new Canvas(); readonly Backdrop drop = new Backdrop(tone: "Tint"), side = new Backdrop(tone: "Tint"); public readonly List<Tile> tiles = new List<Tile>();
         /// <summary>Un verre du dock : celui des applications au milieu, celui de l'heure dans le coin.</summary>
         class Plate { public readonly Border Glass = new Lens { BorderThickness = new Thickness(1) }, Rim = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false }; public readonly Rectangle Low = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) }; public Backdrop Blur; public double X, W; }
         readonly Plate middle, corner;

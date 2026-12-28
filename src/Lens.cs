@@ -29,7 +29,8 @@ namespace Docks
 
         protected override void OnRender(DrawingContext d)
         {
-            base.OnRender(d); if (!Theme.Liquid) return; var pens = Theme.Dark ? light : dim; double r = CornerRadius.TopLeft;
+            base.OnRender(d); if (!Theme.Liquid || Backdrop.Live && Prism.On) return; // le verre porte déjà sa propre lumière
+            var pens = Theme.Dark ? light : dim; double r = CornerRadius.TopLeft;
             int n = Backdrop.Live ? 2 : Bands; if (n < Bands) pens = Theme.Dark ? thinLight : thinDim; // le vrai verre se voit déjà à la façon dont il courbe l'image : un reflet suffit
             for (int i = 0; i < n; i++)
             {
