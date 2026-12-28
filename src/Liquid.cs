@@ -19,7 +19,7 @@ namespace Docks
 
         static IntPtr device; static Compositor compositor;
         /// <summary>Le compositeur capable de lire l'image du bureau ; nul si cette version de Windows ne le permet pas.</summary>
-        public static Compositor Compositor { get { if (!tried) { tried = true; try { Make(); } catch (Exception) { compositor = null; device = IntPtr.Zero; } } return compositor; } }
+        public static Compositor Compositor { get { if (!tried) { tried = true; try { Make(); } catch (Exception e) { compositor = null; device = IntPtr.Zero; Log.Write("Liquid Glass impossible", e); } Log.Write($"Docks {typeof(Liquid).Assembly.GetName().Version.ToString(3)}, Liquid Glass : {(compositor == null ? "remplacé par un flou simple" : Prism.On ? "complet, avec ses reflets" : "sans reflets")}"); } return compositor; } }
         static bool tried;
         static void Make()
         {
