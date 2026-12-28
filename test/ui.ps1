@@ -2069,6 +2069,19 @@ Keys 0x5B; Start-Sleep 4; Shot 'SCH-demarrer'; Keys 0x1B; Start-Sleep 1; Keys 0x
 [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 5; Pese 'verre au repos' 10; Journal
 }
 
+if ($Partie -eq 28) {
+# Le Liquid Glass tel que l'utilisateur le règle : peu opaque, peu flou, icônes transparentes, dock du bas. Le verre ne doit montrer que ce qui est derrière, jamais le dock lui-même.
+function Relance($plus) { Stop-Process $p; Start-Sleep 1; $f = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($k in $plus.Keys) { $j | Add-Member $k $plus[$k] -Force }; [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 20)); $script:p = Start-Process $Exe -PassThru; Start-Sleep 10; $script:c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $script:p.Id }
+function Loupe($nom, $x, $y, $l, $h, $z) { $u = New-Object Drawing.Bitmap $l, $h; $g = [Drawing.Graphics]::FromImage($u); $g.CopyFromScreen($x, $y, 0, 0, $u.Size); $g.Dispose(); $q = New-Object Drawing.Bitmap ($l * $z), ($h * $z); $g = [Drawing.Graphics]::FromImage($q); $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'Half'; $g.DrawImage($u, 0, 0, $l * $z, $h * $z); $g.Dispose(); $q.Save("$((Resolve-Path $Out).Path)\$nom.png"); $u }
+function Fond($c) { Set-Content "$env:TEMP\fond.ps1" ('Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form -Property @{ Text = "Fond"; FormBorderStyle = "None"; StartPosition = "Manual"; Location = "0,1"; Size = "1920,1078"; BackColor = "' + $c + '" }; if ("' + $c + '" -eq "White") { } else { $f.Add_Paint({ param($s, $e) for ($y = 0; $y -lt 1078; $y += 22) { $e.Graphics.DrawString(("static void Main(string[] args) { var liste = new List<int>(); foreach (var x in liste) Console.WriteLine(x); } " * 3), (New-Object Drawing.Font "Consolas", 10), [Drawing.Brushes]::IndianRed, 4, $y) } }) }; $f.Add_Shown({ $f.Activate() }); [Windows.Forms.Application]::Run($f)') -Encoding UTF8; $script:fond = Start-Process powershell -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "$env:TEMP\fond.ps1" -PassThru; Start-Sleep 6; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 2 }
+function Rendre { Stop-Process $script:fond; Start-Sleep 2 }
+function Vues($nom) { Shot "V$nom"; $m = (Tile 'main-start').Current.BoundingRectangle; $script:bas = Loupe "V$nom-bas" ([int]$m.X - 20) 1000 420 80 4; $o = (Tile 'main-time').Current.BoundingRectangle; $null = Loupe "V$nom-heure" ([int]$o.X - 130) 1000 ([Math]::Min(340, 1920 - [int]$o.X + 130)) 80 4; $s = (Tile 'settings').Current.BoundingRectangle; $null = Loupe "V$nom-droite" 1840 ([int]$s.Y - 330) 80 400 3 }
+$env:DOCKS_VERRE = '1'; Relance @{ MainDocks = $true; Liquid = $true; LiquidOpacity = .15; LiquidSoft = .29; Tint = 'verre' }; Outside
+Vues 'fond'; Fond 'White'; Vues 'blanc'; Rendre; Fond '#1E1E1E'; Vues 'code'; Click-Tile 'settings'; Start-Sleep 3; Shot 'Vpanneau-code'; Outside; Rendre
+Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 | ? { $_ -match 'Verre .* voit' } | Select-Object -Last 14
+Ouvrir 'look'; Shot 'Vreglages'; Fermer
+}
+
 if ($Partie -eq 27) {
 # Le partage avec le téléphone et l'île. Le téléphone, ici, c'est curl.
 function Attendre($quoi, $test, $s = 15) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt $s) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }

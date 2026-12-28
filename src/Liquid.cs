@@ -82,7 +82,12 @@ namespace Docks
         }
         void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; }
         readonly object gate = new object(); RECT whole; int print;
-        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
+        void Tell() // sert aux essais
+        {
+            var t = string.Join(" | ", Behind.Windows().Where(w => w.r.Left < area.Right && w.r.Right > area.Left && w.r.Top < area.Bottom && w.r.Bottom > area.Top).Select(w => $"{(Array.IndexOf(without, w.h) < 0 ? "+" : "-")}{(long)w.h:X} {Native.Class(w.h)} « {Native.Text(w.h)} » {w.r.Left},{w.r.Top},{w.r.Right},{w.r.Bottom} de {(long)Native.GetWindow(w.h, 4):X}")); if (t != told) Log.Write($"Verre {(long)hwnd:X} voit : {told = t}");
+        }
+        string told; static readonly bool telling = Environment.GetEnvironmentVariable("DOCKS_VERRE") == "1";
+        bool Ask() { if (telling) Tell(); var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
         /// <summary>Windows a déjà donné son image une fois.</summary>
         public static bool Worked { get; private set; }
         /// <summary>Redemande l'image si une fenêtre a bougé derrière ce verre. Appelé par un autre fil.</summary>
