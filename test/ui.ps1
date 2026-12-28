@@ -401,7 +401,7 @@ $c = Center (Tile 'fav:shell:AppsFolder\Docks.Finder'); Drag ([int]$c[0]) ([int]
 # Une appli retirée ne revient pas, même ouverte
 function Runs { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, [Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.AutomationId -like 'run:*') { $e.Current.AutomationId } } } }
 function Drag-Out($id) { $c = Center (Tile $id); Drag ([int]$c[0]) ([int]$c[1]) ([int]$c[0] - 200) ([int]$c[1]) }
-Start-Process explorer.exe $env:WINDIR; Start-Sleep 5; "Applis ouvertes affichées : $((Runs) -join ', ')"
+Start-Process explorer.exe $env:WINDIR; $t0 = Get-Date; while (@(Win 'files').Count -eq 0 -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 300 }; Start-Sleep 5; "Applis ouvertes affichées : $((Runs) -join ', ') ; Finder : $(@(Win 'files').Count)"
 Check 'Finder retiré et ouvert : pas affiché' (@(Win 'files').Count -eq 1 -and -not ((Runs) -match 'explorer|Finder')); Click-Tile 'files-close'; Start-Sleep 1
 $np = @(Runs) -match 'notepad' | Select-Object -First 1; Check 'le Bloc-notes ouvert est affiché' ([bool]$np)
 Drag-Out $np; Start-Sleep 5; Check 'Bloc-notes retiré en glissant' (-not ((Runs) -match 'notepad')); Check 'le Bloc-notes tourne toujours' ([bool](Get-Process notepad -ErrorAction SilentlyContinue))
@@ -1113,8 +1113,9 @@ foreach ($sujet in $themes) {
     # Premier jour de la semaine : lundi, sinon celui qu'on choisit, dans tous les calendriers
     function Jours { @(@(Win 'desk-calendar')[0].FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Text))) | % { $_.Current.Name }) }
     function Semaine($quoi, $lettres, $rang) { $m = (Get-Date -Day 1).Date; $d = $m.AddDays(-(([int]$m.DayOfWeek - $rang + 7) % 7)).Day; Attendre $quoi { $n = Jours; $i = (@($n | ? { $_ -match '^[LMJVSD]$' }) -join ''); $q = @($n | ? { $_ -match '^\d+$' })[0..41]; $i.StartsWith($lettres) -and "$d" -in $q[0], $q[1] }; "Jours : $((Jours) -join ' ')" }
-    Semaine 'la semaine commence le lundi' 'LMMJVSD' 1; Ouvrir 'look'; Click-Row 'Premier jour de la semaine : Dim'; Start-Sleep 1; Shot 'SG1-premier-jour'; Fermer; Keys 0x5B 0x4D; Start-Sleep 2; Semaine 'puis le dimanche' 'DLMMJVS' 0; Shot 'SG1-dimanche'
-    Click-Tile 'clock'; Start-Sleep 1; Shot 'SG1-calendrier'; Outside; Ouvrir 'look'; Click-Row 'Premier jour de la semaine : Lun'; Fermer; Keys 0x5B 0x4D; Start-Sleep 1
+    function Premier($j) { foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, $t1)) { if ($e.Current.Name -eq "Premier jour de la semaine : $j") { $e.SetFocus(); Start-Sleep 1 <# tout en bas de la page : la faire défiler #> } } }; Click-Row "Premier jour de la semaine : $j" }
+    Semaine 'la semaine commence le lundi' 'LMMJVSD' 1; Ouvrir 'look'; Premier 'Dim'; Start-Sleep 1; Shot 'SG1-premier-jour'; Fermer; Keys 0x5B 0x4D; Start-Sleep 2; Semaine 'puis le dimanche' 'DLMMJVS' 0; Shot 'SG1-dimanche'
+    Click-Tile 'clock'; Start-Sleep 1; Shot 'SG1-calendrier'; Outside; Ouvrir 'look'; Premier 'Lun'; Fermer; Keys 0x5B 0x4D; Start-Sleep 1
   }
   if ($sujet -eq 'Commandes') {
     foreach ($k in '7', '×', '8', '=') { Bouton 'calc' "Touche $k"; "Touche $k : $(@(foreach ($w in $A::RootElement.FindAll($T::Children, $c1)) { foreach ($e in $w.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'calc-show'))) { "$($w.Current.AutomationId)=$($e.Current.Name)" } }) -join ', ')" }; "Calculatrice : $(Texte 'calc-show')"; Check 'la calculatrice compte' ((Texte 'calc-show') -eq '56'); Bouton 'quick' 'Garder l''écran allumé'; Check 'un bouton rapide agit' ((State 'quick-awake') -eq 'activé'); Bouton 'quick' 'Garder l''écran allumé'
