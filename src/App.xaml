@@ -259,10 +259,9 @@
       <Setter Property="Background" Value="{DynamicResource Fill}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Height" Value="30"/>
-      <Setter Property="Padding" Value="8,0"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
         <Grid>
-          <d:Capsule Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/></d:Capsule>
+          <d:Capsule Background="{TemplateBinding Background}" BorderThickness="2" BorderBrush="Transparent"><ScrollViewer x:Name="PART_ContentHost" Margin="8,0" VerticalAlignment="Center"/></d:Capsule>
           <d:Capsule BorderThickness="2" BorderBrush="{DynamicResource Accent}" Opacity="0" IsHitTestVisible="False" d:Anim.Ring="1.04"/>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
