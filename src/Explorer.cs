@@ -91,9 +91,7 @@ namespace Docks
             }) { IsBackground = true, Name = "Explorateur", Priority = ThreadPriority.Highest /*il dort presque toujours, et doit cacher la fenêtre avant sa première image*/ };
             thread.SetApartmentState(ApartmentState.STA); thread.Start();
         }
-        static long labn, labt; static readonly DateTime lab0 = DateTime.Now;
-        static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time) { long t0 = Stopwatch.GetTimestamp(); Seen2(k, ev, h, obj, child, th, time); labt += Stopwatch.GetTimestamp() - t0; if (++labn % 1000 == 0) Log.Write($"LABO {labn} appels en {(DateTime.Now - lab0).TotalSeconds:0} s, {labt * 1000.0 / Stopwatch.Frequency:0.0} ms"); }
-        static void Seen2(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
+        static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
         {
             if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
             Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); its.BeginInvoke(new Action(() => Follow(h)));
