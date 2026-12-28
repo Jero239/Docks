@@ -77,16 +77,18 @@ namespace Docks
         /// <summary>Le flou est peint par Windows ; il manque si les effets de transparence sont coupés ou sans carte graphique adaptée.</summary>
         public static bool CanBlur => Transparency && (Backdrop.Current != Backdrop.Mode.None || Backdrop.Live);
 
+        /// <summary>Le Liquid Glass complet, dessiné par Prism.</summary>
+        static bool Rich => Liquid && Backdrop.Live && Prism.On;
         public static void Glass()
         {
             // Même opacité partout. Là où il y a du texte, un minimum pour qu'il se lise : plus le flou est fort, plus ça peut être transparent.
-            double o = Opacity, least = !CanBlur ? .7 : Liquid ? .6 - .25 * Blur : .7 - .25 * Blur;
-            Tinted("Tint", o, Dark ? "1C1C1E" : "ECECF1"); Tinted("PageTint", Math.Max(CanBlur ? .82 - .2 * Blur : .93, o) /*une grande page, faite pour être lue*/, Dark ? "1C1C1E" : "F6F6F9"); Tinted("PanelTint", Math.Max(least, o), Dark ? "1C1C1E" : "F6F6F9");
+            double o = Opacity, least = !CanBlur ? .7 : Rich ? .42 - .2 * Blur /*ce verre éteint déjà lui-même ce qui gênerait la lecture*/ : Liquid ? .6 - .25 * Blur : .7 - .25 * Blur;
+            Tinted("Tint", o, Dark ? "1C1C1E" : "ECECF1"); Tinted("PageTint", Math.Max(!CanBlur ? .93 : Rich ? .58 - .2 * Blur : .82 - .2 * Blur, o) /*une grande page, faite pour être lue*/, Dark ? "1C1C1E" : "F6F6F9"); Tinted("PanelTint", Math.Max(least, o), Dark ? "1C1C1E" : "F6F6F9");
             // Le trait du bord : partout pareil, ou une lumière qui en fait le tour.
             Set("StrokeIn", Dark ? "#38FFFFFF" : "#99FFFFFF"); // une surface posée dans le verre : jamais le bord lumineux
             if (Liquid) { var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; foreach (var (at, a) in new[] { (0.0, 190), (.2, 80), (.5, Dark ? 30 : 70), (.8, 65), (1.0, 150) }) b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a, 255, 255, 255), at)); b.Freeze(); Application.Current.Resources["Stroke"] = b; Set("StrokeOuter", Dark ? "#59000000" : "#24000000"); }
             else { Set("Stroke", Dark ? "#38FFFFFF" : "#99FFFFFF"); Set("StrokeOuter", Dark ? "#80000000" : "#2E000000"); }
-            if (Backdrop.Live && Prism.On) { Set("Stroke", Dark ? "#0AFFFFFF" : "#14FFFFFF"); Set("StrokeOuter", Dark ? "#40000000" : "#1A000000"); } // le verre dessine son propre bord, avec sa lumière
+            if (Rich) { Set("Stroke", Dark ? "#0AFFFFFF" : "#14FFFFFF"); Set("StrokeOuter", Dark ? "#28000000" : "#18000000"); } // le verre dessine son propre bord, avec sa lumière
         }
 
         /// <summary>La teinte d'un verre. Le Liquid Glass la porte en lui, sous sa lumière ; sinon c'est le fond de la fenêtre. Jamais tout à fait nulle : Windows laisserait passer les clics entre les cases.</summary>

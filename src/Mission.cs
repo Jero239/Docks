@@ -79,6 +79,22 @@ namespace Docks
             foreach (var f in new[] { Paper(s), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper") }) try { if (!string.IsNullOrEmpty(f) && File.Exists(f)) return Shots.Load(f, size); } catch (Exception) { } // un format que Windows sait lire et pas nous
             return null;
         }
+        /// <summary>Le bureau tel qu'il se voit en ce moment sur cet écran, fond animé compris, même caché par des fenêtres. Null si Windows ne le donne pas.</summary>
+        public static BitmapSource Desk(WinForms.Screen s, int size)
+        {
+            // Un fond animé vit parfois dans une fenêtre à part, derrière celle des icônes.
+            var from = Native.FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null); for (var w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero;) if (Native.IsWindowVisible(w) && Native.FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero && Native.FindWindowEx(w, IntPtr.Zero, null, null) != IntPtr.Zero) from = w;
+            if (from == IntPtr.Zero || !Native.GetWindowRect(from, out var r) || r.Left > s.Bounds.Left || r.Top > s.Bounds.Top || r.Right < s.Bounds.Right || r.Bottom < s.Bounds.Bottom) return null;
+            using (var all = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (var b = new System.Drawing.Bitmap(size, Math.Max(1, size * s.Bounds.Height / s.Bounds.Width), System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                using (var g = System.Drawing.Graphics.FromImage(all)) { var dc = g.GetHdc(); bool got; try { got = PrintWindow(from, dc, 2 /*tout, même dessiné par la carte graphique*/); } finally { g.ReleaseHdc(dc); } if (!got) return null; }
+                using (var g = System.Drawing.Graphics.FromImage(b)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear; g.DrawImage(all, new System.Drawing.Rectangle(0, 0, b.Width, b.Height), new System.Drawing.Rectangle(s.Bounds.Left - r.Left, s.Bounds.Top - r.Top, s.Bounds.Width, s.Bounds.Height), System.Drawing.GraphicsUnit.Pixel); }
+                var d = b.LockBits(new System.Drawing.Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat); var px = new byte[d.Stride * b.Height]; int row = d.Stride; Marshal.Copy(d.Scan0, px, 0, px.Length); b.UnlockBits(d);
+                int dark = 0, seen = 0; for (int i = 0; i + 2 < px.Length; i += 4 * 97) { seen++; if (px[i] + px[i + 1] + px[i + 2] < 6) dark++; } if (dark > seen * .97) return null; // tout noir : il n'a rien donné
+                var img = BitmapSource.Create(b.Width, b.Height, 96, 96, PixelFormats.Bgr32, null, px, row); img.Freeze(); return img;
+            }
+        }
+        [DllImport("user32")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint how);
         static BitmapSource Soft(BitmapSource b)
         {
             const double Edge = 20; int w = b.PixelWidth, h = b.PixelHeight; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 14, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } };

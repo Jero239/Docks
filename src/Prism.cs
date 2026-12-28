@@ -192,18 +192,19 @@ float4 Verre(Coin c) : SV_Target
     [loop] for (int i = 0; i < (int)count; i++) { float2 h = box[i].zw * .5, o = p - box[i].xy - h; float e = Loin(o, h, rond[i].x); if (e < d) { d = e; f = box[i]; r = rond[i].x; } ombre = min(ombre, Loin(o - float2(0, 5 * k), h, rond[i].x)); }
     float noir = count > 1 ? .24 * exp(-max(ombre, 0) / (4.5 * k)) * (1 - smoothstep(3 * k, 9 * k, d)) : 0; // elle finit avant le bord de la fenetre
      if (d > 1) return float4(0, 0, 0, noir);
-    float2 b = f.zw * .5, g = Cote(p - f.xy - b, b, r); float prof = max(-d, 0), B = min(26 * k, min(b.x, b.y) * .92), x = 1 - saturate(prof / max(B, 1));
+    float2 b = f.zw * .5, g = Cote(p - f.xy - b, b, r); float prof = max(-d, 0), B = min(20 * k, min(b.x, b.y) * .8), x = 1 - saturate(prof / max(B, 1));
     // Un bord bombe : l'image s'ecarte de plus en plus vite en approchant du bord, et ne bouge pas au milieu.
-    float dev = B * (1.05 * (1 - sqrt(max(1 - x * x * x * x, 0))) + .3 * x * x), clair = smoothstep(.55, 1, x) * .65; float3 v;
-    float2 a0 = (p - g * dev * .93 + pad) / size.zw, a1 = (p - g * dev + pad) / size.zw, a2 = (p - g * dev * 1.07 + pad) / size.zw;
+    float dev = B * (.95 * (1 - sqrt(max(1 - x * x * x * x, 0))) + .3 * x * x), clair = smoothstep(.7, 1, x) * .3; float3 v;
+    float2 a0 = (p - g * dev * .975 + pad) / size.zw, a1 = (p - g * dev + pad) / size.zw, a2 = (p - g * dev * 1.025 + pad) / size.zw;
     v.r = lerp(flou.SampleLevel(lisse, a0, 0).r, net.SampleLevel(lisse, a0, 0).r, clair); v.g = lerp(flou.SampleLevel(lisse, a1, 0).g, net.SampleLevel(lisse, a1, 0).g, clair); v.b = lerp(flou.SampleLevel(lisse, a2, 0).b, net.SampleLevel(lisse, a2, 0).b, clair);
-    float l = dot(v, float3(.213, .715, .072)); v = max(lerp(l.xxx, v, 1.35), 0); v = dark > .5 ? pow(v, .9) * .74 + .03 : v * .7 + .3; v = lerp(v, tint.rgb, tint.a);
-    // La lumiere : un arc du cote ou elle arrive, son echo en face, dans la couleur de ce qui est derriere.
+    // Verre sombre : le clair s'eteint, les couleurs restent. Du blanc derriere donne un gris profond, ou le texte blanc se lit. Verre clair : pareil a l'envers.
+    if (dark < .5) v = 1 - v; float l = dot(v, float3(.213, .715, .072)); v = max(lerp(l.xxx, v, dark > .5 ? 1.5 : 1.3), 0) * .97 / (1 + (dark > .5 ? 1.55 : 2.3) * l * sqrt(max(l, 0))); v = dark > .5 ? v + .025 : 1 - v; v = lerp(v, tint.rgb, tint.a);
+    // La lumiere : un arc du cote ou elle arrive, son echo en face, dans la couleur de ce qui est derriere. Devant du clair, elle se retient : un trait blanc y ferait un double contour.
     float2 vers = mouse - p; float s = pres * .85; float2 L = normalize(lerp(float2(-.6, -.8), vers / max(length(vers), 1), s) + 1e-4); float lampe = pres * exp(-dot(vers, vers) / (2 * 80 * 80 * k * k));
-    float face = dot(g, L), b1 = pow(max(face, 0), 2.2), b2 = pow(max(-face, 0), 2.6) * .75; float3 vive = flou.SampleLevel(lisse, (p + g * 6 * k + pad) / size.zw, 0).rgb * .5 + v * .8; vive = lerp(1, vive / max(max(vive.r, vive.g), max(vive.b, .02)), .5);
-    float trait = exp(-pow(max(prof - .6 * k, 0) / (.75 * k), 2)), halo = exp(-prof / (5 * k));
-    v += vive * trait * (.18 + .8 * b1 + .72 * b2 + .5 * lampe) + vive * halo * (.05 + .15 * b1 + .12 * b2 + .12 * lampe) + .045 * lampe;
-    v *= 1 - (dark > .5 ? .13 : .05) * exp(-pow((prof - 6 * k) / (4.5 * k), 2)) * (1 - b1); // le creux juste apres le bord : l'epaisseur
+    float face = dot(g, L), b1 = pow(max(face, 0), 2.2), b2 = pow(max(-face, 0), 2.6) * .75; float3 fond = flou.SampleLevel(lisse, (p + g * 6 * k + pad) / size.zw, 0).rgb, vive = fond * .5 + v * .8; vive = lerp(1, vive / max(max(vive.r, vive.g), max(vive.b, .02)), .5);
+    float retenue = dark > .5 ? 1 - .55 * smoothstep(.35, 1, dot(fond, float3(.213, .715, .072))) : 1, trait = exp(-pow(max(prof - .5 * k, 0) / (.65 * k), 2)) * retenue, halo = exp(-prof / (5 * k)) * retenue;
+    v += vive * trait * (.16 + .62 * b1 + .5 * b2 + .5 * lampe) + vive * halo * (.04 + .12 * b1 + .09 * b2 + .12 * lampe) + .045 * lampe;
+    v *= 1 - (dark > .5 ? .07 : .03) * exp(-pow((prof - 6 * k) / (4.5 * k), 2)) * (1 - b1); // le creux juste apres le bord : l'epaisseur
     v += .03 * (1 - saturate((p.y - f.y) / max(f.w, 1)));
     float plein = saturate(.5 - d); return float4(saturate(v) * plein, max(plein, noir));
 }";

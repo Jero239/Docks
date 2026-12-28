@@ -82,12 +82,7 @@ namespace Docks
         }
         void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; }
         readonly object gate = new object(); RECT whole; int print;
-        void Tell() // sert aux essais
-        {
-            var t = string.Join(" | ", Behind.Windows().Where(w => w.r.Left < area.Right && w.r.Right > area.Left && w.r.Top < area.Bottom && w.r.Bottom > area.Top).Select(w => $"{(Array.IndexOf(without, w.h) < 0 ? "+" : "-")}{(long)w.h:X} {Native.Class(w.h)} « {Native.Text(w.h)} » {w.r.Left},{w.r.Top},{w.r.Right},{w.r.Bottom} de {(long)Native.GetWindow(w.h, 4):X}")); if (t != told) Log.Write($"Verre {(long)hwnd:X} voit : {told = t}");
-        }
-        string told; static readonly bool telling = Environment.GetEnvironmentVariable("DOCKS_VERRE") == "1";
-        bool Ask() { if (telling) Tell(); var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
+        bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
         /// <summary>Windows a déjà donné son image une fois.</summary>
         public static bool Worked { get; private set; }
         /// <summary>Redemande l'image si une fenêtre a bougé derrière ce verre. Appelé par un autre fil.</summary>
@@ -109,11 +104,14 @@ namespace Docks
             for (int i = 0; i < all.Count; i++) { var (h, r) = all[i]; if (h != hwnd && (i < me || r.Left >= area.Right + far || r.Right <= area.Left - far || r.Top >= area.Bottom + far || r.Bottom <= area.Top - far)) l.Add(h); }
             return l.ToArray();
         }
-        /// <summary>La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas.</summary>
+        /// <summary>
+        /// La fenêtre du verre et celles posées dessus : son propre contenu ne s'y reflète pas. Le verre dont il dépend non plus : Windows ramènerait avec lui tout ce qui en dépend, donc ce verre-ci et son contenu.
+        /// </summary>
         IntPtr[] Own()
         {
             var l = new List<IntPtr> { hwnd }; var all = new List<IntPtr>(); EnumThreadWindows(GetCurrentThreadId(), (h, _) => { all.Add(h); return true; }, IntPtr.Zero);
-            foreach (var h in all) { var o = h; for (int i = 0; i < 6 && o != IntPtr.Zero; i++) if ((o = Native.GetWindow(o, 4 /*GW_OWNER*/)) == hwnd) { l.Add(h); break; } } return l.ToArray();
+            foreach (var h in all) { var o = h; for (int i = 0; i < 6 && o != IntPtr.Zero; i++) if ((o = Native.GetWindow(o, 4 /*GW_OWNER*/)) == hwnd) { l.Add(h); break; } }
+            for (var o = hwnd; (o = Native.GetWindow(o, 4)) != IntPtr.Zero && l.Count < 200;) l.Add(o); return l.ToArray();
         }
         delegate bool Each(IntPtr h, IntPtr l); [DllImport("user32")] static extern bool EnumThreadWindows(uint thread, Each f, IntPtr l); [DllImport("kernel32")] static extern uint GetCurrentThreadId();
         /// <summary>L'image dépasse du verre, pour que le flou reste juste jusqu'au bord.</summary>
@@ -130,7 +128,7 @@ namespace Docks
         bool dark; static readonly CompositionEffectFactory[] made = new CompositionEffectFactory[2];
         void Soften()
         {
-            double dev = (.4 + 11 * amount * amount) * scale * (Math.Min(laid.Z, laid.W) > 140 * scale ? 1.8 : 1); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
+            double dev = (.4 + 13 * Math.Pow(amount, 1.4)) * scale * (1 + 2 * Math.Max(0, Math.Min(1, (Math.Min(laid.Z, laid.W) / scale - 80) / 240))); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
             // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
             bool fresh = parts[0].Blurred.Brush == null || dark != Theme.Dark; dark = Theme.Dark; blur = dev;
             foreach (var p in parts) { if (fresh) { var old = p.Blurred.Brush; p.Blurred.Brush = Softened(p.Raw, dark); old?.Dispose(); } p.Blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev); }

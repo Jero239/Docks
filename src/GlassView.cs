@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using WinForms = System.Windows.Forms;
 
 namespace Docks
@@ -13,7 +14,7 @@ namespace Docks
     /// <summary>Un mini écran dans les Réglages : le vrai fond d'écran, et les docks dessus avec l'opacité et le flou en train d'être réglés.</summary>
     class GlassView : Border
     {
-        const double High = 190, Round = 10, Away = 10; readonly Border clip = new Border(), back = new Border(); readonly BlurEffect blur = new BlurEffect { RenderingBias = RenderingBias.Quality }; readonly Border[] bars;
+        const double High = 190, Round = 10, Away = 10; readonly Border clip = new Border(), back = new Border(); readonly BlurEffect blur = new BlurEffect { RenderingBias = RenderingBias.Quality }; readonly Border[] bars; BitmapSource seen; string under;
 
         public GlassView(WinForms.Screen screen)
         {
@@ -27,7 +28,8 @@ namespace Docks
                 all.Clip = new RectangleGeometry(new Rect(all.RenderSize), Metric.Card - 2, Metric.Card - 2); all.UpdateLayout(); var g = new GeometryGroup { FillRule = FillRule.Nonzero }; foreach (var b in bars) g.Children.Add(new RectangleGeometry(new Rect(b.TranslatePoint(new Point(), all), b.RenderSize), Round, Round)); soft.Clip = g;
             };
             Update();
-            async void Load() { try { var i = await Task.Run(() => Mission.Sharp(screen, 900)); if (i != null) back.Background = clip.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; } catch (Exception e) { Log.Write("Aperçu du verre", e); } }
+            BitmapSource Desk() { try { return Mission.Desk(screen, 900); } catch (Exception e) { Log.Write("Aperçu du bureau", e); return null; } }
+            async void Load() { try { var i = await Task.Run(() => Desk() ?? Mission.Sharp(screen, 900)); if (i == null) return; seen = i; back.Background = clip.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; Update(); } catch (Exception e) { Log.Write("Aperçu du verre", e); } }
         }
         static Border Bar(Orientation way, int many)
         {
@@ -35,9 +37,21 @@ namespace Docks
             foreach (var c in colors.Take(many)) { var top = (Color)ColorConverter.ConvertFromString(c); row.Children.Add(new Border { Width = 20, Height = 20, Margin = new Thickness(way == Orientation.Vertical ? 0 : 2.5, way == Orientation.Vertical ? 2.5 : 0, way == Orientation.Vertical ? 0 : 2.5, way == Orientation.Vertical ? 2.5 : 0), CornerRadius = new CornerRadius(5.5), Background = new LinearGradientBrush(Tint.Mix(top, Colors.White, .2), top, 90) }); }
             return new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1), Child = row };
         }
+        /// <summary>Ce que le Liquid Glass fait des couleurs derrière lui : le même calcul que Prism.</summary>
+        static BitmapSource Through(BitmapSource b, bool dark)
+        {
+            if (b.Format != PixelFormats.Bgr32) b = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = b.PixelWidth, h = b.PixelHeight; var px = new byte[4 * w * h]; b.CopyPixels(px, 4 * w, 0); double strong = dark ? 1.5 : 1.3, k = dark ? 1.55 : 2.3;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0; if (!dark) { B = 1 - B; G = 1 - G; R = 1 - R; } double l = .213 * R + .715 * G + .072 * B, f = .97 / (1 + k * l * Math.Sqrt(l));
+                byte To(double v) { v = Math.Max(0, l + (v - l) * strong) * f; v = dark ? v + .025 : 1 - v; return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, v))); } px[i] = To(B); px[i + 1] = To(G); px[i + 2] = To(R);
+            }
+            var to = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, px, 4 * w); to.Freeze(); return to;
+        }
         /// <summary>Suit les réglages tels qu'ils sont.</summary>
         public void Update()
         {
+            var now = $"{Theme.Liquid} {Theme.Dark}"; if (seen != null && now != under) { under = now; clip.Background = new ImageBrush(Theme.Liquid ? Through(seen, Theme.Dark) : seen) { Stretch = Stretch.UniformToFill }; }
             blur.Radius = Theme.CanBlur ? 16 * Theme.Blur : 0; clip.Effect = blur.Radius < .2 ? null : blur; var tone = Theme.Tone("Tint"); if (tone.A == 0 && Theme.Opacity > .01) tone = Theme.Dark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : Color.FromRgb(0xEC, 0xEC, 0xF1); tone.A = (byte)Math.Round(255 * Theme.Opacity); byte A(double k) => (byte)Math.Round(255 * k);
             foreach (var b in bars) { b.Background = new SolidColorBrush(tone); b.BorderBrush = Theme.Liquid ? new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(A(.9), 255, 255, 255), 0), new GradientStop(Color.FromArgb(A(.25), 255, 255, 255), .4), new GradientStop(Color.FromArgb(A(.2), 255, 255, 255), .65), new GradientStop(Color.FromArgb(A(.7), 255, 255, 255), 1) }, 50) : (Brush)new SolidColorBrush(Color.FromArgb(A(Theme.Dark ? .16 : .5), 255, 255, 255)); }
         }
