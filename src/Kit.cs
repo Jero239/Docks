@@ -18,7 +18,7 @@ namespace Docks
         public const double Window = 20, Side = 14, Edge = 6;
         public const double Panel = 22, Gap = 10, Card = 12;
         /// <summary>Le panneau Paramètres et ses blocs, plus ronds.</summary>
-        public const double Board = 28, Tile = 18; public const string IsBoard = "board";
+        public const double Board = 28, Tile = 18, Disc = 64 /*un petit bloc du panneau*/; public const string IsBoard = "board";
         public const double Menu = 13, MenuGap = 5, Row = 8;
         /// <summary>Marque un contenu qui est un menu : marges et coins plus petits.</summary>
         public const string IsMenu = "menu";
@@ -95,9 +95,9 @@ namespace Docks
     class Slab : Button
     {
         readonly TextBlock glyph, label, state; readonly bool wide; string was;
-        public Slab(string sign, string name, string text, string id, Action click, bool wide = false, double round = Metric.Tile, bool big = false)
+        public Slab(string sign, string name, string text, string id, Action click, bool wide = false, double round = Metric.Tile, bool big = false, bool disc = false)
         {
-            this.wide = wide; Style = (Style)Application.Current.Resources["Slab"]; Tag = new CornerRadius(round); glyph = Ui.Glyph(sign, big ? 22 : wide ? 16 : 20); label = Ui.Text(text, big ? 15 : wide ? 13 : 11, wide);
+            Disc = disc; this.wide = wide; Style = (Style)Application.Current.Resources["Slab"]; Tag = new CornerRadius(round); glyph = Ui.Glyph(sign, big ? 22 : wide ? 16 : 20); label = Ui.Text(text, big ? 15 : wide ? 13 : 11, wide);
             if (wide)
             {
                 state = Ui.Text("", 12, false, "Fg2"); state.Visibility = Visibility.Collapsed; var dot = Rond = new System.Windows.Controls.Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18), Child = glyph, Margin = new Thickness(12, 0, 10, 0) };
@@ -105,12 +105,15 @@ namespace Docks
                 if (!big) Content = new DockPanel { Children = { dot, texts } };
                 else { VerticalContentAlignment = VerticalAlignment.Stretch; Content = Ui.Corners(dot, texts); }
             }
+            else if (disc) { glyph.FontSize = 22; Width = Height = Metric.Disc; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; Tag = new CornerRadius(Metric.Disc / 2); Content = glyph; ToolTip = name; }
             else { label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(4, 6, 4, 0); Content = Ui.Stack(glyph, label); }
             AutomationProperties.SetName(this, name); if (id != null) AutomationProperties.SetAutomationId(this, id); Click += (s, e) => click(); was = "?"; Active(null);
         }
         readonly System.Windows.Controls.Border Rond;
         public string Sign { set => glyph.Text = value; }
-        public string Label { set => label.Text = value; }
+        public string Label { set { label.Text = value; if (Disc) ToolTip = value; } }
+        /// <summary>Un simple rond avec son symbole ; son nom vient au survol.</summary>
+        public readonly bool Disc;
         public string State { set { if (state == null) return; state.Text = value; state.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible; } }
         public void Active(string color)
         {

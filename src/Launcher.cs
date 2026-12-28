@@ -16,14 +16,14 @@ namespace Docks
     {
         const int Column = 104, Across = 7, First = 42;
 
-        public static UIElement Panel(PanelWindow w, DockWindow dock) => Search.Panel(w, dock, Column * Across + 24 /*barre de défilement*/, (rows, box) => Home(w, dock, rows, box));
+        public static UIElement Panel(PanelWindow w, DockWindow dock) => Search.Panel(w, dock, Column * Across + 24 /*barre de défilement*/, (rows, box, kinds) => Home(w, dock, rows, box, kinds));
 
         /// <summary>L'onglet à retrouver en revenant d'une application.</summary>
         static string kept;
         class Cell { public Button Face; public AppInfo App; public Image Pic; public int Rank; public Group In; }
         class Group { public string Kind; public StackPanel All; public FrameworkElement Head; public WrapPanel Grid; public List<Cell> Cells = new List<Cell>(); }
 
-        static UIElement Home(PanelWindow w, DockWindow dock, StackPanel rows, TextBox box)
+        static UIElement Home(PanelWindow w, DockWindow dock, StackPanel rows, TextBox box, FrameworkElement kinds)
         {
             double high = Math.Max(200, Math.Min(480, w.MaxHeight - 206)); var page = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) }; var groups = new List<Group>(); Cell at = null; bool gone = false; w.Leaves += () => gone = true;
             string tab = kept; kept = null; /*null : toutes*/ Dictionary<string, int> awaited = null; // combien d'applications par genre, le temps de les poser
@@ -32,7 +32,7 @@ namespace Docks
             // Les onglets : tous les genres qui ont une application. La molette les fait défiler s'il y en a trop.
             var tabs = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false, Height = Segments.Tall + 24, Margin = new Thickness(-10, -4, -10, -10) }; /*de la place autour, pour que la bulle et son ombre ne soient pas coupées*/ tabs.PreviewMouseWheel += (s, e) => { if (tabs.ScrollableWidth <= 0) return; e.Handled = true; tabs.ScrollToHorizontalOffset(tabs.HorizontalOffset - e.Delta); };
 
-            box.TextChanged += (s, e) => { bool look = box.Text.Trim() != ""; home.Visibility = look ? Visibility.Collapsed : Visibility.Visible; found.Visibility = look ? Visibility.Visible : Visibility.Collapsed; tabs.Opacity = look ? .4 : 1; tabs.IsHitTestVisible = !look; if (look) Mark(null); };
+            box.TextChanged += (s, e) => { bool look = box.Text.Trim() != ""; home.Visibility = look ? Visibility.Collapsed : Visibility.Visible; found.Visibility = look ? Visibility.Visible : Visibility.Collapsed; tabs.Visibility = look ? Visibility.Hidden : Visibility.Visible; /*les genres de résultats prennent leur place*/ if (look) Mark(null); };
             box.PreviewKeyDown += (s, e) =>
             {
                 if (box.Text.Trim() != "") return;
@@ -43,7 +43,7 @@ namespace Docks
                 if (e.Key == Key.Right || e.Key == Key.Left) { var flat = lines.SelectMany(l => l.Select(x => x.c)).ToList(); Mark(flat[Math.Max(0, Math.Min(flat.Count - 1, flat.IndexOf(at) + (e.Key == Key.Right ? 1 : -1)))]); return; }
                 y += e.Key == Key.Down ? 1 : -1; if (y >= 0 && y < lines.Count) Mark(lines[y].OrderBy(x => Math.Abs(x.p.X - from)).First().c);
             };
-            Load(); return Ui.Stack(Ui.Line(), tabs, both, Ui.Line(), Foot());
+            Load(); kinds.Margin = new Thickness(0, 2, 0, 8); kinds.VerticalAlignment = VerticalAlignment.Top; return Ui.Stack(Ui.Line(), new Grid { Children = { tabs, kinds } }, both, Ui.Line(), Foot());
 
             void Run(AppInfo a) { w.Dismiss(); Usage.Opened(a); Task.Run(() => Shell.Open(a.Path)); }
             void Mark(Cell c)

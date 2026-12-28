@@ -170,15 +170,16 @@ namespace Docks
             Fill(); return host;
         }
 
+        GlassView mini;
         UIElement Look() => Ui.Stack(
             Group(null,
                 Slide("Taille des icônes", 28, 80, S.IconSize, v => { S.IconSize = Math.Round(v); dock.SettingsChanged(); }, () => S.IconSize + " px"),
                 Slide("Agrandissement au survol", 1, 2.2, S.Zoom, v => { S.Zoom = Math.Round(v, 2); dock.SettingsChanged(); }, () => "× " + S.Zoom.ToString("0.0", Day.French))),
             Icons_(),
-            Group("Verre",
+            Group("Verre", mini = new GlassView(dock.Screen),
                 Among("Style du verre", new[] { (false, "Classique"), (true, "Liquid Glass") }, () => S.Liquid, v => { if (v == S.Liquid) return; S.Liquid = v; Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); dock.IconsChanged(); Go("look"); }),
-                Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { Theme.Opacity = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
-                Slide("Flou", 0, 1, Theme.Blur, v => { Theme.Blur = Math.Round(v, 2); Theme.Glass(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(Theme.Blur * 100) + " %" : "–", Theme.CanBlur),
+                Slide("Opacité du fond", 0, 1, Theme.Opacity, v => { Theme.Opacity = Math.Round(v, 2); Theme.Glass(); mini?.Update(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Math.Round(Theme.Opacity * 100) + " %"),
+                Slide("Flou", 0, 1, Theme.Blur, v => { Theme.Blur = Math.Round(v, 2); Theme.Glass(); mini?.Update(); dock.SettingsChanged(); Backdrop.Follow(); }, () => Theme.CanBlur ? Math.Round(Theme.Blur * 100) + " %" : "–", Theme.CanBlur),
                 Theme.CanBlur ? null : Theme.Transparency ? (UIElement)Ui.Text("Flou indisponible avec cette carte graphique", 13, false, "Fg2").With(t => t.Margin = new Thickness(12, 14, 12, 14)) : Way("\uE790", "Le flou demande les « Effets de transparence » de Windows", () => Shell.Open("ms-settings:colors"), Arrow())),
             Group("Calendrier", Among("Premier jour de la semaine", new[] { (1, "Lun"), (2, "Mar"), (3, "Mer"), (4, "Jeu"), (5, "Ven"), (6, "Sam"), (0, "Dim") }, () => S.FirstDay, v => { S.FirstDay = v; Settings.Save(); Widgets.Tick(); })),
             Group("Style",
@@ -226,7 +227,7 @@ namespace Docks
             var windows = new Border(); void Fill() => windows.Child = Ui.Stack(Choose("Notifications de Windows", new[] { (WindowsToasts.Restyle, "\uE790", "Dans le style du dock"), (WindowsToasts.Move, "\uE8AD", "Celles de Windows, en haut à droite"), (WindowsToasts.Leave, "\uE711", "Ne pas y toucher") }, () => S.WindowsToasts, v => { S.WindowsToasts = v; Settings.Save(); dock.WindowsToastsChanged(); Fill(); }),
                 S.WindowsToasts == WindowsToasts.Restyle && !WindowsToasts.Allowed ? Group(null, Way("\uE72E", "Autoriser le dock à lire les notifications", () => Shell.Open("ms-settings:privacy-notifications"), Arrow())) : null); Fill();
             return Ui.Stack(Group(null, Slide("Durée d'affichage", 2, 30, S.ToastTime, v => { S.ToastTime = Math.Round(v); Settings.Save(); }, () => S.ToastTime + " s"),
-                Way("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %."))), Group(null, Toggle("Pastilles rouges sur les icônes", S.Badges, v => { S.Badges = v; Settings.Save(); dock.SettingsChanged(); })), Group("Alertes du dock", DockWindow.Notices.Select(x => (UIElement)Toggle(x.name, !S.Muted.Contains(x.id), v => { S.Muted.Remove(x.id); if (!v) S.Muted.Add(x.id); Settings.Save(); })).ToArray()), windows);
+                Way("\uEA8F", "Voir un exemple", () => dock.Notify(() => new BatteryRing(46).With(x => x.Update()), "Batterie de la souris faible", "Exemple : voilà à quoi ressemble l'alerte à 20 %."))), Group(null, Toggle("Île en haut de l'écran pendant un appel", S.IslandCalls, v => { S.IslandCalls = v; Settings.Save(); }), Toggle("Pastilles rouges sur les icônes", S.Badges, v => { S.Badges = v; Settings.Save(); dock.SettingsChanged(); })), Group("Alertes du dock", DockWindow.Notices.Select(x => (UIElement)Toggle(x.name, !S.Muted.Contains(x.id), v => { S.Muted.Remove(x.id); if (!v) S.Muted.Add(x.id); Settings.Save(); })).ToArray()), windows);
         }
 
         int mode;

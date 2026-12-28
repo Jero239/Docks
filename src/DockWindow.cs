@@ -105,7 +105,7 @@ namespace Docks
         void Rest()
         {
             Audio.Listen((v, cut, head, set) => { if (!InPlay && !Snip.Open) LoudBubble.Tell(v, cut, head, set); });
-            Explorer.Watch(); MainDocks.Start(this); Shade.Start(); Captures(); Rewind(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Tick();
+            Explorer.Watch(); MainDocks.Start(this); Shade.Start(); Captures(); Rewind(); KeepClips(); Widgets.Start(this); Loose.Start(this); second.Start(); Island.Start(); Phone.Start(); Tick();
             var kept = S.Tray.ToList(); Downloading.Start(Downloads); System.Threading.Tasks.Task.Run(() => { Drops.Clean(kept); if (updated) Updater.Clean(); Share.Watch(); LookForUpdate(false); });
             System.Threading.Tasks.Task.Delay(3000).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => _ = Folders(false))));
         }
@@ -483,7 +483,7 @@ namespace Docks
             else if (called && coming == 0 && !Running.InStart(fg) && !mine && Native.Class(fg) != "Shell_TrayWnd" && !(Running.Fullscreen(fg) && (IsMouseOver || panel?.IsMouseOver == true))) { called = false; panel?.Dismiss(); Dispatcher.BeginInvoke(new Action(MainDocks.Front)); }
             bool full = !called && InGame(); (follow = follow ?? new Follow(FullScreen)).On(full ? fg : IntPtr.Zero); if (full == hiddenForGame) return;
             hiddenForGame = full; Shade.Playing(full); if (full) { EndPeek(); panel?.Dismiss(); Toast.Clear(); Snip.Cancel(); }
-            Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay);
+            Native.ShowWindow(hwnd, full ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); main.Drop.Show(!full); Hotkey(!full); Listen(); ClearTaskbar(); Shelf.Shown(!InPlay); Island.Playing(InPlay);
             if (called) { slideGoal = 0; Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, 3 | Native.SWP_NOACTIVATE); Wake(); } // au-dessus du jeu
             else if (S.AutoHide && !full && !IsMouseOver && panel == null) Leave();
         }
@@ -537,7 +537,15 @@ namespace Docks
         public void Find()
         {
             if (hiddenForGame || Snip.Open || Scroller.On) return; bool same = panel != null && panelTile == null && !panel.IsMenuOf((Func<PanelWindow, UIElement>)Seeker); panel?.Dismiss(); if (same) return;
-            HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Seeker, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
+            Remember(); HideBubble(); EndPeek(); Native.GetCursorPos(out var at); var area = WinForms.Screen.FromPoint(new System.Drawing.Point(at.X, at.Y)).WorkingArea; Show(null).Open(Seeker, area.Left + area.Width / 2, area.Top + area.Height / 5, area, 1, true);
+        }
+        /// <summary>Le partage avec le téléphone, avec ce qu'on vient de lui donner.</summary>
+        public void ShowPhone() { if (hiddenForGame) return; panel?.Dismiss(); ShowPanel(null, Phone.Page, true); }
+        /// <summary>La dictée de Windows, dans la fenêtre où l'on était : on parle, le texte s'écrit.</summary>
+        public async void Dictate()
+        {
+            if (InPlay) return; var to = target; panel?.Dismiss(); if (to != IntPtr.Zero) Native.SetForegroundWindow(to); for (int i = 0; i < 20 && to != IntPtr.Zero && Native.GetForegroundWindow() != to; i++) await System.Threading.Tasks.Task.Delay(25);
+            await Shortcuts.Dictate();
         }
         /// <summary>Une question au milieu de l'écran où est la souris.</summary>
         public void Ask(string title, string detail, string yes, Action run)
@@ -928,12 +936,13 @@ namespace Docks
 
         /// <summary>Le programme de cette fenêtre.</summary>
         public string Front { get { Native.GetWindowThreadProcessId(target, out var pid); return Running.ExeOf(pid); } }
+        void Remember() { var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front; }
         IntPtr target; // la dernière fenêtre d'une autre application, celle où l'on veut coller
         /// <summary>Le menu Démarrer resterait ouvert avec le panneau, l'un sur l'autre.</summary>
         static async System.Threading.Tasks.Task CloseStart() { for (int i = 0; i < 4 && Running.InShell(Native.GetForegroundWindow()); i++) { Native.Press(0x1B); await System.Threading.Tasks.Task.Delay(120); } }
         async void ShowPanel(Tile t, Func<PanelWindow, UIElement> build, bool middle = false)
         {
-            await CloseStart(); var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
+            await CloseStart(); Remember();
             bool same = panel != null && panelTile == t && !panel.IsMenuOf(build);
             panel?.Dismiss();
             if (same) return;
@@ -958,7 +967,7 @@ namespace Docks
         /// <summary>Ouvre un panneau au-dessus d'une case d'un dock du bas ; un second clic le referme.</summary>
         public async void OpenAbove(Tile t, Func<PanelWindow, UIElement> page, int x, int bottom, System.Drawing.Rectangle area, double k)
         {
-            await CloseStart(); var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); if (pid != System.Diagnostics.Process.GetCurrentProcess().Id) target = front;
+            await CloseStart(); Remember();
             bool same = panel != null && panelTile == t && !panel.IsMenuOf(page); panel?.Dismiss(); if (same) return;
             HideBubble(); if (!S.AutoHide && !hiddenForGame && Screen.Bounds == area) area.Width -= (int)((ColumnWidth + Edge) * pxScale); var p = Show(t); p.Over(x, bottom); p.Open(page, x, bottom, area, k);
         }

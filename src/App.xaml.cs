@@ -31,6 +31,7 @@ namespace Docks
 
             if (e.Args.Contains(FolderIcons.All) || e.Args.Contains(FolderIcons.None)) { FolderIcons.Admin(e.Args.Contains(FolderIcons.All)); Shutdown(); return; }
 
+            if (e.Args.Contains(Phone.Open_)) { Shutdown(Phone.Admin()); return; }
             if (e.Args.Contains(Share.On_) || e.Args.Contains(Share.Off_)) { Shutdown(Share.Admin(e.Args)); return; }
 
             if (e.Args.Contains(Assistant.On_) || e.Args.Contains(Assistant.Off_)) { Shutdown(Assistant.Admin(e.Args)); return; }

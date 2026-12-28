@@ -55,6 +55,23 @@ namespace Docks
             }
         }
 
+        // ---- Le verre épais des icônes transparentes : une face, sa tranche qui dépasse en bas et prend la lumière, et un reflet qui en fait le tour
+        const double Thick = 14; static Color Light(double k) => Color.FromArgb((byte)Math.Round(255 * k), 255, 255, 255); static Color Shadow(double k) => Color.FromArgb((byte)Math.Round(255 * k), 0, 0, 0);
+        static LinearGradientBrush Fade(Point from, Point to, params (double at, Color c)[] all) { var b = new LinearGradientBrush { StartPoint = from, EndPoint = to }; foreach (var (at, c) in all) b.GradientStops.Add(new GradientStop(c, at)); return b; }
+        static void Slice(DrawingContext dc, Rect face)
+        {
+            var low = face; low.Offset(0, Thick); var edge = Geometry.Combine(new RectangleGeometry(low, Radius, Radius), new RectangleGeometry(face, Radius, Radius), GeometryCombineMode.Exclude, null); bool dark = Theme.Dark;
+            dc.DrawGeometry(new SolidColorBrush(Shadow(dark ? .16 : .22)), null, edge);
+            dc.DrawGeometry(Fade(new Point(0, .5), new Point(1, .5), (0, Light(.10)), (.16, Light(.45)), (.34, Light(dark ? .92 : 1)), (.6, Light(.5)), (.84, Light(.8)), (1, Light(.12))), null, edge);
+        }
+        static void Shimmer(DrawingContext dc, Rect face)
+        {
+            bool dark = Theme.Dark; RectangleGeometry In(double by) { var r = face; r.Inflate(-by, -by); return new RectangleGeometry(r, Radius - by, Radius - by); }
+            dc.DrawGeometry(Fade(new Point(.5, 0), new Point(.5, 1), (0, Light(dark ? .16 : .3)), (.3, Light(0)), (.62, Light(0)), (1, Light(dark ? .26 : .5))), null, In(0)); // la lumière entre par le haut et ressort en bas
+            for (int i = 0; i < 6; i++) dc.DrawGeometry(null, new Pen(Fade(new Point(0, 0), new Point(1, 1), (0, Light((dark ? .16 : .3) * (1 - i / 6.0))), (.4, Light(0)), (.65, Light(0)), (1, Light((dark ? .13 : .25) * (1 - i / 6.0)))), 3), In(5 + 3 * i)); // elle s'étale un peu dedans
+            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Shadow(.14)), 2), In(1)); dc.DrawGeometry(null, new Pen(Fade(new Point(.1, 0), new Point(.9, 1), (0, Light(.95)), (.3, Light(.35)), (.5, Light(.12)), (.74, Light(.3)), (1, Light(.75))), 4), In(2.5));
+        }
+
         static Brush Shine
         {
             get { var b = new LinearGradientBrush { StartPoint = new Point(.1, 0), EndPoint = new Point(.9, 1) }; foreach (var (at, a) in new[] { (0.0, 170), (.28, 60), (.5, 18), (.74, 40), (1.0, 120) }) b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)a, 255, 255, 255), at)); return b; }
@@ -66,19 +83,19 @@ namespace Docks
                 var c = Tint.Ink; var p = new byte[ink.Length * 4]; for (int i = 0; i < ink.Length; i++) { p[4 * i] = c.B; p[4 * i + 1] = c.G; p[4 * i + 2] = c.R; p[4 * i + 3] = ink[i]; }
                 var b = BitmapSource.Create(box.Width, box.Height, 96, 96, PixelFormats.Bgra32, null, p, box.Width * 4); b.Freeze(); return b;
             }
-            var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); double s = Side - 2 * Inset; var place = new Rect(Inset, Inset, s, s);
+            var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); double s = Side - 2 * Inset; bool thick = Tint.On && Tint.Clear && ink != null; if (thick) s -= Thick; var place = new Rect((Side - s) / 2, Inset, s, s);
             using (var dc = v.RenderOpen())
             {
                 var shape = new RectangleGeometry(place, Radius, Radius); bool tint = Tint.On && ink != null; BitmapSource part = tint ? Inked() : new CroppedBitmap(icon, box);
-                if (tint) dc.DrawGeometry(Tint.Ground, null, shape);
-                if (tint && Tint.Clear) dc.DrawGeometry(null, Tint.Edge, new RectangleGeometry(new Rect(Inset + 2, Inset + 2, s - 4, s - 4), Radius - 2, Radius - 2));
+                if (thick) Slice(dc, place); if (tint) dc.DrawGeometry(Tint.Ground, null, shape);
+                if (thick) Shimmer(dc, place);
                 if (full) { dc.PushClip(shape); dc.DrawImage(part, place); dc.Pop(); }
                 else
                 {
                     Color C(byte g, byte b) => Color.FromRgb(g, g, b);
                     bool dark = Theme.Dark ? lum > 32 : lum > 235;
                     if (!tint) dc.DrawGeometry(dark ? new LinearGradientBrush(C(62, 64), C(36, 38), 90) : new LinearGradientBrush(C(255, 255), C(233, 237), 90), null, shape);
-                    double k = s * Share / Math.Max(box.Width, box.Height), w = box.Width * k, h = box.Height * k; dc.DrawImage(part, new Rect((Side - w) / 2, (Side - h) / 2, w, h));
+                    double k = s * Share / Math.Max(box.Width, box.Height), w = box.Width * k, h = box.Height * k; dc.DrawImage(part, new Rect((Side - w) / 2, place.Y + (s - h) / 2, w, h));
                 }
                 // En Liquid Glass, le bord de l'icône prend aussi la lumière : dessiné une fois, il ne coûte rien.
                 if (Theme.Liquid && !(tint && Tint.Clear)) dc.DrawGeometry(null, new Pen(Shine, 4), new RectangleGeometry(new Rect(Inset + 2, Inset + 2, s - 4, s - 4), Radius - 2, Radius - 2));

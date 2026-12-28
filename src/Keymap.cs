@@ -34,7 +34,7 @@ namespace Docks
             ("Son", new[] { ("up", "\uE995", "Monter le son"), ("down", "\uE993", "Baisser le son"), ("mute", "\uE74F", "Couper le son"), ("mic", "\uF781", "Couper le micro") }),
             ("Écran", new[] { ("light", "\uE706", "Monter la luminosité"), ("dark", "\uEC8A", "Baisser la luminosité") }),
             ("Fenêtres", new[] { ("top", "\uE718", "Garder la fenêtre au premier plan"), ("mission", "\uE7C4", "Voir toutes les fenêtres"), ("find", "\uE721", "Rechercher"), ("snip", "\uE722", "Capture d'écran"), ("last", "\uE81C", "Garder les dernières secondes") }),
-            ("Autre", new[] { (Start, "\uE71D", "Ouvrir une application…"), (Page, "\uE774", "Ouvrir une page web…"), (Other, "\uE765", "Faire une autre touche ou un raccourci…"), (Write, "\uE8D2", "Écrire un texte…"), ("lock", "\uE72E", "Verrouiller le PC"), (Nothing, "\uE711", "Ne rien faire") }),
+            ("Autre", new[] { (Start, "\uE71D", "Ouvrir une application…"), (Page, "\uE774", "Ouvrir une page web…"), (Other, "\uE765", "Faire une autre touche ou un raccourci…"), (Write, "\uE8D2", "Écrire un texte…"), ("dictate", "\uF8B1", "Dictée"), ("lock", "\uE72E", "Verrouiller le PC"), (Nothing, "\uE711", "Ne rien faire") }),
         };
         public static string Say(KeyRule r) => r.Do == null ? "" : r.Do == Other ? Name(r.ToMods, r.To) : r.Do == Start ? "Ouvrir " + r.Name : r.Do == Write || r.Do == Page ? Short(r.Text) : Actions.SelectMany(a => a.all).FirstOrDefault(a => a.id == r.Do).name ?? "";
 
@@ -137,6 +137,7 @@ namespace Docks
                     case "snip": if (!Dock.InPlay) Shortcuts.Snip?.Invoke(); break;
                     case "last": Dock.KeepLast(); break;
                     case "lock": Power.Lock(); break;
+                    case "dictate": if (!Dock.InPlay) await Shortcuts.Dictate(); break;
                     case Start: if (r.Path != null) Shell.Open(r.Path); break;
                     case Page: var u = r.Text.Trim(); if (u.IndexOf("://") < 0) u = "https://" + u; if (Uri.TryCreate(u, UriKind.Absolute, out var to) && (to.Scheme == "https" || to.Scheme == "http")) Shell.Open(to.AbsoluteUri); break;
                 }

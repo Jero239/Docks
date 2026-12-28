@@ -64,6 +64,8 @@ namespace Docks
             Music_("pause,play,lecture,lecture pause,musique,musique pause,pause musique", Track("Lecture ou pause", "\uE768", t => t.Toggle()));
             Music_("suivant,suivante,next,musique suivante,piste suivante,chanson suivante,titre suivant", Track("Titre suivant", "\uE893", t => t.Next()));
             Music_("precedent,precedente,musique precedente,piste precedente,chanson precedente,titre precedent", Track("Titre précédent", "\uE892", t => t.Previous()));
+            foreach (var (names, kind) in new[] { ("etendre,etendre ecran,etendre ecrans", Displays.Wide), ("dupliquer,dupliquer ecran,dupliquer ecrans", Displays.Same) }) { int to = kind; Add(Like(names), to == Displays.Wide ? "Étendre les écrans" : "Dupliquer les écrans", "\uEBC6", () => Displays.Use(to)); }
+            Add(Like("dictee,dicter"), "Dictée", "\uF8B1", dock.Dictate); Add(Like("telephone,partage telephone,envoyer telephone,airdrop,qr code"), "Partage avec le téléphone", "\uE8EA", dock.ShowPhone);
             Add(Like("verrouiller,verrouille,lock"), "Verrouiller", "\uE72E", Power.Lock);
             // Ce qui arrête le PC n'est proposé que sur le mot entier.
             if (Like("veille,sleep") == 2) maybe.Add(new Order { Title = "Mettre en veille", Glyph = "\uE708", Run = Power.Sleep });

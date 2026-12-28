@@ -60,6 +60,8 @@ namespace Docks
         /// <summary>Entoure un choix sur lequel on peut déposer ; -1 : aucun.</summary>
         public void Offer(int i) { for (int n = 0; n < all.Count; n++) if (n == i) all[n].SetResourceReference(BackgroundProperty, "FillHover"); else all[n].ClearValue(BackgroundProperty); }
 
+        /// <summary>Choisit au clavier, comme un clic.</summary>
+        public void Take(int i) => Choose(i);
         void Choose(int i) { if (i == at || i < 0) return; Mark(i); latest = new WeakReference<Segments>(this); moved = DateTime.UtcNow; Wake(); pick(i); }
         void Mark(int i) { at = i; for (int n = 0; n < all.Count; n++) { AutomationProperties.SetItemStatus(all[n], n == i ? "activé" : "désactivé"); words[n].word.FontWeight = n == i ? FontWeights.SemiBold : FontWeights.Normal; } }
 

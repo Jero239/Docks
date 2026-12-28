@@ -1,0 +1,45 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using WinForms = System.Windows.Forms;
+
+namespace Docks
+{
+    /// <summary>Un mini écran dans les Réglages : le vrai fond d'écran, et les docks dessus avec l'opacité et le flou en train d'être réglés.</summary>
+    class GlassView : Border
+    {
+        const double High = 190, Round = 10, Away = 10; readonly Border clip = new Border(), back = new Border(); readonly BlurEffect blur = new BlurEffect { RenderingBias = RenderingBias.Quality }; readonly Border[] bars;
+
+        public GlassView(WinForms.Screen screen)
+        {
+            Height = High; Margin = new Thickness(6); ClipToBounds = true; AutomationProperties.SetName(this, "Aperçu du verre"); AutomationProperties.SetAutomationId(this, "glass-view");
+            back.Background = clip.Background = new LinearGradientBrush(Color.FromRgb(0x3E, 0x6B, 0xD8), Color.FromRgb(0xE2, 0x7B, 0x8F), 40); clip.Effect = blur; Load();
+            bars = new[] { Bar(Orientation.Vertical, 4), Bar(Orientation.Horizontal, 7) }; bars[0].HorizontalAlignment = HorizontalAlignment.Right; bars[0].VerticalAlignment = VerticalAlignment.Center; bars[0].Margin = new Thickness(0, 0, Away, 0); bars[1].HorizontalAlignment = HorizontalAlignment.Center; bars[1].VerticalAlignment = VerticalAlignment.Bottom; bars[1].Margin = new Thickness(0, 0, 0, Away);
+            // L'image floutée est la même, posée au même endroit, et ne se voit que sous les docks.
+            var soft = new Grid { Children = { clip } }; var all = new Grid { Children = { back, soft, bars[0], bars[1] } }; Child = all;
+            SizeChanged += (s, e) =>
+            {
+                all.Clip = new RectangleGeometry(new Rect(all.RenderSize), Metric.Card - 2, Metric.Card - 2); all.UpdateLayout(); var g = new GeometryGroup { FillRule = FillRule.Nonzero }; foreach (var b in bars) g.Children.Add(new RectangleGeometry(new Rect(b.TranslatePoint(new Point(), all), b.RenderSize), Round, Round)); soft.Clip = g;
+            };
+            Update();
+            async void Load() { try { var i = await Task.Run(() => Mission.Sharp(screen, 900)); if (i != null) back.Background = clip.Background = new ImageBrush(i) { Stretch = Stretch.UniformToFill }; } catch (Exception e) { Log.Write("Aperçu du verre", e); } }
+        }
+        static Border Bar(Orientation way, int many)
+        {
+            var row = new StackPanel { Orientation = way, Margin = new Thickness(4) }; var colors = new[] { "#0A84FF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A" };
+            foreach (var c in colors.Take(many)) { var top = (Color)ColorConverter.ConvertFromString(c); row.Children.Add(new Border { Width = 20, Height = 20, Margin = new Thickness(way == Orientation.Vertical ? 0 : 2.5, way == Orientation.Vertical ? 2.5 : 0, way == Orientation.Vertical ? 0 : 2.5, way == Orientation.Vertical ? 2.5 : 0), CornerRadius = new CornerRadius(5.5), Background = new LinearGradientBrush(Tint.Mix(top, Colors.White, .2), top, 90) }); }
+            return new Border { CornerRadius = new CornerRadius(Round), BorderThickness = new Thickness(1), Child = row };
+        }
+        /// <summary>Suit les réglages tels qu'ils sont.</summary>
+        public void Update()
+        {
+            blur.Radius = Theme.CanBlur ? 16 * Theme.Blur : 0; clip.Effect = blur.Radius < .2 ? null : blur; var tone = Theme.Tone("Tint"); if (tone.A == 0 && Theme.Opacity > .01) tone = Theme.Dark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : Color.FromRgb(0xEC, 0xEC, 0xF1); tone.A = (byte)Math.Round(255 * Theme.Opacity); byte A(double k) => (byte)Math.Round(255 * k);
+            foreach (var b in bars) { b.Background = new SolidColorBrush(tone); b.BorderBrush = Theme.Liquid ? new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(A(.9), 255, 255, 255), 0), new GradientStop(Color.FromArgb(A(.25), 255, 255, 255), .4), new GradientStop(Color.FromArgb(A(.2), 255, 255, 255), .65), new GradientStop(Color.FromArgb(A(.7), 255, 255, 255), 1) }, 50) : (Brush)new SolidColorBrush(Color.FromArgb(A(Theme.Dark ? .16 : .5), 255, 255, 255)); }
+        }
+    }
+}

@@ -111,10 +111,22 @@ try {
             watch?.Dispose(); watch = null; var dir = Folder; if (dir == null || !Directory.Exists(dir)) return;
             try
             {
-                watch = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName }; watch.Created += (s, e) => Open(e.FullPath); watch.Renamed += (s, e) => Open(e.FullPath); watch.EnableRaisingEvents = true;
+                watch = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName }; watch.Created += (s, e) => { Open(e.FullPath); Arrived(e.FullPath); }; watch.Renamed += (s, e) => Open(e.FullPath); watch.EnableRaisingEvents = true;
                 foreach (var f in Directory.EnumerateFileSystemEntries(dir)) Open(f);
             }
             catch (Exception e) { Log.Write("Dossier partagé", e); }
+        }
+        /// <summary>Un fichier posé par l'autre PC : l'île le montre une fois qu'il est entier.</summary>
+        static async void Arrived(string path)
+        {
+            try
+            {
+                if (Path.GetFileName(path).StartsWith(".") || !File.Exists(path) || !(File.GetAccessControl(path, AccessControlSections.Owner).GetOwner(typeof(NTAccount)) is NTAccount who) || !who.Value.EndsWith("\\" + User, StringComparison.OrdinalIgnoreCase)) return;
+                long size = -1; for (int i = 0; i < 1800; i++) { await Task.Delay(1000); var f = new FileInfo(path); if (!f.Exists) return; if (f.Length == size) break; size = f.Length; }
+                _ = Application.Current?.Dispatcher.BeginInvoke(new Action(() => Island.Got(path, "Dossier partagé", 1)));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is IdentityNotMappedException) { }
+            catch (Exception e) { Log.Write("Fichier de l'autre PC", e); }
         }
         static void Open(string path)
         {
@@ -130,7 +142,7 @@ try {
         }
 
         // ---- Pour l'autre PC
-        static string Ip => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(n => n.GetIPProperties()).Where(p => p.GatewayAddresses.Any(g => g.Address.ToString() != "0.0.0.0")).SelectMany(p => p.UnicastAddresses).FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address.ToString();
+        public static string Ip => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(n => n.GetIPProperties()).Where(p => p.GatewayAddresses.Any(g => g.Address.ToString() != "0.0.0.0")).SelectMany(p => p.UnicastAddresses).FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address.ToString();
         /// <summary>Le fichier à lancer une fois sur le PC Linux. Il contient le mot de passe du partage.</summary>
         public static string ForLinux(string to)
         {

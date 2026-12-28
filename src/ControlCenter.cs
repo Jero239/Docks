@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using WinForms = System.Windows.Forms;
 using RadioKind = global::Windows.Devices.Radios.RadioKind;
 
 namespace Docks
@@ -30,12 +31,13 @@ namespace Docks
             ("net", "Internet", "\uE701", line), ("bt", "Bluetooth", "\uE702", line), ("dnd", "Ne pas déranger", "\uE708", one), ("music", "Musique", "\uE8D6", new[] { (2, 2), (4, 1), (4, 2), (1, 1) }),
             ("screen", "Luminosité", "\uE706", tall), ("sound", "Son", "\uE767", tall), ("outs", "Sortie du son", "\uE7F5", line), ("mixer", "Volume par appli", "\uE9E9", new[] { (4, 2), (2, 2) }), ("modes", "Modes", "\uE7FC", half),
             ("mic", "Micro", "\uE720", one), ("dark", "Mode sombre", "\uE793", one), ("awake", "Garder l'écran allumé", "\uEC32", one), ("lock", "Verrouiller", "\uE72E", one), ("sleep", "Mettre en veille", "\uE708", one),
-            ("mute", "Couper le son", "\uE74F", one), ("night", "Éclairage nocturne", "\uE7A1", one), ("shot", "Capture d'écran", "\uE722", one), ("pick", "Pipette", "\uEF3C", one), ("perf", "Performances", "\uE9D9", new[] { (4, 1), (4, 2), (2, 1) }),
+            ("mute", "Couper le son", "\uE74F", one), ("night", "Éclairage nocturne", "\uE7A1", one), ("shot", "Capture d'écran", "\uE722", one), ("displays", "Écrans", "\uEBC6", one), ("phone", "Partage avec le téléphone", "\uE8EA", one), ("dictate", "Dictée", "\uF8B1", one), ("pick", "Pipette", "\uEF3C", one), ("perf", "Performances", "\uE9D9", new[] { (4, 1), (4, 2), (2, 1) }),
         };
         static List<Block> Fresh() => new List<Block>
         {
             new Block("net", 0, 0, 2, 1), new Block("music", 2, 0, 2, 2), new Block("screen", 0, 1, 1, 2), new Block("sound", 1, 1, 1, 2), new Block("bt", 2, 2, 2, 1),
-            new Block("dnd", 0, 3, 1, 1), new Block("mic", 1, 3, 1, 1), new Block("dark", 2, 3, 1, 1), new Block("awake", 3, 3, 1, 1), new Block("modes", 0, 4, 2, 1), new Block("outs", 2, 4, 2, 1), new Block("mixer", 0, 5, 4, 2),
+            new Block("dnd", 0, 3, 1, 1), new Block("mic", 1, 3, 1, 1), new Block("dark", 2, 3, 1, 1), new Block("awake", 3, 3, 1, 1), new Block("phone", 0, 4, 1, 1), new Block("dictate", 1, 4, 1, 1), new Block("displays", 2, 4, 1, 1), new Block("lock", 3, 4, 1, 1),
+            new Block("modes", 0, 5, 2, 1), new Block("outs", 2, 5, 2, 1), new Block("mixer", 0, 6, 4, 2),
         };
 
         /// <summary>Ce qui s'affiche, rangé. La première fois : la disposition de départ, sans ce qui avait été masqué.</summary>
@@ -46,6 +48,8 @@ namespace Docks
                 bool born = S.Panel == null;
                 if (born) { S.Panel = Fresh(); S.Panel.RemoveAll(b => S.Hidden.Contains(b.Id)); if (S.Music == Docks.Music.InDock) S.Music = Docks.Music.Both; }
                 S.Panel.RemoveAll(b => b == null || !all.Any(a => a.id == b.Id) || !Fits(b.Id, b.W, b.H) || b.X < 0 || b.Y < 0 || b.X + b.W > Board.Columns || S.Panel.Find(x => x?.Id == b.Id) != b);
+                // Les nouveautés se montrent une fois, à la première place libre ; les enlever est définitif.
+                if (S.PanelNews < 1) { S.PanelNews = 1; born = true; foreach (var id in new[] { "phone", "dictate", "displays" }) if (!S.Panel.Any(b => b.Id == id)) Board.Add(S.Panel, new Piece { Id = id, Sizes = one }); }
                 // La musique a son propre réglage : le bloc le suit.
                 if (!Docks.Music.Paneled) S.Panel.RemoveAll(b => b.Id == "music"); else if (!S.Panel.Any(b => b.Id == "music")) Board.Add(S.Panel, new Piece { Id = "music", Sizes = all.First(a => a.id == "music").sizes });
                 Board.Settle(S.Panel, null); Board.Tighten(S.Panel); if (born) Docks.Settings.Save(); return S.Panel;
@@ -112,7 +116,7 @@ namespace Docks
             w.Stones = () =>
             {
                 line.Visibility = Visibility.Hidden; double end = foot.TranslatePoint(new Point(), w).Y - 6; var l = new List<(Rect at, double round)> { (Around(foot, 1, 8, -2), 99) };
-                foreach (var c in board.Hosts.Concat(more.IsVisible ? new[] { more } : new FrameworkElement[0])) { var r = c == more ? Around(c, 7, 6, 4) : Around(c, 0, 0, 0); r.Intersect(new Rect(0, 0, w.ActualWidth, Math.Max(0, end))); if (!r.IsEmpty && r.Height > 1) l.Add((r, Metric.Tile)); }
+                foreach (var (c, round) in board.Hosts.Concat(more.IsVisible ? new[] { ((FrameworkElement)more, Metric.Tile) } : new (FrameworkElement, double)[0])) { var r = c == more ? Around(c, 7, 6, 4) : Around(c, 0, 0, 0); r.Intersect(new Rect(0, 0, w.ActualWidth, Math.Max(0, end))); if (!r.IsEmpty && r.Height > 1) l.Add((r, round)); }
                 return l; Rect Around(FrameworkElement e, double x, double low, double high) => new Rect(e.TranslatePoint(new Point(-x, high), w), e.TranslatePoint(new Point(e.ActualWidth + x, e.ActualHeight + low), w));
             };
             starts.Remove(view); starts.Add(view, Change); return view;
@@ -200,10 +204,13 @@ namespace Docks
                 case "sleep": return Key("Veille", () => { w.Dismiss(); Power.Sleep(); });
                 case "night": return Key("Nocturne", () => { w.Dismiss(); Shell.Open("ms-settings:nightlight"); });
                 case "shot": return Key("Capture", () => { w.Dismiss(); DockWindow.Here.TakeShot(); });
+                case "displays": b = Key("Écrans", () => h.Go(Displays.Page)); int kind = 0; h.Live(() => { if (kind == 0) kind = Displays.Now; b.State = WinForms.Screen.AllScreens.Length < 2 && kind != Displays.Same ? "Un seul" : Displays.All.FirstOrDefault(d => d.kind == kind).brief ?? ""; }); return b;
+                case "phone": b = Key("Téléphone", () => h.Go(Phone.Page)); h.Live(() => Say(Phone.On, "Accent", Phone.On ? "Visible" : "Coupé")); return b;
+                case "dictate": return Key("Dictée", () => { w.Dismiss(); DockWindow.Here.Dictate(); });
                 case "pick": return Key("Pipette", () => { w.Dismiss(); DockWindow.Here.PickColor(); });
             }
             return new Border();
-            Slab Key(string text, Action click) => new Slab(glyph, name, text, "cc-" + id, click, x > 1, big: x > 1 && y > 1);
+            Slab Key(string text, Action click) => new Slab(glyph, name, text, "cc-" + id, click, x > 1, big: x > 1 && y > 1, disc: x == 1 && y == 1);
             void Say(bool on, string color, string state = null) { b.Active(on ? color : null); b.State = state ?? (on ? "Activé" : "Désactivé"); }
         }
 
@@ -218,7 +225,7 @@ namespace Docks
                 if (!big) root = Card(new DockPanel { VerticalAlignment = VerticalAlignment.Center, Children = { dot, text } });
                 else { ((TextBlock)dot.Content).FontSize = 22; root = Card(Ui.Corners(dot, text), 0); text.Margin = new Thickness(-6, 0, -6, -4); }
             }
-            else root = key = new Slab(glyph, title, id == "dnd" ? "Silence" : title, "cc-" + id, Toggle);
+            else root = key = new Slab(glyph, title, id == "dnd" ? "Silence" : title, "cc-" + id, Toggle, disc: !high);
             root.MouseRightButtonUp += (s, e) => { if (page == null) return; e.Handled = true; h.Go(page); };
 
             void Toggle()
@@ -304,7 +311,7 @@ namespace Docks
         /// <summary>Où sort le son ; un clic ouvre la liste.</summary>
         static FrameworkElement Outs(Here h, bool wide, bool high)
         {
-            var b = new Slab("\uE7F5", "Sortie du son", wide ? "Sortie du son" : "Sortie", "cc-outs", () => h.Go(Panels.Sound), wide, big: wide && high); int n = 0;
+            var b = new Slab("\uE7F5", "Sortie du son", wide ? "Sortie du son" : "Sortie", "cc-outs", () => h.Go(Panels.Sound), wide, big: wide && high, disc: !wide && !high); int n = 0;
             h.Live(() => { if (n++ % 3 != 0) return; var l = Audio.Outputs(); var o = l.Find(d => d.Default) ?? l.FirstOrDefault(); b.State = o?.Name ?? "Aucune sortie"; b.Sign = o?.Glyph ?? "\uE7F5"; AutomationProperties.SetName(b, "Sortie du son : " + (o?.Name ?? "aucune")); }); return b;
         }
 

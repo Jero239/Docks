@@ -109,6 +109,8 @@ namespace Docks
             await Released();
             keybd_event(0x11, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 0, IntPtr.Zero); keybd_event(0x56, 0, 2, IntPtr.Zero); keybd_event(0x11, 0, 2, IntPtr.Zero);
         }
+        /// <summary>Windows + H : la dictée de Windows.</summary>
+        public static async Task Dictate() { await Released(); keybd_event(0x5B, 0, 0, Mine); keybd_event(0x48, 0, 0, Mine); keybd_event(0x48, 0, 2, Mine); keybd_event(0x5B, 0, 2, Mine); }
         /// <summary>Demande le menu du dock comme si la touche Windows venait d'être tapée : c'est ce qui lui donne le droit de passer devant.</summary>
         public static async void AskStart() { await Released(); keybd_event(0x5B, 0, 0, Mine); keybd_event(Start, 0, 0, IntPtr.Zero); keybd_event(Start, 0, 2, IntPtr.Zero); keybd_event(0x5B, 0, 2, Mine); }
         static void Run(Action a) => Application.Current?.Dispatcher.BeginInvoke(a);

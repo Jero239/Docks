@@ -73,6 +73,12 @@ namespace Docks
                 catch (Exception) { } // un format que Windows sait lire et pas nous
             return null;
         }
+        /// <summary>Le même, net, assez grand pour un petit aperçu.</summary>
+        public static BitmapSource Sharp(WinForms.Screen s, int size)
+        {
+            foreach (var f in new[] { Paper(s), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper") }) try { if (!string.IsNullOrEmpty(f) && File.Exists(f)) return Shots.Load(f, size); } catch (Exception) { } // un format que Windows sait lire et pas nous
+            return null;
+        }
         static BitmapSource Soft(BitmapSource b)
         {
             const double Edge = 20; int w = b.PixelWidth, h = b.PixelHeight; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 14, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } };

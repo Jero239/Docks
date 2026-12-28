@@ -504,7 +504,7 @@ namespace Docks
             }
             else if (e != null)
             {
-                var all = Chosen; bool one = all.Count == 1; Add("Ouvrir", OpenAll); if (one && e.Dir) Add("Ouvrir dans une nouvelle fenêtre", () => Another(e.Path)); if (one && !e.Dir) Add("Ouvrir avec…", () => FileJobs.With(e.Path)); if (one) Add("Voir en grand", () => Glance.Show(e.Path)); Line();
+                var all = Chosen; bool one = all.Count == 1; Add("Ouvrir", OpenAll); if (one && e.Dir) Add("Ouvrir dans une nouvelle fenêtre", () => Another(e.Path)); if (one && !e.Dir) Add("Ouvrir avec…", () => FileJobs.With(e.Path)); if (one) Add("Voir en grand", () => Glance.Show(e.Path)); if (all.All(x => !x.Dir)) Add("Envoyer au téléphone", () => Phone.Send(all.Select(x => x.Path))); Line();
                 if (one) Add("Renommer", () => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Rename))); Add("Copier", () => Copy(false)); Add("Couper", () => Copy(true)); if (one && e.Dir && paste) Add("Coller dans ce dossier", () => Paste(e.Path)); Add("Copier le chemin", () => Shots.Copy(string.Join("\r\n", all.Select(x => x.Path)))); Line();
                 if (one) Add("Garder dans le dock", () => dock.AddFavorite(Apps.FromFile(e.Path))); if (one && e.Dir && !S.FilesPlaces.Contains(e.Path, StringComparer.OrdinalIgnoreCase)) Add("Ajouter aux favoris", () => { S.FilesPlaces.Add(e.Path); Settings.Save(); foreach (var f in open) f.Places(); });
                 if (one) Add("Informations", Info); Line(); Add("Mettre à la corbeille", Trash);

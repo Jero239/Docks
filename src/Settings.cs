@@ -32,6 +32,12 @@ namespace Docks
         [DataMember] public double Blur = 1;
         /// <summary>Verre façon iOS, très clair, au bord lumineux ; avec sa propre opacité et son propre flou.</summary>
         [DataMember] public bool Liquid; [DataMember] public double LiquidOpacity = -1, LiquidSoft = .45;
+        /// <summary>Les nouveaux blocs du panneau Paramètres déjà montrés.</summary>
+        [DataMember] public int PanelNews;
+        /// <summary>L'île en haut de l'écran pendant un appel.</summary>
+        [DataMember] public bool IslandCalls = true;
+        /// <summary>Le partage avec le téléphone : allumé, l'adresse secrète, et le programme que le pare-feu laisse passer.</summary>
+        [DataMember] public bool Phone; [DataMember] public string PhoneKey, PhoneDoor;
         /// <summary>Notifications coupées : mouse, bt, downloads, disk.</summary>
         [DataMember] public List<string> Muted = new List<string>();
         /// <summary>Notifications de Windows : 2 dans le style du dock, 1 seulement déplacées en haut à droite, 0 laissées à Windows.</summary>

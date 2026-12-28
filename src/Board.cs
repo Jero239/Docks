@@ -42,7 +42,7 @@ namespace Docks
         }
         public List<Block> Blocks => cells.Select(c => c.Block.Copy()).ToList();
         /// <summary>Les cadres des blocs, là où ils sont en ce moment.</summary>
-        public IEnumerable<FrameworkElement> Hosts => cells.Select(c => (FrameworkElement)c.Host);
+        public IEnumerable<(FrameworkElement of, double round)> Hosts => cells.Select(c => c.Body.Children.Count > 0 && c.Body.Children[0] is Slab s && s.Disc ? (s, Metric.Disc / 2) : ((FrameworkElement)c.Host, Metric.Tile));
         public bool Has(string id) => cells.Any(c => c.Block.Id == id);
 
         // ------------------------------------------------------------------ Rangement (sans rien d'affiché)

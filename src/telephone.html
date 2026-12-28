@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><meta name="apple-mobile-web-app-title" content="@PC@"><title>@PC@</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--fg:#000;--fg2:#6b6b70;--sep:#0000001a;--blue:#0071e3;--link:#0066cc;--fill:#78788029;--red:#d70015;--green:#248a3d}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#fff;--fg2:#98989f;--sep:#ffffff26;--link:#4aa3ff;--fill:#7878804d;--red:#ff6961;--green:#30d158}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:17px/1.35 -apple-system,system-ui,Roboto,sans-serif;padding:max(28px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:auto}h1{font-size:34px;line-height:1.15;letter-spacing:-.4px;margin:8px 4px 20px;overflow-wrap:anywhere}h2{font-size:20px;margin:32px 4px 10px}
+button,a.get{font:inherit;font-weight:600;border:0;border-radius:99px;min-height:50px;padding:0 22px;cursor:pointer;-webkit-tap-highlight-color:transparent}button:active,a.get:active{opacity:.6}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:var(--blue);color:#fff}.send svg{width:22px;height:22px}
+.card{background:var(--card);border-radius:22px;overflow:hidden}.now{padding:18px;margin-top:16px}.now b{display:block;overflow-wrap:anywhere}.now p{color:var(--fg2);font-size:15px;margin-top:2px}.now p.bad{color:var(--red)}.now p.ok{color:var(--green)}
+.bar{height:6px;border-radius:3px;background:var(--fill);margin-top:14px;overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--blue);transition:width .2s}
+.now button{margin-top:14px;min-height:44px;background:var(--fill);color:var(--link)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px}.row+.row{border-top:1px solid var(--sep)}.pic{width:48px;height:48px;flex:none;border-radius:10px;object-fit:contain}.row div{flex:1;min-width:0}.row div b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row span{color:var(--fg2);font-size:15px}
+a.get{display:flex;align-items:center;min-height:44px;padding:0 16px;font-size:15px;background:var(--fill);color:var(--link);text-decoration:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>@PC@</h1>
+<input type="file" id="pick" multiple hidden>
+<button class="send" id="send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Envoyer vers le PC</button>
+<section class="card now" id="now" role="status" hidden><b id="what"></b><p id="how"></p><div class="bar" id="bar"><i></i></div><button id="again" hidden>Réessayer</button></section>
+<section id="from" hidden><h2>À prendre</h2><div class="card" id="list"></div></section>
+</main><script>
+const $=i=>document.getElementById(i),big=n=>n<1e3?n+' o':n<1e6?Math.round(n/1e3)+' ko':n<1e9?(n/1e6).toFixed(n<1e7?1:0).replace('.',',')+' Mo':(n/1e9).toFixed(1).replace('.',',')+' Go';
+const ua=navigator.userAgent,who=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1?'iPad':/Android/.test(ua)?'Android':'Navigateur';
+let files=[],busy=false;
+function say(what,how,kind,part,again){$('now').hidden=false;$('what').textContent=what;$('how').textContent=how;$('how').className=kind||'';$('bar').hidden=part==null;if(part!=null)$('bar').firstChild.style.width=100*part+'%';$('again').hidden=!again;$('send').disabled=busy;$('send').style.opacity=busy?.4:1}
+async function thumb(f){if(!f||!f.type.startsWith('image/'))return'';try{const u=URL.createObjectURL(f),i=new Image;i.src=u;await i.decode();const k=Math.min(1,320/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,i.width*k);c.height=Math.max(1,i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.8).split(',')[1]}catch(e){return''}}
+function put(url,f,on){return new Promise((yes,no)=>{const x=new XMLHttpRequest;x.open('PUT',url);x.upload.onprogress=e=>on(e.loaded);x.onload=()=>x.status==200?yes():no(x.status);x.onerror=()=>no(0);x.send(f)})}
+async function go(){
+ if(busy||!files.length)return;busy=true;const many=files.length,all=files.reduce((a,f)=>a+f.size,0),name=many==1?files[0].name:many+' fichiers';say(name,'En attente de ta réponse sur le PC…');
+ try{
+  const pic=await thumb(files.find(f=>f.type.startsWith('image/'))),r=await fetch('offer',{method:'POST',body:who+'\n'+many+'\n'+files.map(f=>f.size+'\t'+f.name.replace(/[\n\r\t]/g,' ')).join('\n')+'\n'+pic}),a=await r.text();
+  if(!a.startsWith('oui ')){busy=false;say(name,a=='non'?'Refusé sur le PC':a=='jeu'?'Le PC est en jeu':'Pas de réponse sur le PC','bad',null,a!='non');return}
+  let done=0;for(let i=0;i<many;i++){const t=e=>say(name,big(done+e)+' sur '+big(all),'',all?(done+e)/all:1);t(0);await put('put/'+a.slice(4)+'/'+i,files[i],t);done+=files[i].size}
+  busy=false;say(name,'Envoyé','ok',1)
+ }catch(e){busy=false;say(name,e==507?'Plus assez de place sur le PC':'L\'envoi s\'est arrêté','bad',null,true)}
+}
+$('send').onclick=()=>$('pick').click();$('pick').onchange=()=>{files=[...$('pick').files];$('pick').value='';go()};$('again').onclick=go;
+let had='';
+async function look(){try{const t=await(await fetch('list')).text();if(t!=had){had=t;const l=JSON.parse(t);$('from').hidden=!l.length;$('list').replaceChildren(...l.map(f=>{const r=document.createElement('div'),i=new Image,d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span'),g=document.createElement('a');r.className='row';i.className='pic';i.alt='';i.onerror=()=>i.style.visibility='hidden';i.src='pic/'+f.id;b.textContent=f.name;s.textContent=big(f.size);g.className='get';g.href='file/'+f.id;g.download=f.name;g.textContent='Prendre';g.setAttribute('aria-label','Prendre '+f.name);d.append(b,s);r.append(i,d,g);return r}))}}catch(e){}setTimeout(look,document.hidden?8000:2500)}look();
+</script></body></html>
