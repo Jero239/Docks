@@ -95,7 +95,7 @@ namespace Docks
         static void Early(uint pid) { if (pid != 0 && early.Add(pid)) Native.SetWinEventHook(0x8000 /*créée*/, 0x8000, IntPtr.Zero, seen, pid, 0, 0); }
         static void Seen(IntPtr k, uint ev, IntPtr h, int obj, int child, uint th, uint time)
         {
-            if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; Log.Write($"LABO {(ev == 0x8000 ? "créée" : "montrée")} {h} su après {unchecked(Environment.TickCount - (int)time)} ms"); if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
+            if (obj != 0 || child != 0 || !On || Native.Class(h) != "CabinetWClass") return; if (veiled.ContainsKey(h)) { Veil(h); return; } if (known.Contains(h)) return;
             Veil(h); known.RemoveWhere(x => !IsWindow(x)); known.Add(h); Native.GetWindowThreadProcessId(h, out var pid); Early(pid); its.BeginInvoke(new Action(() => Follow(h)));
         }
 
