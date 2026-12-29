@@ -200,7 +200,7 @@ namespace Docks
         void Start()
         {
             var h = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(h, 33 /*coins : les nôtres*/, ref square, 4);
-            var drop = new Backdrop(h); new WindowInteropHelper(this).Owner = drop.Hwnd; moves.Attach(h, drop);
+            var drop = new Backdrop(h); drop.Wear(this); new WindowInteropHelper(this).Owner = drop.Hwnd; moves.Attach(h, drop);
             Native.GetCursorPos(out var p); var wa = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y)).WorkingArea;
             Native.SetWindowPos(h, IntPtr.Zero, wa.Left + 60, wa.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(h) / 96.0;
             int w = (int)Math.Min(wa.Width * .86, Math.Max(980 * k, paper.Image.PixelWidth + 80 * k)), hh = (int)Math.Min(wa.Height * .88, Math.Max(560 * k, paper.Image.PixelHeight + 150 * k));

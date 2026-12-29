@@ -104,7 +104,7 @@ namespace Docks
                     }
                     awaited = null; Tabs(); if (first) Cascade();
                     // Les images de l'onglet ouvert passent devant.
-                    while (left.Count > 0) { var c = left.FirstOrDefault(x => Shown(x.In)) ?? left[0]; left.Remove(c); var pic = await Tint.Of(Task.Run(() => Icons.Get(c.App.Path, 128)), 128); if (gone) return; c.Pic.Source = pic; }
+                    while (left.Count > 0) { var c = left.FirstOrDefault(x => Shown(x.In)) ?? left[0]; left.Remove(c); await Tint.Into(c.Pic, Task.Run(() => Icons.Get(c.App.Path, 128)), 128); if (gone) return; }
                 }
                 catch (Exception e) { Log.Write("Menu Démarrer", e); }
                 void Cascade() { foreach (var g in groups.Where(Shown).Take(4)) Anim.Cascade(g.Grid, 0, 14); }

@@ -22,19 +22,23 @@ namespace Docks
         public static bool On => Clear || Now != null;
         public static Color? Now { get { var h = Settings.Current.Tint; if (h == null || h == Glass) return null; try { return (Color)ColorConverter.ConvertFromString(h); } catch (FormatException) { return null; } } }
         /// <summary>Le dessin : blanc, ou presque noir sur une couleur (ou un dock) trop claire pour que le blanc se voie.</summary>
-        public static Color Ink { get { if (Clear) return Theme.Dark ? Colors.White : Color.FromRgb(58, 58, 60); var c = Now ?? Colors.White; return .299 * c.R + .587 * c.G + .114 * c.B > 185 ? Mix(c, Colors.Black, .82) : Colors.White; } }
+        /// <param name="dark">Le verre dessous est sombre.</param>
+        public static Color Ink(bool dark) { if (Clear) return dark ? Colors.White : Color.FromRgb(58, 58, 60); var c = Now ?? Colors.White; return .299 * c.R + .587 * c.G + .114 * c.B > 185 ? Mix(c, Colors.Black, .82) : Colors.White; }
         public static Color Mix(Color a, Color b, double k) { byte M(byte x, byte y) => (byte)Math.Round(x + (y - x) * k); return Color.FromRgb(M(a.R, b.R), M(a.G, b.G), M(a.B, b.B)); }
-        public static Brush Ground { get { if (Clear) return Theme.Dark ? White(72, 40) : White(190, 120); var c = Now ?? Colors.White; return new LinearGradientBrush(Mix(c, Colors.White, .14), Mix(c, Colors.Black, .12), 90); } }
+        public static Brush Ground(bool dark) { if (Clear) return dark ? White(72, 40) : White(190, 120); var c = Now ?? Colors.White; return new LinearGradientBrush(Mix(c, Colors.White, .14), Mix(c, Colors.Black, .12), 90); }
 
-        /// <summary>Le bord lumineux du carré de verre.</summary>
-        public static Pen Edge { get { var p = new Pen(Theme.Dark ? White(120, 34) : White(255, 170), 4); p.Freeze(); return p; } }
         static Brush White(byte top, byte low) { var b = new LinearGradientBrush(Color.FromArgb(top, 255, 255, 255), Color.FromArgb(low, 255, 255, 255), 60); b.Freeze(); return b; }
 
-        /// <summary>L'icône telle qu'elle se montre : posée sur la couleur choisie, ou telle quelle sans couleur. À appeler sur le fil d'affichage.</summary>
-        public static async Task<ImageSource> Of(Task<ImageSource> icon, int size = 256)
+        /// <summary>Montre une icône telle qu'elle doit l'être : posée sur la couleur choisie, ou telle quelle sans couleur. À appeler sur le fil d'affichage.</summary>
+        public static async Task Into(Image to, Task<ImageSource> icon, int size = 256)
         {
-            var i = await icon; if (!On || !(i is BitmapSource b)) return i; var p = await Task.Run(() => new Plate(b, true)); return On ? p.Draw(size) : i;
+            var i = await icon; if (!On || !(i is BitmapSource b)) { Show(to, i); return; } var p = await Task.Run(() => new Plate(b, true)); if (On) Show(to, p, size); else Show(to, i);
         }
+        /// <summary>Une icône dessinée d'après le verre dessous : elle se refait s'il passe du clair au sombre.</summary>
+        public static void Show(Image to, Plate p, int size = 256) { Show(to, null as ImageSource); to.SetValue(Draws, (Action<bool>)(dark => to.Source = p.Draw(size, dark))); to.SetResourceReference(Night, "Night"); }
+        public static void Show(Image to, ImageSource i) { to.ClearValue(Night); to.ClearValue(Draws); if (i != null) to.Source = i; }
+        static readonly DependencyProperty Draws = DependencyProperty.RegisterAttached("Draws", typeof(Action<bool>), typeof(Tint));
+        static readonly DependencyProperty Night = DependencyProperty.RegisterAttached("Night", typeof(object), typeof(Tint), new PropertyMetadata(null, (o, e) => { if (e.NewValue is bool dark) (o.GetValue(Draws) as Action<bool>)?.Invoke(dark); }));
 
         /// <summary>De 0 à 360.</summary>
         public static double Hue

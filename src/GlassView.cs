@@ -40,20 +40,24 @@ namespace Docks
         /// <summary>Ce que le Liquid Glass fait des couleurs derrière lui : le même calcul que Prism.</summary>
         static BitmapSource Through(BitmapSource b, bool dark)
         {
-            if (b.Format != PixelFormats.Bgr32) b = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = b.PixelWidth, h = b.PixelHeight; var px = new byte[4 * w * h]; b.CopyPixels(px, 4 * w, 0); double strong = dark ? 1.5 : 1.3, k = dark ? 1.55 : 2.3;
+            int w = b.PixelWidth, h = b.PixelHeight; var px = Pixels(b); double strong = dark ? 1.3 : 1.18, k = dark ? .4 : .5;
             for (int i = 0; i < px.Length; i += 4)
             {
-                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0; if (!dark) { B = 1 - B; G = 1 - G; R = 1 - R; } double l = .213 * R + .715 * G + .072 * B, most = Math.Max(R, Math.Max(G, B)), f = .97 / (1 + k * (1 - .5 * (most - Math.Min(R, Math.Min(G, B))) / Math.Max(most, .02)) * l * Math.Sqrt(l));
-                byte To(double v) { v = Math.Max(0, l + (v - l) * strong) * f; v = dark ? v + .025 : 1 - v; return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, v))); } px[i] = To(B); px[i + 1] = To(G); px[i + 2] = To(R);
+                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0; if (!dark) { B = 1 - B; G = 1 - G; R = 1 - R; } double l = .213 * R + .715 * G + .072 * B, most = Math.Max(R, Math.Max(G, B)), f = 1 / (1 + k * (1 - .5 * (most - Math.Min(R, Math.Min(G, B))) / Math.Max(most, .02)) * l * Math.Sqrt(l));
+                byte To(double v) { v = Math.Max(0, l + (v - l) * strong) * f; v = dark ? v + .02 : 1.02 - v; return (byte)Math.Round(255 * Math.Max(0, Math.Min(1, v))); } px[i] = To(B); px[i + 1] = To(G); px[i + 2] = To(R);
             }
             var to = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, px, 4 * w); to.Freeze(); return to;
         }
+        static byte[] Pixels(BitmapSource b) { if (b.Format != PixelFormats.Bgr32) b = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); var px = new byte[4 * b.PixelWidth * b.PixelHeight]; b.CopyPixels(px, 4 * b.PixelWidth, 0); return px; }
+        /// <summary>La clarté du bas de l'image, là où est le dock.</summary>
+        static double Light(BitmapSource b) { var px = Pixels(b); double sum = 0; int n = 0; for (int i = px.Length / 4 * 3 / 4 * 4; i < px.Length; i += 28) { sum += .072 * px[i] + .715 * px[i + 1] + .213 * px[i + 2]; n++; } return sum / (255.0 * n); }
+        double light = -1; bool Dark => Theme.Liquid && light >= 0 ? Prism.Darkens(Theme.Dark, light) : Theme.Dark;
         /// <summary>Suit les réglages tels qu'ils sont.</summary>
         public void Update()
         {
-            var now = $"{Theme.Liquid} {Theme.Dark}"; if (seen != null && now != under) { under = now; clip.Background = new ImageBrush(Theme.Liquid ? Through(seen, Theme.Dark) : seen) { Stretch = Stretch.UniformToFill }; }
-            blur.Radius = Theme.CanBlur ? 16 * Theme.Blur : 0; clip.Effect = blur.Radius < .2 ? null : blur; var tone = Theme.Tone("Tint"); if (tone.A == 0 && Theme.Opacity > .01) tone = Theme.Dark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : Color.FromRgb(0xEC, 0xEC, 0xF1); tone.A = (byte)Math.Round(255 * Theme.Opacity); byte A(double k) => (byte)Math.Round(255 * k);
-            foreach (var b in bars) { b.Background = new SolidColorBrush(tone); b.BorderBrush = Theme.Liquid ? new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(A(.9), 255, 255, 255), 0), new GradientStop(Color.FromArgb(A(.25), 255, 255, 255), .4), new GradientStop(Color.FromArgb(A(.2), 255, 255, 255), .65), new GradientStop(Color.FromArgb(A(.7), 255, 255, 255), 1) }, 50) : (Brush)new SolidColorBrush(Color.FromArgb(A(Theme.Dark ? .16 : .5), 255, 255, 255)); }
+            if (seen != null && light < 0) light = Light(seen); bool dark = Dark; var now = $"{Theme.Liquid} {dark}"; if (seen != null && now != under) { under = now; clip.Background = new ImageBrush(Theme.Liquid ? Through(seen, dark) : seen) { Stretch = Stretch.UniformToFill }; }
+            blur.Radius = Theme.CanBlur ? 16 * Theme.Blur : 0; clip.Effect = blur.Radius < .2 ? null : blur; var tone = Theme.Tone("Tint", dark); if (tone.A == 0 && Theme.Opacity > .01) tone = dark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : Color.FromRgb(0xEC, 0xEC, 0xF1); tone.A = (byte)Math.Round(255 * Theme.Open(dark)); byte A(double k) => (byte)Math.Round(255 * k);
+            foreach (var b in bars) { b.Background = new SolidColorBrush(tone); b.BorderBrush = Theme.Liquid ? new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(A(.9), 255, 255, 255), 0), new GradientStop(Color.FromArgb(A(.25), 255, 255, 255), .4), new GradientStop(Color.FromArgb(A(.2), 255, 255, 255), .65), new GradientStop(Color.FromArgb(A(.7), 255, 255, 255), 1) }, 50) : (Brush)new SolidColorBrush(Color.FromArgb(A(dark ? .16 : .5), 255, 255, 255)); }
         }
     }
 }

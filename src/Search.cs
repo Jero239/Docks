@@ -97,7 +97,7 @@ namespace Docks
                 }
                 Mark(); if (first) Anim.Cascade(rows, 0, -8);
             }
-            async void Show(Image i, Func<ImageSource> icon, bool app) { try { i.Source = app ? await Tint.Of(Task.Run(icon), 64) : await Task.Run(icon); } catch (Exception e) { Log.Write("Icône d'un résultat", e); } }
+            async void Show(Image i, Func<ImageSource> icon, bool app) { try { if (app) await Tint.Into(i, Task.Run(icon), 64); else i.Source = await Task.Run(icon); } catch (Exception e) { Log.Write("Icône d'un résultat", e); } }
         }
 
         static readonly CompareInfo compare = CultureInfo.GetCultureInfo("fr-FR").CompareInfo; const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;

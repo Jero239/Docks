@@ -69,7 +69,7 @@ namespace Docks
             Title = "Docks"; WindowStyle = WindowStyle.None; Thin.Dress(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; AllowDrop = true;
             SetResourceReference(FontFamilyProperty, "Font");
-            main = new Bar(new Backdrop(tone: "Tint"));
+            main = new Bar(new Backdrop(tone: "Tint")); main.Drop.Wear(this);
             bubble.SetResourceReference(Border.BackgroundProperty, "Bubble"); bubble.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter");
             bubbleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); bubble.Child = bubbleText;
             canvas.Children.Add(hotEdge);
@@ -195,8 +195,7 @@ namespace Docks
                 try { step(); } catch (Exception e) { Log.Write("Fermeture", e); }
             Application.Current.Shutdown();
         }
-        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); if (wasDark != Theme.Dark) { wasDark = Theme.Dark; IconsChanged(); } }
-        bool wasDark = Theme.Dark;
+        public void ThemeChanged() { main.Drop.Show(!hiddenForGame); MainDocks.Glass(); Backdrop.Follow(); Widgets.Redraw(); }
         readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public void IconsChanged() { MainDocks.IconsChanged(); foreach (var t in tiles) t.Repaint?.Invoke(); }
         /// <summary>Repasse les docks devant tout : Mission Control ne couvre qu'elle-même et les fenêtres.</summary>
@@ -335,11 +334,11 @@ namespace Docks
             plain |= path == Explorer.App; // déjà sur son carré
             t.Repaint = () => LoadIcon(t, path, fallback, plain); if (t.Kind == TileKind.App) t.From = new[] { path, fallback }.Where(x => !string.IsNullOrEmpty(x)).ToArray();
             var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(path) ?? Icons.Get(fallback); return (i, (Tint.On || S.Plates && !plain) && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b, Tint.On) : null); });
-            t.Image = plate?.Draw() ?? img;
+            t.Show(plate, img);
         }
 
         /// <summary>L'icône d'une application du dock lui-même.</summary>
-        static void Own(Tile t, ImageSource mark) { t.Repaint = async () => t.Image = await Tint.Of(System.Threading.Tasks.Task.FromResult(mark)); if (Tint.On) t.Repaint(); }
+        static void Own(Tile t, ImageSource mark) { t.Repaint = async () => t.Show(Tint.On && mark is System.Windows.Media.Imaging.BitmapSource b ? await System.Threading.Tasks.Task.Run(() => new Plate(b, true)) : null, mark); if (Tint.On) t.Repaint(); }
 
         Dictionary<string, List<AppWindow>> loose = new Dictionary<string, List<AppWindow>>();
 
@@ -592,7 +591,7 @@ namespace Docks
             if (trashCount != d.trash)
             {
                 bool flip = trashCount > 0 != d.trash > 0; trashCount = d.trash;
-                if (flip) { var img = await Tint.Of(System.Threading.Tasks.Task.Run(() => Icons.Get(Trash.Path, fresh: true))); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => { t.Image = img; if (Anim.On) t.Push = 1.6; }); Wake(); }
+                if (flip) { var (img, plate) = await System.Threading.Tasks.Task.Run(() => { var i = Icons.Get(Trash.Path, fresh: true); return (i, Tint.On && i is System.Windows.Media.Imaging.BitmapSource b ? new Plate(b, true) : null); }); tiles.Where(t => t.Id == "trash").ToList().ForEach(t => { t.Show(plate, img); if (Anim.On) t.Push = 1.6; }); Wake(); }
             }
         }
         ControlFace Face(string id) => faces.TryGetValue(id, out var f) ? f : null;

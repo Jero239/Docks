@@ -68,7 +68,7 @@ namespace Docks
             (rim, card) = Metric.Glass("PanelTint", Metric.Panel, new Thickness(Metric.Gap)); Content = rim;
             KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetDirectionalNavigation(card, KeyboardNavigationMode.Cycle);
-            new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            new WindowInteropHelper(this).Owner = backdrop.Hwnd; backdrop.Wear(this);
             SourceInitialized += (s, e) =>
             {
                 hwnd = new WindowInteropHelper(this).Handle;

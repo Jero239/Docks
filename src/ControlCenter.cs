@@ -428,7 +428,7 @@ namespace Docks
         /// <summary>Petite courbe remplie : verte, orange au-delà de 70 %, rouge au-delà de 85 %.</summary>
         internal class Graph : FrameworkElement
         {
-            float[] values = new float[0]; public string Color;
+            float[] values = new float[0]; public string Color; public Graph() => SetResourceReference(Theme.Ink, "Green");
             public float[] Values { set { values = value; InvalidateVisual(); } }
             protected override void OnRender(DrawingContext dc)
             {

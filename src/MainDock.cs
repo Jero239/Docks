@@ -311,7 +311,7 @@ namespace Docks
             middle = new Plate { Blur = drop }; corner = new Plate { Blur = side }; drop.Over(side);
             foreach (var p in new[] { middle, corner }) { p.Glass.SetResourceReference(Border.BackgroundProperty, "Tint"); p.Glass.SetResourceReference(Border.BorderBrushProperty, "Stroke"); p.Rim.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); canvas.Children.Add(p.Low); canvas.Children.Add(p.Rim); canvas.Children.Add(p.Glass); }
             bubble.SetResourceReference(Border.BackgroundProperty, "Bubble"); bubble.SetResourceReference(Border.BorderBrushProperty, "StrokeOuter"); bubbleText.SetResourceReference(TextBlock.ForegroundProperty, "Fg"); bubble.Child = bubbleText; Panel.SetZIndex(bubble, 10);
-            canvas.Children.Add(bubble); Content = canvas;
+            canvas.Children.Add(bubble); Content = canvas; foreach (var p in new[] { middle, corner }) p.Blur.Wear(n => Dress(p));
             new WindowInteropHelper(this).Owner = drop.Hwnd;
             SourceInitialized += (s, e) =>
             {
@@ -435,7 +435,12 @@ namespace Docks
 
             foreach (var t in tiles.Where(t => !order.Contains(t))) { t.Leaving = true; if (t.Dot != null) t.Dot.Visibility = Visibility.Hidden; }
             foreach (var t in order.Where(t => !tiles.Contains(t))) { canvas.Children.Add(t); if (t.Dot != null) canvas.Children.Add(t.Dot); }
-            var next = new List<Tile>(order); foreach (var t in tiles.Where(t => t.Leaving)) next.Insert(Math.Min(tiles.IndexOf(t), next.Count), t); tiles.Clear(); tiles.AddRange(next); Wake();
+            var next = new List<Tile>(order); foreach (var t in tiles.Where(t => t.Leaving)) next.Insert(Math.Min(tiles.IndexOf(t), next.Count), t); tiles.Clear(); tiles.AddRange(next); Dress(middle); Dress(corner); Wake();
+        }
+        /// <summary>Un verre peut être clair et l'autre sombre : chacun habille ses cases.</summary>
+        void Dress(Plate p)
+        {
+            foreach (var e in new FrameworkElement[] { p.Glass, p.Rim }.Concat(p == middle ? new[] { bubble } : new FrameworkElement[0]).Concat(tiles.Where(t => Aside(t) == (p == corner)).SelectMany(t => t.Dot == null ? new FrameworkElement[] { t } : new FrameworkElement[] { t, t.Dot }))) Theme.Wear(e, p.Blur.Night);
         }
         Tile App(string id, Func<string> name, string path, string fallback)
         {
@@ -663,7 +668,7 @@ namespace Docks
         {
             if (thin != Slim) { thin = Slim; both.Orientation = sky.Orientation = Slim ? Orientation.Horizontal : Orientation.Vertical; hour.FontSize = Slim ? 33 : 25; date.FontSize = Slim ? 28 : 17; date.Margin = new Thickness(Slim ? 14 : 0, 0, 0, 0); seen = ""; }
             var n = DateTime.Now; Anim.Say(hour, n.ToString("HH:mm")); date.Text = n.ToString("ddd d MMM", Day.French);
-            _ = Weather.Refresh(); var w = Weather.Now; var k = w == null ? null : Slim + "|" + Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == seen) return; seen = k;
+            _ = Weather.Refresh(); var w = Weather.Now; var k = w == null ? null : Slim + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == seen) return; seen = k;
             sky.Children.Clear(); sky.Visibility = w == null ? Visibility.Collapsed : Visibility.Visible; if (w == null) return;
             sky.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, Slim ? 32 : 24)); sky.Children.Add(Ui.Text(Weather.Degrees(w.Temp), Slim ? 28 : 17, true).With(t => { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = Slim ? new Thickness(8, 0, 0, 0) : new Thickness(0, 2, 0, 0); }));
         }

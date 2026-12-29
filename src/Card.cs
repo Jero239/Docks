@@ -27,7 +27,7 @@ namespace Docks
             SetResourceReference(FontFamilyProperty, "Font");
             AutomationProperties.SetAutomationId(this, id); AutomationProperties.SetName(this, name);
             Border outer; (outer, inner) = Metric.Glass("PanelTint", Metric.Panel, padding); base.Content = outer;
-            new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            new WindowInteropHelper(this).Owner = backdrop.Hwnd; backdrop.Wear(this);
             PreviewMouseLeftButtonDown += (s, e) => { if (!Swipes || closing) return; Native.GetCursorPos(out var p); grip = last = p; pulling = false; };
             PreviewMouseMove += (s, e) => Pull(e);
             PreviewMouseLeftButtonUp += (s, e) => { if (pulling) { e.Handled = true; Release(); } grip = null; };

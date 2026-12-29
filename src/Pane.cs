@@ -48,7 +48,7 @@ namespace Docks
         protected void Appear(double wide, double high, double shift = 0, System.Windows.Forms.Screen on = null)
         {
             hwnd = new WindowInteropHelper(this).EnsureHandle(); int square = 1; Native.DwmSetWindowAttribute(hwnd, 33 /*coins : les nôtres*/, ref square, 4);
-            var drop = new Backdrop(hwnd, "PageTint"); new WindowInteropHelper(this).Owner = drop.Hwnd; moves.Attach(hwnd, drop);
+            var drop = new Backdrop(hwnd, "PageTint"); drop.Wear(this); new WindowInteropHelper(this).Owner = drop.Hwnd; moves.Attach(hwnd, drop);
             var a = (on ?? dock.Screen).WorkingArea; Native.SetWindowPos(hwnd, IntPtr.Zero, a.Left + 60, a.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); double k = Native.GetDpiForWindow(hwnd) / 96.0; // d'abord sur le bon écran, pour prendre sa mise à l'échelle
             int w = (int)Math.Min(a.Width * .92, wide * k), h = (int)Math.Min(a.Height * .92, high * k); Native.SetWindowPos(hwnd, IntPtr.Zero, Math.Min(a.Right - w, a.Left + (a.Width - w) / 2 + (int)(shift * k)), Math.Min(a.Bottom - h, a.Top + (a.Height - h) / 2 + (int)(shift * k)), w, h, Native.SWP_NOACTIVATE | 4);
             if (Full) WindowState = WindowState.Maximized; Show(); Native.SetForegroundWindow(hwnd); Activate(); Beat(true); moves.Open();

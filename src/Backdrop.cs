@@ -108,10 +108,10 @@ namespace Docks
                 {
                     var c = Liquid.Compositor; Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_LAYERED); Native.SetLayeredWindowAttributes(Hwnd, 0, 255, 2);
                     ((ICompositorDesktopInterop)(object)c).CreateDesktopWindowTarget(Hwnd, false, out var at); target = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at);
-                    liquid = new Liquid(Hwnd, tone); liquid.Blur(Theme.Blur); shape = c.CreateRoundedRectangleGeometry(); visual = c.CreateContainerVisual(); visual.Clip = c.CreateGeometricClip(shape); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) liquid.Run(true); return;
+                    shape = c.CreateRoundedRectangleGeometry(); liquid = new Liquid(Hwnd, tone, shape, Toned); if (liquid.Adapts) { liquid.Begin(Night ?? Theme.Dark); if (shown) Toned(Night ?? Theme.Dark); } else Toned(null); liquid.Blur(Theme.Blur); visual = c.CreateContainerVisual(); visual.Children.InsertAtTop(liquid.Root); target.Root = visual; if (area.Width > 0) Bring(); if (was is var (x, y, w, h, r)) SetShape(x, y, w, h, r); if (shown) liquid.Run(true); return;
                 }
                 catch (Exception e) { Log.Write("Liquid Glass indisponible", e); refused = true; target?.Dispose(); target = null; liquid = null; visual = null; wet = false; Application.Current?.Dispatcher.BeginInvoke(new Action(Theme.Glass)); }
-            if (mode == Mode.None) { laid = was; return; } // la fenêtre reste cachée, elle sert seulement de propriétaire
+            Toned(null); if (mode == Mode.None) { laid = was; return; } // la fenêtre reste cachée, elle sert seulement de propriétaire
             if (mode == Mode.Tight) Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) & ~Native.WS_EX_LAYERED);
             try
             {
@@ -130,6 +130,30 @@ namespace Docks
             }
             catch (Exception e) { Log.Write("Flou indisponible", e); }
         }
+
+        // ---- Sombre ou clair, d'après ce qui est derrière
+        /// <summary>Le ton de ce verre : vrai s'il est sombre ; nul s'il suit le mode de Windows.</summary>
+        public bool? Night { get; private set; }
+        Action<bool?> worn; void Toned(bool? n) { if (n == Night) return; Night = n; worn?.Invoke(n); }
+        /// <summary>Ce qui est posé dessus prend toujours les couleurs de ce verre.</summary>
+        public void Wear(FrameworkElement on) => Wear(n => Theme.Wear(on, n));
+        public void Wear(Action<bool?> how) { worn = how; how(Night); }
+        /// <summary>La clarté moyenne de l'écran là où il va paraître, de 0 à 1 ; nul si elle ne se lit pas.</summary>
+        double? Glance()
+        {
+            var r = new System.Drawing.Rectangle(area.Left, area.Top, area.Width, area.Height); if (laid is var (x, y, w, h, _)) r = new System.Drawing.Rectangle(area.Left + (int)x, area.Top + (int)y, (int)w, (int)h); r.Intersect(System.Windows.Forms.SystemInformation.VirtualScreen); if (r.Width < 4 || r.Height < 4) return null;
+            const int n = 24; var from = Native.GetDC(IntPtr.Zero);
+            try
+            {
+                using (var b = new System.Drawing.Bitmap(n, n))
+                {
+                    using (var g = System.Drawing.Graphics.FromImage(b)) { var to = g.GetHdc(); SetStretchBltMode(to, 3); bool ok = StretchBlt(to, 0, 0, n, n, from, r.Left, r.Top, r.Width, r.Height, 0x00CC0020 /*SRCCOPY*/); g.ReleaseHdc(to); if (!ok) return null; }
+                    double sum = 0; for (int i = 0; i < n * n; i++) { var c = b.GetPixel(i % n, i / n); sum += .213 * c.R + .715 * c.G + .072 * c.B; } return sum / (255 * n * n);
+                }
+            }
+            catch (Exception) { return null; } finally { Native.ReleaseDC(IntPtr.Zero, from); }
+        }
+        [DllImport("gdi32")] static extern int SetStretchBltMode(IntPtr dc, int mode); [DllImport("gdi32")] static extern bool StretchBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int fw, int fh, uint how);
 
         (double, double, double, double, double)? laid; // Windows refait le flou à chaque changement, même pour rien
         /// <summary>Position du verre, en pixels physiques relatifs à la fenêtre.</summary>
@@ -173,6 +197,7 @@ namespace Docks
         {
             asked = on; forced = force; if (on && wet && area.Width > 0) Bring(); // son contenu peut être apparu depuis
             bool visible = on && visual != null && (force || Theme.Transparency);
+            if (visible && !shown && wet && liquid.Adapts) { bool dark = Glance() is double light ? Prism.Darkens(Theme.Dark, light) : Night ?? Theme.Dark; liquid.Begin(dark); Toned(dark); }
             if (wet) liquid.Run(visible); shown = visible;
             Native.ShowWindow(Hwnd, visible ? Native.SW_SHOWNOACTIVATE : Native.SW_HIDE);
         }

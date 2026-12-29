@@ -25,7 +25,7 @@ namespace Docks
     class Dial : FrameworkElement
     {
         static readonly DependencyProperty Part = DependencyProperty.Register("Part", typeof(double), typeof(Dial), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-        double goal; string color = "Accent"; public double Thick = 9;
+        double goal; string color = "Accent"; public double Thick = 9; public Dial() => SetResourceReference(Theme.Ink, "Track");
         public void Set(double v, string c)
         {
             v = Math.Max(0, Math.Min(1, v)); if (Math.Abs(v - goal) < .0005 && c == color) return; bool far = Math.Abs(v - goal) > .015; goal = v; if (c != color) { color = c; InvalidateVisual(); }
@@ -44,7 +44,7 @@ namespace Docks
     /// <summary>Une horloge à aiguilles.</summary>
     class HandClock : FrameworkElement
     {
-        public Func<DateTime> Now = () => DateTime.Now; public bool Full = true;
+        public Func<DateTime> Now = () => DateTime.Now; public bool Full = true; public HandClock() => SetResourceReference(Theme.Ink, "Fg");
         protected override void OnRender(DrawingContext dc)
         {
             double r = Math.Min(ActualWidth, ActualHeight) / 2; if (r <= 0) return; var n = Now(); var o = new Point(ActualWidth / 2, ActualHeight / 2); Brush ink = (Brush)FindResource("Fg"), soft = (Brush)FindResource("Fg2");
@@ -479,7 +479,7 @@ namespace Docks
 
         // ------------------------------------------------------------------ Applis et fichiers
 
-        static Image Pic(double side, Func<ImageSource> load, bool app = false) { var i = new Image { Width = side, Height = side, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() { try { i.Source = app ? await Tint.Of(Task.Run(load), 128) : await Task.Run(load); } catch (Exception e) { Log.Write("Image d'un widget", e); } } }
+        static Image Pic(double side, Func<ImageSource> load, bool app = false) { var i = new Image { Width = side, Height = side, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() { try { if (app) await Tint.Into(i, Task.Run(load), 128); else i.Source = await Task.Run(load); } catch (Exception e) { Log.Write("Image d'un widget", e); } } }
         static int Room(bool big) => big ? 8 : 4;
         static List<Favorite> Mine(Spot spot) => spot?.Apps ?? S.Favorites;
         static (UIElement, Action) Favorites(bool big, Spot spot) => Live(() => string.Join("|", Mine(spot).Select(f => f.Path)), () =>

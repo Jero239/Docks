@@ -201,7 +201,7 @@ namespace Docks
             Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
             // Placé d'emblée sur le bon écran, pour prendre sa mise à l'échelle.
             Native.SetWindowPos(Hwnd, new IntPtr(1), Spot.X, Spot.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
-            fade &= Theme.Motion; Opacity = fade ? 0 : 1; backdrop = new Backdrop(Hwnd); Show(); Put(); backdrop.Show(true); if (fade) { backdrop.FadeIn(200); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))); Anim.Grow(card.Child as FrameworkElement, .84, 460, 0, false); }
+            fade &= Theme.Motion; Opacity = fade ? 0 : 1; backdrop = new Backdrop(Hwnd); backdrop.Wear(this); Show(); Put(); backdrop.Show(true); if (fade) { backdrop.FadeIn(200); BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200))); Anim.Grow(card.Child as FrameworkElement, .84, 460, 0, false); }
         }
         public void Leave()
         {

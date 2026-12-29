@@ -43,7 +43,7 @@ namespace Docks
         Loose()
         {
             Title = "Étagère"; WindowStyle = WindowStyle.None; Thin.Dress(this); Topmost = true; ShowInTaskbar = false; ShowActivated = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; FontSize = 13; AllowDrop = true;
-            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "loose-tray"); AutomationProperties.SetName(this, "Étagère"); new WindowInteropHelper(this).Owner = backdrop.Hwnd;
+            SetResourceReference(FontFamilyProperty, "Font"); SetResourceReference(ForegroundProperty, "Fg"); AutomationProperties.SetAutomationId(this, "loose-tray"); AutomationProperties.SetName(this, "Étagère"); new WindowInteropHelper(this).Owner = backdrop.Hwnd; backdrop.Wear(this);
 
             Button Small(string glyph, string name, string id, Action run) { var b = Ui.Icon(glyph, name, run, 12); b.Width = 28; b.MinHeight = 28; AutomationProperties.SetAutomationId(b, id); DockPanel.SetDock(b, System.Windows.Controls.Dock.Right); return b; }
             var head = new DockPanel { Margin = new Thickness(0, -4, -4, 6), Background = Brushes.Transparent, Cursor = Cursors.SizeAll }; var shut = Ui.Cross("Fermer", Shut); shut.Cursor = Cursors.Arrow; shut.Margin = new Thickness(8, 0, 2, 0); AutomationProperties.SetAutomationId(shut, "loose-close"); head.Children.Add(shut); head.Children.Add(Small("\uE90D", "Remettre dans le dock", "loose-dock", Dock));

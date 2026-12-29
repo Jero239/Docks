@@ -10,8 +10,8 @@ using Windows.UI.Composition;
 namespace Docks
 {
     /// <summary>
-    /// Le Liquid Glass : un verre épais, plat au milieu et bombé sur ses bords. Il montre l'image vivante de ce qui est derrière, à peine floutée ;
-    /// sur les bords, elle est prise un peu plus à l'intérieur et s'étire, comme dans une lentille. Tout est fait par Windows, sur la carte graphique.
+    /// Le Liquid Glass : une goutte de verre, bombée sur ses bords. Elle montre l'image vivante de ce qui est derrière, à peine floutée ;
+    /// sur les bords, elle est prise un peu plus à l'intérieur et s'étire, comme sous une loupe. Tout est fait par Windows, sur la carte graphique.
     /// </summary>
     sealed class Liquid
     {
@@ -33,21 +33,28 @@ namespace Docks
         /// <summary>Tout le verre, sans découpe : elle se fait autour.</summary>
         public readonly ContainerVisual Root;
         /// <summary>Les reflets et la vraie déviation. En attendant leur première image, ou si la carte graphique les refuse, les neuf morceaux.</summary>
-        Prism prism; readonly ContainerVisual plain; readonly SpriteVisual cover; readonly string tone; bool running;
+        Prism prism; readonly ContainerVisual plain; readonly SpriteVisual cover; readonly string tone; bool running; readonly Action<bool?> toned; bool night;
+        /// <summary>Faux s'il suit le mode de Windows, vrai s'il devient clair ou sombre d'après ce qui est derrière.</summary>
+        public bool Adapts => prism != null; bool Night => prism == null ? Theme.Dark : night;
+        /// <summary>Le ton à montrer d'abord ; il se corrige à sa première image.</summary>
+        public void Begin(bool n) { night = n; prism?.Begin(n); Soften(); Colour(); }
+        void Turned(bool n) { if (prism == null) return; night = n; Soften(); Colour(); toned(n); }
 
         /// <summary>
         /// Un morceau du verre : le milieu, un côté ou un coin. Windows refait le flou pour chaque morceau qui s'en sert, à chaque image : il y en a donc peu, et chacun ne floute que sa part de l'écran.
         /// </summary>
         sealed class Part { public CompositionVisualSurface Seen, Soft; public SpriteVisual Blurred, Face; public CompositionSurfaceBrush Raw, Brush; }
 
-        public Liquid(IntPtr hwnd, string tone)
+        /// <param name="toned">Prévenu quand il devient sombre (vrai) ou clair (faux), ou qu'il suit de nouveau Windows (nul).</param>
+        /// <param name="shape">La forme du verre, pour l'image d'attente ; le vrai verre dessine la sienne, avec son ombre.</param>
+        public Liquid(IntPtr hwnd, string tone, CompositionGeometry shape, Action<bool?> toned)
         {
-            this.hwnd = hwnd; this.tone = tone; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); plain = c.CreateContainerVisual(); Root.Children.InsertAtTop(plain); cover = c.CreateSpriteVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
+            this.hwnd = hwnd; this.tone = tone; this.toned = toned; night = Theme.Dark; var c = Compositor; Hide(hwnd); Root = c.CreateContainerVisual(); plain = c.CreateContainerVisual(); plain.Clip = c.CreateGeometricClip(shape); Root.Children.InsertAtTop(plain); cover = c.CreateSpriteVisual(); behind = c.CreateContainerVisual(); sharp = c.CreateContainerVisual(); sharp.Children.InsertAtTop(behind);
             for (int i = 0; i < parts.Length; i++)
             {
                 var p = parts[i] = new Part { Seen = c.CreateVisualSurface(), Soft = c.CreateVisualSurface(), Blurred = c.CreateSpriteVisual(), Face = c.CreateSpriteVisual() }; p.Seen.SourceVisual = sharp; p.Raw = Plain(p.Seen); p.Soft.SourceVisual = p.Blurred; p.Face.Brush = p.Brush = Plain(p.Soft); plain.Children.InsertAtTop(p.Face);
             }
-            plain.Children.InsertAtTop(cover); if (Prism.On) try { prism = new Prism(c, sharp, () => plain.IsVisible = false); Root.Children.InsertAtTop(prism.Face); } catch (Exception e) { Log.Write("Reflets du verre", e); prism = null; }
+            plain.Children.InsertAtTop(cover); if (Prism.On) try { prism = new Prism(c, sharp, () => plain.IsVisible = false, Turned); Root.Children.InsertAtTop(prism.Face); } catch (Exception e) { Log.Write("Reflets du verre", e); prism = null; }
         }
         static CompositionSurfaceBrush Plain(CompositionVisualSurface s) { var b = compositor.CreateSurfaceBrush(s); b.Stretch = CompositionStretch.None; b.HorizontalAlignmentRatio = b.VerticalAlignmentRatio = 0; return b; }
 
@@ -72,7 +79,7 @@ namespace Docks
             }
             // Tout l'écran est là : bouger le verre ne redemande rien à Windows.
             var at = new Vector3(screen.Left - r.Left + pad, screen.Top - r.Top + pad, 0); if (wall != null) wall.Offset = at; windows.Offset = at;
-            cover.Size = new Vector2(r.Right - r.Left, r.Bottom - r.Top); if (prism == null) { sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true; }
+            plain.Size = cover.Size = new Vector2(r.Right - r.Left, r.Bottom - r.Top); if (prism == null) { sharp.Size = new Vector2(r.Right - r.Left + 2 * pad, r.Bottom - r.Top + 2 * pad); return true; }
             try { if (prism.Size(r.Right - r.Left, r.Bottom - r.Top, pad, new POINT { X = r.Left, Y = r.Top })) plain.IsVisible = stones == null || !Prism.Works; if (running) Run(true); } catch (Exception e) { NoPrism(e); } return true;
         }
         /// <summary>À l'écran ou non : caché, il ne demande plus rien à la carte graphique.</summary>
@@ -80,7 +87,7 @@ namespace Docks
         {
             running = on; if (on) Behind.Add(this); else Behind.Remove(this); if (prism == null) return; if (!on) plain.IsVisible = stones == null || !Prism.Works; try { prism.Run(on); } catch (Exception e) { NoPrism(e); }
         }
-        void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; }
+        void NoPrism(Exception e) { if (e != null) Log.Write("Reflets du verre", e); prism?.Dispose(); prism = null; plain.IsVisible = true; toned(null); }
         readonly object gate = new object(); RECT whole; int print;
         bool Ask() { var from = whole; var size = new Size_ { w = whole.Right - whole.Left, h = whole.Bottom - whole.Top }; return DwmpUpdateSharedMultiWindowVisual(thumb, null, 0, without, without.Length, ref from, ref size, 1) >= 0 && (Worked = true); }
         /// <summary>Windows a déjà donné son image une fois.</summary>
@@ -122,15 +129,16 @@ namespace Docks
         /// <summary>La teinte est dans le verre, sous la lumière du bord.</summary>
         void Colour()
         {
-            if (prism != null && !Prism.On) NoPrism(null); var t = Theme.Tone(tone); if (t != painted) { painted = t; var old = cover.Brush; cover.Brush = Compositor.CreateColorBrush(Windows.UI.Color.FromArgb(t.A, t.R, t.G, t.B)); old?.Dispose(); } prism?.Look(blur, scale, Theme.Dark, t);
+            if (prism != null && !Prism.On) NoPrism(null); var t = Theme.Tone(tone, Night); if (t != painted) { painted = t; var old = cover.Brush; cover.Brush = Compositor.CreateColorBrush(Windows.UI.Color.FromArgb(t.A, t.R, t.G, t.B)); old?.Dispose(); } prism?.Look(blur, scale, Theme.Dark, Theme.Tone(tone, true), Theme.Tone(tone, false));
         }
         System.Windows.Media.Color painted;
         bool dark; static readonly CompositionEffectFactory[] made = new CompositionEffectFactory[2];
         void Soften()
         {
-            double dev = (.4 + 13 * Math.Pow(amount, 1.4)) * scale * (1 + 2 * Math.Max(0, Math.Min(1, (Math.Min(laid.Z, laid.W) / scale - 80) / 240))); if (Math.Abs(dev - blur) < .01 && dark == Theme.Dark) return;
+            // Un dock est presque clair ; une fenêtre, où on lit, est givrée.
+            double thick = Math.Min(laid.Z, laid.W) / scale - 80, dev = scale * (prism != null ? 1.1 + 9.9 * Math.Max(0, Math.Min(1, thick / 160)) : (.4 + 13 * Math.Pow(amount, 1.4)) * (1 + 2 * Math.Max(0, Math.Min(1, thick / 240)))); if (Math.Abs(dev - blur) < .01 && dark == Night) return;
             // Un seul effet pour tous les verres : Windows ne le prépare qu'une fois, et une fenêtre s'ouvre avec le sien.
-            bool fresh = parts[0].Blurred.Brush == null || dark != Theme.Dark; dark = Theme.Dark; blur = dev;
+            bool fresh = parts[0].Blurred.Brush == null || dark != Night; dark = Night; blur = dev;
             foreach (var p in parts) { if (fresh) { var old = p.Blurred.Brush; p.Blurred.Brush = Softened(p.Raw, dark); old?.Dispose(); } p.Blurred.Brush.Properties.InsertScalar("flou.BlurAmount", (float)dev); }
             if (laid.Z > 0) Cut(); Colour();
         }

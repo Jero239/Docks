@@ -62,7 +62,9 @@ namespace Docks
 
         public bool IsSeparator => Kind == TileKind.Separator;
         public string Label => LabelText?.Invoke() ?? "";
-        public ImageSource Image { set { if (picture != null) picture.Source = value; } }
+        public ImageSource Image { set { if (picture != null) Tint.Show(picture, value); } }
+        /// <summary>Son icône posée sur un carré, ou telle quelle s'il n'y en a pas.</summary>
+        public void Show(Plate plate, ImageSource plain) { if (picture == null) return; if (plate != null) Tint.Show(picture, plate); else Tint.Show(picture, plain); }
         Image picture;
 
         int count; Border badge;

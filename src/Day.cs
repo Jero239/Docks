@@ -88,7 +88,6 @@ namespace Docks
         public static UIElement Icon(int c, bool night, double size)
         {
             var can = new Canvas { Width = 32, Height = 32 }; var yellow = new SolidColorBrush(Color.FromRgb(255, 204, 0)); var blue = new SolidColorBrush(Color.FromRgb(50, 173, 230));
-            Brush cloud = new SolidColorBrush(Theme.Dark ? Color.FromRgb(229, 229, 234) : Color.FromRgb(148, 160, 174));
             Path Draw(string d, Brush fill, Brush line = null, double thick = 0) { var p = new Path { Data = Geometry.Parse(d), Fill = fill, Stroke = line, StrokeThickness = thick, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }; can.Children.Add(p); return p; }
             void Light(double x, double y, double r)
             {
@@ -99,8 +98,8 @@ namespace Docks
             }
             bool some = c == 1 || c == 2 || c >= 80 && c <= 86, falls = c >= 51; double up = falls || c == 45 || c == 48 ? -5 : 0;
             if (c <= 1) Light(16, 16, c == 0 ? 8.4 : 8); else if (some) Light(21, 11 + up * .4, 5.6);
-            if (c >= 1) { var p = Draw("M8.6,26 a5.6,5.6 0 0 1 -0.4,-11.2 a7.6,7.6 0 0 1 14.6,-1.6 a6.5,6.5 0 0 1 0.6,12.8 z", cloud); p.RenderTransform = c == 1 ? new MatrixTransform(.52, 0, 0, .52, 1, 15) : new MatrixTransform(1, 0, 0, 1, some ? -1.5 : 0, up + (some ? 1 : 0)); }
-            if (c == 45 || c == 48) Draw("M6,25 H24 M9,29 H27", null, cloud, 2);
+            if (c >= 1) { var p = Draw("M8.6,26 a5.6,5.6 0 0 1 -0.4,-11.2 a7.6,7.6 0 0 1 14.6,-1.6 a6.5,6.5 0 0 1 0.6,12.8 z", null); p.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Cloud"); p.RenderTransform = c == 1 ? new MatrixTransform(.52, 0, 0, .52, 1, 15) : new MatrixTransform(1, 0, 0, 1, some ? -1.5 : 0, up + (some ? 1 : 0)); }
+            if (c == 45 || c == 48) Draw("M6,25 H24 M9,29 H27", null, null, 2).SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Cloud");
             else if (c >= 95) { Draw("M17.5,20 L12.5,26.5 H16 L14,31.5 L20,24.5 H16.4 L18.6,20 Z", yellow); }
             else if (c >= 71 && c <= 77 || c == 85 || c == 86) Draw("M9,25.5 h.01 M16,25.5 h.01 M23,25.5 h.01 M12.5,29.5 h.01 M19.5,29.5 h.01", null, blue, 3);
             else if (falls) Draw(c <= 57 ? "M11,25 l-.8,2.2 M17,25 l-.8,2.2 M23,25 l-.8,2.2" : "M11,24.5 l-2,5.5 M17,24.5 l-2,5.5 M23,24.5 l-2,5.5", null, blue, 2);
@@ -130,7 +129,7 @@ namespace Docks
         public ClockFace() { VerticalAlignment = VerticalAlignment.Center; Children.Add(time); Children.Add(under); Update(); }
         public void Update()
         {
-            time.Update(); var w = Weather.Now; var k = w == null ? "" : Theme.Dark + "|" + w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == key) return; key = k; under.Children.Clear(); if (w == null) return;
+            time.Update(); var w = Weather.Now; var k = w == null ? "" : w.Code + "|" + w.IsDay + "|" + Math.Round(w.Temp); if (k == key) return; key = k; under.Children.Clear(); if (w == null) return;
             under.Children.Add(Weather.Icon(w.Code, w.IsDay == 0, 15)); under.Children.Add(Ui.Text(Weather.Degrees(w.Temp), 12, true).With(t => t.Margin = new Thickness(3, 0, 0, 0)));
         }
     }
