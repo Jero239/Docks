@@ -2119,6 +2119,32 @@ $h = Fen 'main-time'; [void][Echelle]::SetWindowPos($h, [IntPtr]::Zero, 0, 930, 
 $h = Fen 'settings'; $r = New-Object Echelle+R; [void][Echelle]::GetWindowRect($h, [ref]$r); [void][Echelle]::SetWindowPos($h, [IntPtr]::Zero, $r.L, $r.T, [int](($r.Rr - $r.L) * .8), [int](($r.B - $r.T) * .8), 0x14); Start-Sleep 4; $q = New-Object Echelle+R; [void][Echelle]::GetWindowRect($h, [ref]$q); "Dock de droite : $($r.L) $($r.T) $($r.Rr) $($r.B) -> $($q.L) $($q.T) $($q.Rr) $($q.B)"; Check 'le dock de droite aussi se remet en place' ("$($r.L) $($r.T) $($r.Rr) $($r.B)" -eq "$($q.L) $($q.T) $($q.Rr) $($q.B)"); Shot 'Vretrecie-droite'
 }
 
+if ($Partie -eq 29) {
+# Les applis en arrière-plan : glisser une icône, icônes noires ou blanches
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Bw { public struct R { public int L, T, D, B; } [DllImport("user32")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); }'
+Stop-Process $p; Start-Sleep 1; $f = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $j | Add-Member MainDocks $true -Force; [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 20))
+Set-Content "$env:TEMP\ico.ps1" -Encoding UTF8 -Value 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $all = @(); $n = 0
+foreach ($c in "Crimson", "SeaGreen", "Black", "White", "RoyalBlue", "Orange", "Purple", "Teal") { $b = New-Object Drawing.Bitmap 32, 32; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = "AntiAlias"; $g.FillEllipse((New-Object Drawing.SolidBrush ([Drawing.Color]::$c)), 1, 1, 30, 30); $g.DrawString("$n", (New-Object Drawing.Font "Segoe UI", 12), $(if ($c -eq "Black") { New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(40, 40, 40)) } elseif ($c -eq "White") { New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(225, 225, 225)) } else { [Drawing.Brushes]::White }), 6, 3); $g.Dispose(); $i = New-Object Windows.Forms.NotifyIcon; $i.Icon = [Drawing.Icon]::FromHandle($b.GetHicon()); $i.Text = "Essai $c"; $i.Visible = $true; $all += $i; $n++ }
+[Windows.Forms.Application]::Run()'
+$ico = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$env:TEMP\ico.ps1"; Start-Sleep 6
+$p = Start-Process $Exe -PassThru; Start-Sleep 12; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Outside
+function Bulle { $o = [Bw]::FindWindow('TopLevelWindowForOverflowXamlIsland', [NullString]::Value); if ([Bw]::IsWindowVisible($o)) { $o } }
+function Vraies { if (-not (Bulle)) { return }; @($A::FromHandle((Bulle)).FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'NotifyItemIcon'))) }
+function Notres { $h = @(Win 'hidden' | ? { $_ })[0]; if ($h) { @($h.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'hidden-app'))) } }
+function Dire($l) { ($l | % { $r = $_.Current.BoundingRectangle; "$($_.Current.Name -replace 'Essai ', '') $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))" }) -join ' | ' }
+function Loupe($nom) { $h = Bulle; if (-not $h) { "$nom : fermée"; return }; $r = New-Object Bw+R; [void][Bw]::GetWindowRect($h, [ref]$r); $l = $r.D - $r.L + 120; $t = $r.B - $r.T + 100; $u = New-Object Drawing.Bitmap $l, $t; $g = [Drawing.Graphics]::FromImage($u); $g.CopyFromScreen($r.L - 60, $r.T - 60, 0, 0, $u.Size); $g.Dispose(); $q = New-Object Drawing.Bitmap ($l * 2), ($t * 2); $g = [Drawing.Graphics]::FromImage($q); $g.DrawImage($u, 0, 0, $l * 2, $t * 2); $g.Dispose(); $q.Save("$((Resolve-Path $Out).Path)\$nom.png") }
+function Point-Fait($nom) { "$nom"; "   Windows : $(Dire (Vraies))"; "   Dock    : $(Dire (Notres))"; Loupe $nom }
+function Ouvrir { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; if (-not (Bulle)) { $c = Center (Tile 'main-more'); Click-At $c[0] $c[1]; Start-Sleep 4 } }
+function Tenir($x, $y, $vx, $vy) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200; foreach ($k in 1..20) { [U]::SetCursorPos([int]($x + ($vx - $x) * $k / 20), [int]($y + ($vy - $y) * $k / 20)) | Out-Null; Start-Sleep -Milliseconds 30 } }
+function Lacher { [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
+function Au-Milieu($l, $i) { $r = $l[$i].Current.BoundingRectangle; [int]($r.X + $r.Width / 2); [int]($r.Y + $r.Height / 2) }
+Ouvrir; Point-Fait 'G0-ouverte'
+$v = @(Vraies); $s = Au-Milieu $v 0; $d = Au-Milieu $v ([Math]::Min(3, $v.Count - 1)); Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G1-tenue'; Lacher; Start-Sleep -Milliseconds 300; Point-Fait 'G1-lachee'; Start-Sleep 3; Point-Fait 'G1-apres'
+Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 1; Tenir $s[0] $s[1] ($s[0] - 14) ($s[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G2-tenue'; Lacher; Start-Sleep 3; Point-Fait 'G2-apres'
+Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 2; Tenir $s[0] $s[1] 900 500; Start-Sleep -Milliseconds 700; Point-Fait 'G3-tenue-dehors'; Lacher; Start-Sleep 3; Point-Fait 'G3-apres'
+Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G4-rouverte'; Outside; Start-Sleep 1; Stop-Process $ico
+}
+
 if ($Partie -eq 27) {
 # Le partage avec le téléphone et l'île. Le téléphone, ici, c'est curl.
 function Attendre($quoi, $test, $s = 15) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt $s) { Start-Sleep -Milliseconds 200 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms)"; Check $quoi ([bool](& $test)) }
