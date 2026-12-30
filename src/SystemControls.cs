@@ -99,7 +99,14 @@ namespace Docks
     static class Power
     {
         public static void Sleep() => Task.Run(() => Native.SetSuspendState(false, false, false));
-        public static void ScreenOff(IntPtr hwnd) => Native.PostMessage(hwnd, 0x112, new IntPtr(0xF170), new IntPtr(2));
+        static bool leaving;
+        /// <summary>Éteint tous les écrans ; la souris ou le clavier les rallume. On attend que la main ait quitté la souris : le moindre mouvement les rallumerait aussitôt.</summary>
+        public static async void ScreensOff(IntPtr hwnd)
+        {
+            if (leaving) return; leaving = true;
+            try { for (int i = 0; i < 100 && ScreenTime.Idle < 1000; i++) await Task.Delay(100); Native.PostMessage(hwnd, 0x112, new IntPtr(0xF170), new IntPtr(2)); }
+            finally { leaving = false; }
+        }
         public static void Lock() => Native.LockWorkStation();
         public static void Restart() => Shell.Hidden("shutdown.exe", "/r /t 0");
         public static void Shutdown() => Shell.Hidden("shutdown.exe", "/s /t 0");

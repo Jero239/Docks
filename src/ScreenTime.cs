@@ -91,11 +91,13 @@ namespace Docks
 
         [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint Size, Time; }
         [DllImport("user32")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+        /// <summary>Depuis combien de millisecondes personne n'a touché ni la souris ni le clavier.</summary>
+        public static uint Idle { get { var i = new LASTINPUTINFO { Size = 8 }; return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) : uint.MaxValue; } }
         [DllImport("powrprof")] static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize, out uint state, uint size);
         /// <summary>Personne au clavier ni à la souris depuis un moment. Un film ou une manette n'y touchent pas : le plein écran compte, et ce qui garde l'écran allumé, sauf si c'est le dock.</summary>
         static bool Gone(IntPtr h)
         {
-            var i = new LASTINPUTINFO { Size = 8 }; if (!GetLastInputInfo(ref i) || unchecked((uint)Environment.TickCount - i.Time) < Away * 1000) return false;
+            if (Idle < Away * 1000) return false;
             return !Running.Fullscreen(h) && (Awake.Active || CallNtPowerInformation(16, IntPtr.Zero, 0, out var state, 4) != 0 || (state & 2) == 0);
         }
 

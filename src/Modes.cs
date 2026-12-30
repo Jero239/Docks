@@ -158,12 +158,14 @@ namespace Docks
             played = mine; _ = Use(mine); return true;
         }
 
-        static Task quiet = Task.CompletedTask;
+        static Task quiet = Task.CompletedTask; static int asked;
         /// <summary>Ne pas déranger, à part : le service de Windows met parfois plusieurs secondes à répondre, et le reste ne doit pas l'attendre.</summary>
         static Task Quiet(bool? want)
         {
+            int mine = ++asked;
             quiet = quiet.ContinueWith(_ =>
             {
+                if (mine != System.Threading.Volatile.Read(ref asked)) return; // un autre mode a été choisi entre-temps : seul le dernier compte
                 var time = System.Diagnostics.Stopwatch.StartNew(); var had = before.Dnd; if (had is bool set && want != set) { if (Docks.Dnd.Get() == set) Docks.Dnd.Set(!set); before.Dnd = null; }
                 if (want is bool on && Docks.Dnd.Get() != on && Docks.Dnd.Set(on)) before.Dnd = on;
                 if (time.Elapsed.TotalSeconds > 5) Log.Write($"Ne pas déranger : Windows a mis {time.Elapsed.TotalSeconds:0} s à répondre");

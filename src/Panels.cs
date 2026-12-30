@@ -300,7 +300,7 @@ namespace Docks
             Action Ask(string t, string yes, Action a) => () => w.Replace(Ui.Confirm(w, t, "Les documents non enregistrés seront perdus.", yes, a));
             return Ui.Stack(Ui.Title("Veille et arrêt"),
                 Ui.Row("\uE708", "Mettre en veille", Do(Power.Sleep)),
-                Ui.Row("\uE7F4", "Éteindre l'écran", Do(async () => { await Task.Delay(400); Power.ScreenOff(dock); })),
+                Ui.Row("\uE7F4", "Éteindre les écrans", Do(() => Power.ScreensOff(dock))),
                 Ui.Row("\uE72E", "Verrouiller", Do(Power.Lock)),
                 Ui.Line(),
                 Ui.Row("\uF3B1", "Fermer la session…", Ask("Fermer la session ?", "Fermer", Power.SignOut)),

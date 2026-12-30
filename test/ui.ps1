@@ -279,7 +279,7 @@ if ($Partie -in 0, 1) {
 Check 'fermé au départ' ((Panels-Open) -eq 0)
 Click-Tile 'settings'; Start-Sleep 4; [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; Shot '02-parametres'; Check 'le panneau s''ouvre' ([bool](Tile 'cc-net')); Check 'connexion par câble : Ethernet' ((Tile 'cc-net').Current.Name -eq 'Ethernet')
 $n = 3
-$ronds = 'dnd', 'mic', 'dark', 'awake', 'phone', 'dictate', 'displays', 'lock' | % { (Tile "cc-$_").Current.BoundingRectangle }; "Ronds : $(@($ronds | % { "$([int]$_.Width)x$([int]$_.Height)" }) -join ' ')"; Check 'les petits blocs sont ronds, tous pareils' (-not ($ronds | ? { [Math]::Abs($_.Width - $_.Height) -gt 1 -or [Math]::Abs($_.Width - $ronds[0].Width) -gt 1 })); Check 'ils gardent leur nom' ((Tile 'cc-displays').Current.Name -like 'Écrans*' -and (Tile 'cc-dictate').Current.Name -like 'Dictée*')
+$ronds = 'dnd', 'mic', 'dark', 'awake', 'phone', 'dictate', 'displays', 'off' | % { (Tile "cc-$_").Current.BoundingRectangle }; "Ronds : $(@($ronds | % { "$([int]$_.Width)x$([int]$_.Height)" }) -join ' ')"; Check 'les petits blocs sont ronds, tous pareils' (-not ($ronds | ? { [Math]::Abs($_.Width - $_.Height) -gt 1 -or [Math]::Abs($_.Width - $ronds[0].Width) -gt 1 })); Check 'ils gardent leur nom' ((Tile 'cc-displays').Current.Name -like 'Écrans*' -and (Tile 'cc-dictate').Current.Name -like 'Dictée*')
 foreach ($id in 'net-open', 'bt-open', 'screen', 'outs', 'mixer', 'power', 'displays', 'phone') {
   Click-Tile "cc-$id"; Start-Sleep 1; Shot ("{0:00}-{1}" -f $n++, $id); Check "détail $id ouvert" ([bool](Tile 'cc-back') -and -not (Tile 'cc-net'))
   Click-Tile 'cc-back'; Check "retour depuis $id" ([bool](Tile 'cc-net'))
@@ -2146,6 +2146,21 @@ $e = @(Places | ? { $_.Nom -like 'Essai *' }); Glisser $e[1] ($e[1].X - 14) ($e[
 Glisser $e[2] 900 500; Ouvrir; Bien-Rangees 'G3-dehors'; Outside; Start-Sleep 2; Ouvrir; Bien-Rangees 'G4-rouverte'; Check 'le cas de Windows est bien là' (@(Places | ? { $_.Large }).Count -gt 0)
 foreach ($n in 1, 2) { Ouvrir; Remove-Item "$env:TEMP\clic-ico" -ErrorAction SilentlyContinue; $i = @(Places | ? { $_.Nom -eq $e[$n].Nom })[0]; Aller $i.X $i.Y; Start-Sleep 1; Shot "G5-survol-$n"; Click-At $i.X $i.Y; Start-Sleep 1; $r = "$(Get-Content "$env:TEMP\clic-ico" -ErrorAction SilentlyContinue)"; "Clic sur $($e[$n].Nom) : « $r »"; Check 'elle répond au clic' ($r -eq $e[$n].Nom) }
 Outside; Start-Sleep 1; Stop-Process $ico
+
+# Éteindre les écrans d'un seul bouton : Windows dit lui-même s'ils sont allumés
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Ecran { public static volatile int Etat = -1; public static string Suite = ""; static readonly DateTime t0 = DateTime.Now; delegate uint Cb(IntPtr c, uint t, IntPtr s); [StructLayout(LayoutKind.Sequential)] struct P { public Cb f; public IntPtr c; } static P p; [DllImport("powrprof")] static extern uint PowerSettingRegisterNotification(ref Guid g, uint f, ref P p, out IntPtr h); public static uint Suivre() { p.f = (c, t, s) => { if (t == 0x8013) { Etat = Marshal.ReadInt32(s, 20); Suite += Etat + " (" + (int)(DateTime.Now - t0).TotalMilliseconds + ") "; } return 0; }; var g = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); IntPtr h; return PowerSettingRegisterNotification(ref g, 2, ref p, out h); } }'
+"Suivi de l'écran : $([Ecran]::Suivre())"; Start-Sleep 1; "État : $([Ecran]::Etat)"
+function Attendre-Ecran($quoi, $veut) { $t0 = Get-Date; while ([Ecran]::Etat -ne $veut -and ((Get-Date) - $t0).TotalSeconds -lt 12) { Start-Sleep -Milliseconds 100 }; "  ($([int]((Get-Date) - $t0).TotalMilliseconds) ms ; $([Ecran]::Suite))"; Check $quoi ([Ecran]::Etat -eq $veut) }
+foreach ($tenu in $false, $true) {
+  Click-Tile 'settings'; Start-Sleep 2; if ($tenu) { Click-Tile 'cc-awake'; Start-Sleep 1; Check 'gardé allumé' ((State 'cc-awake') -eq 'activé') }; $c = Center (Tile 'cc-off'); Aller $c[0] ($c[1] + 1); Start-Sleep 1; Shot "G6-bouton-$tenu"; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+  foreach ($k in 1..12) { Start-Sleep -Milliseconds 150; Aller ($c[0] - 3 * $k) $c[1] }; Check 'la main encore sur la souris : ils restent allumés' ([Ecran]::Etat -ne 0); Attendre-Ecran 'puis ils s''éteignent' 0; Start-Sleep 3; Check 'et le restent' ([Ecran]::Etat -eq 0); Aller 300 500; Aller 320 510; Attendre-Ecran 'la souris les rallume' 1; Start-Sleep 1; Check 'le panneau est parti' (-not (Tile 'cc-off'))
+}
+Click-Tile 'settings'; Start-Sleep 2; Click-Tile 'cc-awake'; Outside
+# Une disposition d'avant : le nouveau bouton s'y ajoute, une seule fois
+foreach ($suite in 'il arrive', 'enlevé, il ne revient pas') {
+  Stop-Process $p; Start-Sleep 1; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $j.Panel = @($j.Panel | ? { $_.Id -ne 'off' }); if ($suite -eq 'il arrive') { $j.Panel += [pscustomobject]@{ Id = 'lock'; X = 3; Y = 4; W = 1; H = 1 }; $j.PanelNews = 1 }; [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 20))
+  $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Click-Tile 'settings'; Start-Sleep 3; Shot "G7-$($suite.Substring(0, 3))"; Check "disposition d'avant : $suite" ([bool](Tile 'cc-off') -eq ($suite -eq 'il arrive')); Check 'le reste n''a pas bougé' ((Tile 'cc-lock') -and (Tile 'cc-mixer')); Outside
+}
 }
 
 if ($Partie -eq 27) {

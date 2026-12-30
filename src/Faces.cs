@@ -453,8 +453,8 @@ namespace Docks
         }
         static readonly (string id, string glyph, string name, Action run, Func<bool> on, string color)[] keys =
         {
-            ("dnd", "\uE708", "Ne pas déranger", async () => { bool want = !Dnd.Now; if (!await Task.Run(() => Dnd.Set(want))) Shell.Open("ms-settings:notifications"); }, () => Dnd.Now, "Indigo"), ("awake", "\uE7F4", "Garder l'écran allumé", () => Awake.Set(!Awake.Active), () => Awake.Active, "Orange"),
-            ("lock", "\uE72E", "Verrouiller", Power.Lock, null, null), ("sleep", "\uE7E8", "Mettre en veille", Power.Sleep, null, null),
+            ("dnd", "\uE708", "Ne pas déranger", async () => { bool want = !Dnd.Now; if (!await Task.Run(() => Dnd.Set(want))) Shell.Open("ms-settings:notifications"); }, () => Dnd.Now, "Indigo"), ("awake", "\uEC32", "Garder l'écran allumé", () => Awake.Set(!Awake.Active), () => Awake.Active, "Orange"),
+            ("lock", "\uE72E", "Verrouiller", Power.Lock, null, null), ("sleep", "\uE7E8", "Mettre en veille", Power.Sleep, null, null), ("off", "\uE7F4", "Éteindre les écrans", () => Power.ScreensOff(Host.Handle), null, null),
             ("dark", "\uE793", "Mode sombre", () => Theme.SetDark(!Theme.Dark), () => Theme.Dark, "Accent"), ("mute", "\uE74F", "Couper le son", () => Audio.Muted = !Audio.Muted, () => Audio.Muted, "Red"),
             ("shot", "\uE722", "Capture d'écran", () => Host.TakeShot(), null, null), ("pick", "\uEF3C", "Pipette", () => Host.PickColor(), null, null),
             ("mic", "\uF781", "Couper le micro", () => { if (Audio.HasMic) Audio.MicMuted = !Audio.MicMuted; }, () => Audio.HasMic && Audio.MicMuted, "Red"), ("game", "\uE7FC", "Mode Jeu", () => { var m = S.Modes.FirstOrDefault(); if (m != null) _ = Modes.Use(Modes.Active == m ? null : m); }, () => Modes.Active != null && Modes.Active == S.Modes.FirstOrDefault(), "Accent"),

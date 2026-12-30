@@ -30,13 +30,13 @@ namespace Docks
         {
             ("net", "Internet", "\uE701", line), ("bt", "Bluetooth", "\uE702", line), ("dnd", "Ne pas déranger", "\uE708", one), ("music", "Musique", "\uE8D6", new[] { (2, 2), (4, 1), (4, 2), (1, 1) }),
             ("screen", "Luminosité", "\uE706", tall), ("sound", "Son", "\uE767", tall), ("outs", "Sortie du son", "\uE7F5", line), ("mixer", "Volume par appli", "\uE9E9", new[] { (4, 2), (2, 2) }), ("modes", "Modes", "\uE7FC", half),
-            ("mic", "Micro", "\uE720", one), ("dark", "Mode sombre", "\uE793", one), ("awake", "Garder l'écran allumé", "\uEC32", one), ("lock", "Verrouiller", "\uE72E", one), ("sleep", "Mettre en veille", "\uE708", one),
+            ("mic", "Micro", "\uE720", one), ("dark", "Mode sombre", "\uE793", one), ("awake", "Garder l'écran allumé", "\uEC32", one), ("lock", "Verrouiller", "\uE72E", one), ("sleep", "Mettre en veille", "\uE708", one), ("off", "Éteindre les écrans", "\uE7F4", one),
             ("mute", "Couper le son", "\uE74F", one), ("night", "Éclairage nocturne", "\uE7A1", one), ("shot", "Capture d'écran", "\uE722", one), ("displays", "Écrans", "\uEBC6", one), ("phone", "Partage avec le téléphone", "\uE8EA", one), ("dictate", "Dictée", "\uF8B1", one), ("pick", "Pipette", "\uEF3C", one), ("perf", "Performances", "\uE9D9", new[] { (4, 1), (4, 2), (2, 1) }),
         };
         static List<Block> Fresh() => new List<Block>
         {
             new Block("net", 0, 0, 2, 1), new Block("music", 2, 0, 2, 2), new Block("screen", 0, 1, 1, 2), new Block("sound", 1, 1, 1, 2), new Block("bt", 2, 2, 2, 1),
-            new Block("dnd", 0, 3, 1, 1), new Block("mic", 1, 3, 1, 1), new Block("dark", 2, 3, 1, 1), new Block("awake", 3, 3, 1, 1), new Block("phone", 0, 4, 1, 1), new Block("dictate", 1, 4, 1, 1), new Block("displays", 2, 4, 1, 1), new Block("lock", 3, 4, 1, 1),
+            new Block("dnd", 0, 3, 1, 1), new Block("mic", 1, 3, 1, 1), new Block("dark", 2, 3, 1, 1), new Block("awake", 3, 3, 1, 1), new Block("phone", 0, 4, 1, 1), new Block("dictate", 1, 4, 1, 1), new Block("displays", 2, 4, 1, 1), new Block("off", 3, 4, 1, 1),
             new Block("modes", 0, 5, 2, 1), new Block("outs", 2, 5, 2, 1), new Block("mixer", 0, 6, 4, 2),
         };
 
@@ -50,6 +50,7 @@ namespace Docks
                 S.Panel.RemoveAll(b => b == null || !all.Any(a => a.id == b.Id) || !Fits(b.Id, b.W, b.H) || b.X < 0 || b.Y < 0 || b.X + b.W > Board.Columns || S.Panel.Find(x => x?.Id == b.Id) != b);
                 // Les nouveautés se montrent une fois, à la première place libre ; les enlever est définitif.
                 if (S.PanelNews < 1) { S.PanelNews = 1; born = true; foreach (var id in new[] { "phone", "dictate", "displays" }) if (!S.Panel.Any(b => b.Id == id)) Board.Add(S.Panel, new Piece { Id = id, Sizes = one }); }
+                if (S.PanelNews < 2) { S.PanelNews = 2; born = true; if (!S.Panel.Any(b => b.Id == "off")) Board.Add(S.Panel, new Piece { Id = "off", Sizes = one }); }
                 // La musique a son propre réglage : le bloc le suit.
                 if (!Docks.Music.Paneled) S.Panel.RemoveAll(b => b.Id == "music"); else if (!S.Panel.Any(b => b.Id == "music")) Board.Add(S.Panel, new Piece { Id = "music", Sizes = all.First(a => a.id == "music").sizes });
                 Board.Settle(S.Panel, null); Board.Tighten(S.Panel); if (born) Docks.Settings.Save(); return S.Panel;
@@ -202,6 +203,7 @@ namespace Docks
                 case "mute": b = Key("Muet", () => { Audio.Muted = !Audio.Muted; h.Show(); }); h.Live(() => { b.IsEnabled = Audio.Volume >= 0; Say(Audio.Volume >= 0 && Audio.Muted, "Red"); }); return b;
                 case "lock": return Key("Verrouiller", () => { w.Dismiss(); Power.Lock(); });
                 case "sleep": return Key("Veille", () => { w.Dismiss(); Power.Sleep(); });
+                case "off": return Key("Éteindre", () => { w.Dismiss(); Power.ScreensOff(DockWindow.Here.Handle); });
                 case "night": return Key("Nocturne", () => { w.Dismiss(); Shell.Open("ms-settings:nightlight"); });
                 case "shot": return Key("Capture", () => { w.Dismiss(); DockWindow.Here.TakeShot(); });
                 case "displays": b = Key("Écrans", () => h.Go(Displays.Page)); int kind = 0; h.Live(() => { if (kind == 0) kind = Displays.Now; b.State = WinForms.Screen.AllScreens.Length < 2 && kind != Displays.Same ? "Un seul" : Displays.All.FirstOrDefault(d => d.kind == kind).brief ?? ""; }); return b;

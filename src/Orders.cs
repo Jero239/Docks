@@ -57,7 +57,7 @@ namespace Docks
             foreach (var k in Settings.Current.Modes ?? new List<Mode>()) { var x = k; int like = Like("mode " + Units.Plain(x.Name ?? "")); if (like > 0) Turn("mode " + Units.Plain(x.Name), () => Modes.Active == x, "Mode " + x.Name, "Quitter le mode " + x.Name, x.Glyph, on => { if (on) _ = Modes.Use(x); else if (Modes.Active == x) _ = Modes.Use(null); }); }
 
             if (level != null) return (sure, maybe);
-            if (want == false && (what == "ecran" || what == "ecrans")) sure.Add(new Order { Title = "Éteindre l'écran", Glyph = "\uE7F4", Run = async () => { await Task.Delay(600); Power.ScreenOff(dock.Handle); } });
+            if (want == false && (what == "ecran" || what == "ecrans")) sure.Add(new Order { Title = "Éteindre les écrans", Glyph = "\uE7F4", Run = () => Power.ScreensOff(dock.Handle) });
             if (want == false && (what == "musique" || what == "lecture")) sure.Add(Track("Mettre en pause", "\uE769", t => { if (t.Playing) t.Toggle(); }));
             if (want != null) return (sure, maybe);
             void Music_(string names, Order o) { int k = Like(names); if (k > 0) (k == 2 && clear ? sure : maybe).Add(o); }
