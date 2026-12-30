@@ -97,7 +97,7 @@ namespace Docks
                 dragOut.Stop(); aim = null; if (!IsMouseOver) Leave();
             };
             MouseBattery.Changed += () => Dispatcher.BeginInvoke(new Action(UpdateMouse));
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); Rewind(); }));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { Arrange(); Rewind(); }));
             second.Tick += (s, e) => { Voicemeeter.Watch(); Tick(); }; peeking.Tick += (s, e) => WatchPeek();
         }
 
@@ -127,10 +127,14 @@ namespace Docks
                 if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                 return IntPtr.Zero;
             });
+            steady = new Steady(this, hwnd, Place, Arrange);
         }
 
         public WinForms.Screen Screen => WinForms.Screen.AllScreens.FirstOrDefault(x => x.DeviceName == S.Monitor) ?? WinForms.Screen.PrimaryScreen;
 
+        Steady steady;
+        /// <summary>Un écran a été branché, ou a changé de taille ou d'échelle : tout se remet à sa place.</summary>
+        public void Arrange() { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); }
         public void Place()
         {
             if (hwnd == IntPtr.Zero) return;
@@ -143,7 +147,7 @@ namespace Docks
             int pw = (int)Math.Ceiling(w * pxScale);
             var r = new RECT { Left = scr.Bounds.Right - pw, Top = wa.Top, Right = scr.Bounds.Right, Bottom = wa.Bottom };
             Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
-            main.Drop.Place(r); Backdrop.Follow();
+            main.Drop.Place(r); Backdrop.Follow(); steady.Set(r, pxScale);
             // Pendant qu'on fait glisser un curseur de réglage, on attend la fin pour déplacer les fenêtres agrandies.
             if (placed) { settle.Stop(); settle.Start(); } else settle.Start(); // au démarrage du PC, la barre de Windows met longtemps à répondre
             placed = true; Shelf.Arrange();

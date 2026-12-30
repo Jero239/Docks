@@ -324,6 +324,7 @@ namespace Docks
                     if (m == 0x21 /*WM_MOUSEACTIVATE*/) { done = true; return new IntPtr(3 /*MA_NOACTIVATE*/); }
                     return IntPtr.Zero;
                 });
+                steady = new Steady(this, hwnd, Place, dock.Arrange);
             };
             Loaded += (s, e) => { Place(); Glass(); };
             settle.Tick += (s, e) => { settle.Stop(); Reserve(); }; peeking.Tick += (s, e) => WatchPeek();
@@ -339,14 +340,14 @@ namespace Docks
         // ------------------------------------------------------------------ Place
 
         const int AppBarMsg = 0x8002; bool bar; string barKey; readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) }, peeking = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
-        WinForms.Screen Screen => WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == Device) ?? WinForms.Screen.PrimaryScreen;
+        Steady steady; WinForms.Screen Screen => WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == Device) ?? WinForms.Screen.PrimaryScreen;
         public void Place()
         {
             if (hwnd == IntPtr.Zero) return; var b = Screen.Bounds;
             Native.SetWindowPos(hwnd, IntPtr.Zero, b.Left + b.Width / 2, b.Bottom - 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 4); px = Native.GetDpiForWindow(hwnd) / 96.0;
             Fit(b.Width / px); int high = (int)Math.Ceiling((Edge + Thick + S.MainSize * (S.Zoom - 1) + Above) * px);
             var r = new RECT { Left = b.Left, Top = b.Bottom - high, Right = b.Right, Bottom = b.Bottom };
-            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); side.Place(r); drop.Place(r); Backdrop.Follow();
+            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE); side.Place(r); drop.Place(r); Backdrop.Follow(); steady.Set(r, px);
             placed = true; settle.Stop(); settle.Start(); Wake();
         }
         /// <summary>Les cases rétrécissent quand il y en a trop pour la largeur de l'écran.</summary>
