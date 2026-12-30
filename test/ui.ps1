@@ -2120,39 +2120,32 @@ $h = Fen 'settings'; $r = New-Object Echelle+R; [void][Echelle]::GetWindowRect($
 }
 
 if ($Partie -eq 29) {
-# Les applis en arrière-plan : glisser une icône, icônes noires ou blanches
-Add-Type 'using System; using System.Runtime.InteropServices; public static class Bw { public struct R { public int L, T, D, B; } [DllImport("user32")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r); }'
+# Les applis en arrière-plan : une icône glissée puis lâchée n'importe où reste dessinée à sa place, et répond aux clics
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Bw { [DllImport("user32")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h); }'
 Stop-Process $p; Start-Sleep 1; $f = "$env:APPDATA\Docks\settings.json"; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $j | Add-Member MainDocks $true -Force; [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 20))
-Set-Content "$env:TEMP\ico.ps1" -Encoding UTF8 -Value 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $all = @(); $n = 0
-foreach ($c in "Crimson", "SeaGreen", "Black", "White", "RoyalBlue", "Orange", "Purple", "Teal") { $b = New-Object Drawing.Bitmap 32, 32; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = "AntiAlias"; $g.FillEllipse((New-Object Drawing.SolidBrush ([Drawing.Color]::$c)), 1, 1, 30, 30); $g.DrawString("$n", (New-Object Drawing.Font "Segoe UI", 12), $(if ($c -eq "Black") { New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(40, 40, 40)) } elseif ($c -eq "White") { New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(225, 225, 225)) } else { [Drawing.Brushes]::White }), 6, 3); $g.Dispose(); $i = New-Object Windows.Forms.NotifyIcon; $i.Icon = [Drawing.Icon]::FromHandle($b.GetHicon()); $i.Text = "Essai $c"; $i.Visible = $true; $all += $i; $n++ }
+Set-Content "$env:TEMP\ico.ps1" -Encoding UTF8 -Value 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $all = @()
+foreach ($c in "Crimson", "SeaGreen", "Gold", "RoyalBlue", "Orange", "Purple", "Teal") { $b = New-Object Drawing.Bitmap 32, 32; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::$c); $g.Dispose(); $i = New-Object Windows.Forms.NotifyIcon; $i.Icon = [Drawing.Icon]::FromHandle($b.GetHicon()); $i.Text = "Essai $c"; $i.Add_MouseClick({ Set-Content "$env:TEMP\clic-ico" $this.Text }); $i.Visible = $true; $all += $i }
 [Windows.Forms.Application]::Run()'
-$ico = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$env:TEMP\ico.ps1"; Start-Sleep 6
+Remove-Item "$env:TEMP\clic-ico" -ErrorAction SilentlyContinue; $ico = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$env:TEMP\ico.ps1"; Start-Sleep 6
 $p = Start-Process $Exe -PassThru; Start-Sleep 12; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Outside
 function Bulle { $o = [Bw]::FindWindow('TopLevelWindowForOverflowXamlIsland', [NullString]::Value); if ([Bw]::IsWindowVisible($o)) { $o } }
-function Vraies { if (-not (Bulle)) { return }; @($A::FromHandle((Bulle)).FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'NotifyItemIcon'))) }
-function Notres { $h = @(Win 'hidden' | ? { $_ })[0]; if ($h) { @($h.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'hidden-app'))) } }
-function Dire($l) { ($l | % { $r = $_.Current.BoundingRectangle; "$($_.Current.Name -replace 'Essai ', '') $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))" }) -join ' | ' }
-function Loupe($nom) { $h = Bulle; if (-not $h) { "$nom : fermée"; return }; $r = New-Object Bw+R; [void][Bw]::GetWindowRect($h, [ref]$r); $l = $r.D - $r.L + 120; $t = $r.B - $r.T + 100; $u = New-Object Drawing.Bitmap $l, $t; $g = [Drawing.Graphics]::FromImage($u); $g.CopyFromScreen($r.L - 60, $r.T - 60, 0, 0, $u.Size); $g.Dispose(); $q = New-Object Drawing.Bitmap ($l * 2), ($t * 2); $g = [Drawing.Graphics]::FromImage($q); $g.DrawImage($u, 0, 0, $l * 2, $t * 2); $g.Dispose(); $q.Save("$((Resolve-Path $Out).Path)\$nom.png") }
-function Point-Fait($nom) { "$nom"; "   Windows : $(Dire (Vraies))"; "   Dock    : $(Dire (Notres))"; Loupe $nom }
-function Ouvrir { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; if (-not (Bulle)) { $c = Center (Tile 'main-more'); Click-At $c[0] $c[1]; Start-Sleep 4 } }
+# Les places : le coin en haut à gauche du cadre que Windows annonce, et la taille du plus petit
+function Places { if (-not (Bulle)) { return }; $l = @($A::FromHandle((Bulle)).FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'NotifyItemIcon'))) | % { $r = $_.Current.BoundingRectangle; [pscustomobject]@{ Nom = $_.Current.Name; X = $r.X; Y = $r.Y; L = $r.Width; H = $r.Height } }; $m = ($l | Measure-Object L -Minimum).Minimum; foreach ($i in $l) { $i | Add-Member Large ($i.L -gt $m + 4); $i.X = [int]($i.X + $m / 2); $i.Y = [int]($i.Y + $m / 2) }; $l }
+function Ouvrir { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; if (-not (Bulle)) { $c = Center (Tile 'main-more'); Click-At $c[0] $c[1]; Start-Sleep 3 } }
 function Aller($x, $y) { [U]::mouse_event(0x8001, [int](($x + .5) * 65536 / 1920), [int](($y + .5) * 65536 / 1080), 0, [IntPtr]::Zero) }
-function Tenir($x, $y, $vx, $vy) { Aller $x $y; Start-Sleep -Milliseconds 900; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500; foreach ($k in 1..30) { Aller ($x + ($vx - $x) * $k / 30) ($y + ($vy - $y) * $k / 30); Start-Sleep -Milliseconds 40 } }
-function Cles { Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | ? { (Get-ItemProperty $_.PSPath).InitialTooltip -like 'Essai *' } }
-function Remettre { foreach ($k in Cles) { $q = Get-ItemProperty $k.PSPath; "   clé $($q.InitialTooltip) : $(($k.GetValueNames() | ? { $_ -notin 'IconSnapshot', 'ExecutablePath' } | % { "$_=$($q.$_)" }) -join ' ')" }; foreach ($k in Cles) { Set-ItemProperty $k.PSPath IsPromoted 1 -Type DWord }; Start-Sleep -Milliseconds 400; foreach ($k in Cles) { Set-ItemProperty $k.PSPath IsPromoted 0 -Type DWord } }
-function Lacher { [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
-function Au-Milieu($l, $i) { $r = $l[$i].Current.BoundingRectangle; [int]($r.X + $r.Width / 2); [int]($r.Y + $r.Height / 2) }
-Stop-Process $p; Start-Sleep 4; $barre = $A::FromHandle([Bw]::FindWindow('Shell_TrayWnd', [NullString]::Value)); $fl = @($barre.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'SystemTrayIcon')) | ? { $_.Current.ClassName -eq 'SystemTray.NormalButton' })[0]; "Flèche de Windows : $([bool]$fl)"
-$fl.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Point-Fait 'N0-windows'; $v = @(Vraies)
-if ($v.Count) { $s = Au-Milieu $v 0; $d = Au-Milieu $v 3; Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'N1-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N1-apres'
-  $v = @(Vraies); $s = Au-Milieu $v 1; Tenir $s[0] $s[1] ($s[0] - 14) ($s[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'N2-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N2-apres'
-  $v = @(Vraies); $s = Au-Milieu $v 2; Tenir $s[0] $s[1] 900 500; Start-Sleep -Milliseconds 700; Point-Fait 'N3-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N3-apres'; $c = Center $fl; if (-not (Bulle)) { $fl.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Point-Fait 'N3-rouverte' } }
-Remettre; Start-Sleep 1; Point-Fait 'N4-remises'
-Outside; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 12; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Outside
-Ouvrir; Point-Fait 'G0-ouverte'
-$v = @(Vraies); $s = Au-Milieu $v 0; $d = Au-Milieu $v ([Math]::Min(3, $v.Count - 1)); Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G1-tenue'; Lacher; Start-Sleep -Milliseconds 300; Point-Fait 'G1-lachee'; Start-Sleep 3; Point-Fait 'G1-apres'
-Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 1; Tenir $s[0] $s[1] ($s[0] - 14) ($s[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G2-tenue'; Lacher; Start-Sleep 3; Point-Fait 'G2-apres'
-Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 2; Tenir $s[0] $s[1] 900 500; Start-Sleep -Milliseconds 700; Point-Fait 'G3-tenue-dehors'; Lacher; Start-Sleep 3; Point-Fait 'G3-apres'
-Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G4-rouverte'; Remettre; Start-Sleep 1; Point-Fait 'G5-remises'; Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G6-rouverte'; Outside; Start-Sleep 1; Stop-Process $ico
+function Glisser($i, $vx, $vy) { Aller $i.X $i.Y; Start-Sleep -Milliseconds 900; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500; foreach ($k in 1..30) { Aller ($i.X + ($vx - $i.X) * $k / 30) ($i.Y + ($vy - $i.Y) * $k / 30); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 700; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2 }
+# Chaque icône d'essai est d'une seule couleur : on la cherche au milieu de sa place, et nulle part ailleurs
+function Bien-Rangees($nom) {
+  Aller 300 500; Start-Sleep 1; Shot $nom; $l = @(Places); $e = @($l | ? { $_.Nom -like 'Essai *' }); $faux = @(); $u = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($u); $g.CopyFromScreen(0, 0, 0, 0, $u.Size); $g.Dispose()
+  foreach ($i in $e) { $v = [Drawing.Color]::FromName($i.Nom.Substring(6)); foreach ($q in (0, 0), (-8, -8), (8, 8)) { $o = $u.GetPixel($i.X + $q[0], $i.Y + $q[1]); if ([Math]::Abs($o.R - $v.R) + [Math]::Abs($o.G - $v.G) + [Math]::Abs($o.B - $v.B) -gt 40) { $faux += "$($i.Nom) à $($i.X + $q[0]),$($i.Y + $q[1]) : $o" } } }
+  $u.Dispose(); "$nom : $(($l | % { "$($_.Nom) $($_.X),$($_.Y)$(if ($_.Large) { ' (cadre trop grand)' })" }) -join ' | ')"; $faux; Check "$nom : chaque icône à sa place" ($e.Count -eq 7 -and -not $faux)
+}
+Ouvrir; Bien-Rangees 'G0-ouverte'
+$e = @(Places | ? { $_.Nom -like 'Essai *' }); Glisser $e[0] ($e[3].X - 14) ($e[3].Y + 11); Ouvrir; Bien-Rangees 'G1-deplacee'; Check 'elle a bien changé de place' (@(Places | ? { $_.Nom -like 'Essai *' })[0].Nom -ne $e[0].Nom)
+$e = @(Places | ? { $_.Nom -like 'Essai *' }); Glisser $e[1] ($e[1].X - 14) ($e[1].Y + 11); Ouvrir; Bien-Rangees 'G2-sur-place'
+Glisser $e[2] 900 500; Ouvrir; Bien-Rangees 'G3-dehors'; Outside; Start-Sleep 2; Ouvrir; Bien-Rangees 'G4-rouverte'; Check 'le cas de Windows est bien là' (@(Places | ? { $_.Large }).Count -gt 0)
+foreach ($n in 1, 2) { Ouvrir; Remove-Item "$env:TEMP\clic-ico" -ErrorAction SilentlyContinue; $i = @(Places | ? { $_.Nom -eq $e[$n].Nom })[0]; Aller $i.X $i.Y; Start-Sleep 1; Shot "G5-survol-$n"; Click-At $i.X $i.Y; Start-Sleep 1; $r = "$(Get-Content "$env:TEMP\clic-ico" -ErrorAction SilentlyContinue)"; "Clic sur $($e[$n].Nom) : « $r »"; Check 'elle répond au clic' ($r -eq $e[$n].Nom) }
+Outside; Start-Sleep 1; Stop-Process $ico
 }
 
 if ($Partie -eq 27) {

@@ -139,25 +139,6 @@ namespace Docks
         static bool Seen(BitmapSource b) => Dots(b).Where((x, i) => i % 4 == 3 && x > 60).Count() > b.PixelWidth * b.PixelHeight / 20;
         /// <summary>Ses bords sont adoucis, et non découpés en escalier.</summary>
         static bool Smooth(BitmapSource b) => Dots(b).Where((x, i) => i % 4 == 3 && x > 8 && x < 247).Count() > b.PixelWidth;
-        /// <summary>Une icône toute noire sur le verre sombre, ou toute blanche sur le verre clair, ne se verrait pas : elle prend le ton inverse. Les autres restent comme elles sont.</summary>
-        public static BitmapSource Readable(BitmapSource i, bool dark)
-        {
-            if (i == null) return null; var known = readable.GetOrCreateValue(i); lock (known) return known[dark ? 1 : 0] ?? (known[dark ? 1 : 0] = Flip(i, dark));
-        }
-        class Pair { readonly BitmapSource[] two = new BitmapSource[2]; public BitmapSource this[int n] { get => two[n]; set => two[n] = value; } }
-        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, Pair> readable = new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, Pair>();
-        static BitmapSource Flip(BitmapSource i, bool dark)
-        {
-            var b = i.Format == PixelFormats.Bgra32 ? i : new FormatConvertedBitmap(i, PixelFormats.Bgra32, null, 0); int w = b.PixelWidth, h = b.PixelHeight; var px = new byte[4 * w * h]; b.CopyPixels(px, 4 * w, 0); double all = 0, lost = 0;
-            for (int n = 0; n < px.Length; n += 4)
-            {
-                int a = px[n + 3], most = Math.Max(px[n], Math.Max(px[n + 1], px[n + 2])), least = Math.Min(px[n], Math.Min(px[n + 1], px[n + 2])); all += a; if (most - least < 40 && (dark ? most < 70 : least > 200)) lost += a;
-            }
-            if (all == 0 || lost < .85 * all) return i;
-            for (int n = 0; n < px.Length; n += 4) for (int c = 0; c < 3; c++) px[n + c] = (byte)(255 - px[n + c]);
-            var to = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, 4 * w); to.Freeze(); return to;
-        }
-
         /// <summary>De combien une grande image, ramenée à la taille de la petite, s'en éloigne : en moyenne, et le nombre de points tout autres.</summary>
         public static (double mean, int off) Far(BitmapSource big, BitmapSource small)
         {
