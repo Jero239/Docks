@@ -2159,7 +2159,7 @@ Click-Tile 'settings'; Start-Sleep 2; Click-Tile 'cc-awake'; Outside
 # Une disposition d'avant : le nouveau bouton s'y ajoute, une seule fois
 foreach ($suite in 'il arrive', 'enlevé, il ne revient pas') {
   Stop-Process $p; Start-Sleep 1; $j = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json; $j.Panel = @($j.Panel | ? { $_.Id -ne 'off' }); if ($suite -eq 'il arrive') { $j.Panel += [pscustomobject]@{ Id = 'lock'; X = 3; Y = 4; W = 1; H = 1 }; $j.PanelNews = 1 }; [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Depth 20))
-  $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Click-Tile 'settings'; Start-Sleep 3; Shot "G7-$($suite.Substring(0, 3))"; Check "disposition d'avant : $suite" ([bool](Tile 'cc-off') -eq ($suite -eq 'il arrive')); Check 'le reste n''a pas bougé' ((Tile 'cc-lock') -and (Tile 'cc-mixer')); Outside
+  $p = Start-Process $Exe -PassThru; Start-Sleep 8; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Click-Tile 'settings'; Start-Sleep 3; Shot "G7-$($suite.Substring(0, 2))"; Check "disposition d'avant : $suite" ([bool](Tile 'cc-off') -eq ($suite -eq 'il arrive')); Check 'le reste n''a pas bougé' ((Tile 'cc-lock') -and (Tile 'cc-mixer')); Outside
 }
 }
 
