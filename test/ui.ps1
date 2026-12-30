@@ -2137,17 +2137,22 @@ function Point-Fait($nom) { "$nom"; "   Windows : $(Dire (Vraies))"; "   Dock   
 function Ouvrir { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; if (-not (Bulle)) { $c = Center (Tile 'main-more'); Click-At $c[0] $c[1]; Start-Sleep 4 } }
 function Aller($x, $y) { [U]::mouse_event(0x8001, [int](($x + .5) * 65536 / 1920), [int](($y + .5) * 65536 / 1080), 0, [IntPtr]::Zero) }
 function Tenir($x, $y, $vx, $vy) { Aller $x $y; Start-Sleep -Milliseconds 900; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 500; foreach ($k in 1..30) { Aller ($x + ($vx - $x) * $k / 30) ($y + ($vy - $y) * $k / 30); Start-Sleep -Milliseconds 40 } }
+function Cles { Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | ? { (Get-ItemProperty $_.PSPath).InitialTooltip -like 'Essai *' } }
+function Remettre { foreach ($k in Cles) { $q = Get-ItemProperty $k.PSPath; "   clé $($q.InitialTooltip) : $(($k.GetValueNames() | ? { $_ -notin 'IconSnapshot', 'ExecutablePath' } | % { "$_=$($q.$_)" }) -join ' ')" }; foreach ($k in Cles) { Set-ItemProperty $k.PSPath IsPromoted 1 -Type DWord }; Start-Sleep -Milliseconds 400; foreach ($k in Cles) { Set-ItemProperty $k.PSPath IsPromoted 0 -Type DWord } }
 function Lacher { [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
 function Au-Milieu($l, $i) { $r = $l[$i].Current.BoundingRectangle; [int]($r.X + $r.Width / 2); [int]($r.Y + $r.Height / 2) }
 Stop-Process $p; Start-Sleep 4; $barre = $A::FromHandle([Bw]::FindWindow('Shell_TrayWnd', [NullString]::Value)); $fl = @($barre.FindAll($T::Descendants, (New-Object Windows.Automation.PropertyCondition $A::AutomationIdProperty, 'SystemTrayIcon')) | ? { $_.Current.ClassName -eq 'SystemTray.NormalButton' })[0]; "Flèche de Windows : $([bool]$fl)"
 $fl.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Point-Fait 'N0-windows'; $v = @(Vraies)
-if ($v.Count) { $s = Au-Milieu $v 0; $d = Au-Milieu $v 3; Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'N1-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N1-apres' }
+if ($v.Count) { $s = Au-Milieu $v 0; $d = Au-Milieu $v 3; Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'N1-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N1-apres'
+  $v = @(Vraies); $s = Au-Milieu $v 1; Tenir $s[0] $s[1] ($s[0] - 14) ($s[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'N2-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N2-apres'
+  $v = @(Vraies); $s = Au-Milieu $v 2; Tenir $s[0] $s[1] 900 500; Start-Sleep -Milliseconds 700; Point-Fait 'N3-tenue'; Lacher; Start-Sleep 2; Point-Fait 'N3-apres'; $c = Center $fl; if (-not (Bulle)) { $fl.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Point-Fait 'N3-rouverte' } }
+Remettre; Start-Sleep 1; Point-Fait 'N4-remises'
 Outside; Start-Sleep 1; $p = Start-Process $Exe -PassThru; Start-Sleep 12; $c1 = New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id; Outside
 Ouvrir; Point-Fait 'G0-ouverte'
 $v = @(Vraies); $s = Au-Milieu $v 0; $d = Au-Milieu $v ([Math]::Min(3, $v.Count - 1)); Tenir $s[0] $s[1] ($d[0] - 14) ($d[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G1-tenue'; Lacher; Start-Sleep -Milliseconds 300; Point-Fait 'G1-lachee'; Start-Sleep 3; Point-Fait 'G1-apres'
 Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 1; Tenir $s[0] $s[1] ($s[0] - 14) ($s[1] + 11); Start-Sleep -Milliseconds 700; Point-Fait 'G2-tenue'; Lacher; Start-Sleep 3; Point-Fait 'G2-apres'
 Ouvrir; $v = @(Vraies); $s = Au-Milieu $v 2; Tenir $s[0] $s[1] 900 500; Start-Sleep -Milliseconds 700; Point-Fait 'G3-tenue-dehors'; Lacher; Start-Sleep 3; Point-Fait 'G3-apres'
-Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G4-rouverte'; Outside; Start-Sleep 1; Stop-Process $ico
+Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G4-rouverte'; Remettre; Start-Sleep 1; Point-Fait 'G5-remises'; Outside; Start-Sleep 2; Ouvrir; Point-Fait 'G6-rouverte'; Outside; Start-Sleep 1; Stop-Process $ico
 }
 
 if ($Partie -eq 27) {
