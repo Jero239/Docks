@@ -35,7 +35,8 @@ namespace Docks
             var i = await icon; if (!On || !(i is BitmapSource b)) { Show(to, i); return; } var p = await Task.Run(() => new Plate(b, true)); if (On) Show(to, p, size); else Show(to, i);
         }
         /// <summary>Une icône dessinée d'après le verre dessous : elle se refait s'il passe du clair au sombre.</summary>
-        public static void Show(Image to, Plate p, int size = 256) { Show(to, null as ImageSource); to.SetValue(Draws, (Action<bool>)(dark => to.Source = p.Draw(size, dark))); to.SetResourceReference(Night, "Night"); }
+        public static void Show(Image to, Plate p, int size = 256) => Show(to, dark => p.Draw(size, dark));
+        public static void Show(Image to, Func<bool, ImageSource> draw) { Show(to, null as ImageSource); to.SetValue(Draws, (Action<bool>)(dark => to.Source = draw(dark))); to.SetResourceReference(Night, "Night"); }
         public static void Show(Image to, ImageSource i) { to.ClearValue(Night); to.ClearValue(Draws); if (i != null) to.Source = i; }
         static readonly DependencyProperty Draws = DependencyProperty.RegisterAttached("Draws", typeof(Action<bool>), typeof(Tint));
         static readonly DependencyProperty Night = DependencyProperty.RegisterAttached("Night", typeof(object), typeof(Tint), new PropertyMetadata(null, (o, e) => { if (e.NewValue is bool dark) (o.GetValue(Draws) as Action<bool>)?.Invoke(dark); }));

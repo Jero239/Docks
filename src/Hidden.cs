@@ -70,7 +70,7 @@ namespace Docks
             {
                 // Une petite image garde sa taille exacte : agrandie, elle serait floue.
                 double own = (s.Image?.PixelWidth ?? 0) / z, side = own >= Big ? Big : Math.Max(16, own); bool exact = Math.Abs(own - side) < .01 && own < Big;
-                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 20) : new Image { Source = s.Image, Width = side, Height = side }; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, exact ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
+                FrameworkElement pic = s.Image == null ? Ui.Glyph("\uECAA", 20) : new Image { Width = side, Height = side }; if (pic is Image shown) Tint.Show(shown, dark => Icons.Readable(s.Image, dark)); pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center; RenderOptions.SetBitmapScalingMode(pic, exact ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
                 var c = new Border { Width = s.At.Width / z, Height = s.At.Height / z, CornerRadius = new CornerRadius(9), Child = pic }; AutomationProperties.SetAutomationId(c, "hidden-app"); AutomationProperties.SetName(c, s.Name);
                 Canvas.SetLeft(c, (s.At.Left - over.Left) / z + Room - 2); Canvas.SetTop(c, (s.At.Top - over.Top) / z + Room - 2); board.Children.Add(c); cells.Add(c);
             }
