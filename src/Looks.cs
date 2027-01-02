@@ -64,7 +64,7 @@ namespace Docks
     {
         UIElement Stage()
         {
-            var kept = new Border(); var back = new Border(); var words = new Border(); var react = new Border(); Look drawn = null; int opened = -1; System.Windows.Threading.DispatcherTimer soon = null;
+            var kept = new Border(); var back = new Border(); var words = new Border(); var react = new Border(); Look drawn = null; int opened = -1; var tiles = new List<(int kind, Image pic, Border ring, TextBlock name, Button b)>(); (BitmapSource, Hues, bool) seen = default; System.Windows.Threading.DispatcherTimer soon = null;
             void Fill() { drawn = Looks.Now; kept.Child = Kept_(); words.Child = Words_(); react.Child = React_(); Back_(); }
             void Again() { if (!ReferenceEquals(drawn, Looks.Now) && soon?.IsEnabled != true) Fill(); } Looks.Changed += Again; kept.Unloaded += (s, e) => Looks.Changed -= Again; Fill(); return Ui.Stack(Group(null, OnDesk()), kept, back, words, react);
 
@@ -95,14 +95,16 @@ namespace Docks
             // ---- Le fond, en images
             async void Back_()
             {
-                var wrap = new WrapPanel { Margin = new Thickness(8) }; back.Child = Group("Fond", wrap); int mine = ++backs; var (art, hues) = Concert.Colours; var tiles = new List<(int kind, Image i)>();
+                var (art, hues) = Concert.Colours; void Rings() { foreach (var (kind, _, ring, t, b) in tiles) { bool on = Looks.Now.Back == kind; if (on) ring.SetResourceReference(Border.BorderBrushProperty, "Accent"); else ring.BorderBrush = Brushes.Transparent; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); } }
+                if (back.Child != null && seen == (art, hues, World.On)) { Rings(); return; } seen = (art, hues, World.On); // les images restent : seul le choix a bougé
+                var wrap = new WrapPanel { Margin = new Thickness(8) }; back.Child = Group("Fond", wrap); int mine = ++backs; tiles.Clear();
                 foreach (var (kind, name) in Scenery.Choices)
                 {
-                    bool on = Looks.Now.Back == kind; var pic = new Image { Stretch = Stretch.UniformToFill }; var clip = new Border { Width = 148, Height = 84, CornerRadius = new CornerRadius(10), Child = new Grid { Children = { pic }, Clip = new RectangleGeometry(new Rect(0, 0, 148, 84), 10, 10) } }; clip.SetResourceReference(Border.BackgroundProperty, "Fill");
-                    var ring = new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(2.5), Padding = new Thickness(2), BorderBrush = Brushes.Transparent, Child = clip }; if (on) ring.SetResourceReference(Border.BorderBrushProperty, "Accent"); var t = Ui.Text(name, 12, on); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 4, 0, 0);
-                    var b = new Button { Content = Ui.Stack(ring, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(4), Margin = new Thickness(2) }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "back-" + kind); AutomationProperties.SetItemStatus(b, on ? "activé" : "désactivé"); b.Click += (s, e) => Looks.Change(l => l.Back = kind); wrap.Children.Add(b); tiles.Add((kind, pic));
+                    var pic = new Image { Stretch = Stretch.UniformToFill }; var clip = new Border { Width = 148, Height = 84, CornerRadius = new CornerRadius(10), Child = new Grid { Children = { pic }, Clip = new RectangleGeometry(new Rect(0, 0, 148, 84), 10, 10) } }; clip.SetResourceReference(Border.BackgroundProperty, "Fill");
+                    var ring = new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(2.5), Padding = new Thickness(2), BorderBrush = Brushes.Transparent, Child = clip }; var t = Ui.Text(name, 12); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 4, 0, 0);
+                    var b = new Button { Content = Ui.Stack(ring, t), Style = (Style)Application.Current.Resources["Row"], Padding = new Thickness(4), Margin = new Thickness(2) }; AutomationProperties.SetName(b, name); AutomationProperties.SetAutomationId(b, "back-" + kind); b.Click += (s, e) => Looks.Change(l => l.Back = kind); wrap.Children.Add(b); tiles.Add((kind, pic, ring, t, b));
                 }
-                foreach (var (kind, i) in tiles) { var p = await Scenery.Picture(kind, art, hues); if (mine != backs) return; i.Source = p; }
+                Rings(); foreach (var (kind, i, _, _, _) in tiles.ToList()) { var p = await Scenery.Picture(kind, art, hues); if (mine != backs) return; i.Source = p; }
             }
 
             // ---- Les mots : animation, police, couleurs

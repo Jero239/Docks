@@ -23,7 +23,7 @@ namespace Docks
         public static List<string> All()
         {
             bool Writes(FontFamily f) { try { var t = new Typeface(f, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); return t.TryGetGlyphTypeface(out var g) && !g.Symbol && "aZéàç".All(c => g.CharacterToGlyphMap.ContainsKey(c)); } catch (Exception) { return false; } }
-            var names = Families.Select(f => f.Source).ToList(); return Families.Where(f => !f.Source.StartsWith("Global ") && !f.Source.Contains("MDL2") && !f.Source.Contains("Fluent Icons") && Writes(f)).Select(f => f.Source).Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var names = Families.Select(f => f.Source).ToList(); return Families.Where(f => !f.Source.StartsWith("Global ") && !f.Source.Contains("MDL2") && !f.Source.Contains(" Math") && !f.Source.Contains("Fluent Icons") && Writes(f)).Select(f => f.Source).Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
     }
 
@@ -69,7 +69,7 @@ namespace Docks
         Mot Tile(string t, Rect ink, Rect r, int n)
         {
             // Quatre habits qui tournent : uni vif, sombre, clair, et de verre ; jamais deux fois le même côte à côte.
-            int kind = n % 4; Color back = kind == 0 ? hues.Vivid : kind == 1 ? Mix(hues.Deep, Colors.Black, .25) : kind == 2 ? hues.Pale : Color.FromArgb(46, 255, 255, 255), fore = kind == 0 ? Readable(hues.Vivid) : kind == 1 ? hues.Pale : kind == 2 ? Mix(hues.Deep, Colors.Black, .3) : Colors.White; if (t.Length <= 2 && kind % 2 == 1) fore = hues.Small;
+            int kind = n % 4; Color back = kind == 0 ? hues.Vivid : kind == 1 ? Mix(hues.Deep, Colors.Black, .25) : kind == 2 ? hues.Pale : Color.FromArgb(46, 255, 255, 255), fore = kind == 0 ? Readable(hues.Vivid) : kind == 1 ? hues.Pale : kind == 2 ? Mix(hues.Deep, Colors.Black, .3) : Colors.White; if (t.Length <= 3 && (kind == 1 || kind == 3 && hues.Small != hues.Pale)) fore = hues.Small;
             double padX = Math.Min(r.Width * .1, r.Height * .16), padY = Math.Min(r.Height * .15, r.Width * .16), kx = (r.Width - 2 * padX) / ink.Width, ky = (r.Height - 2 * padY) / ink.Height; kx = Math.Min(kx, ky * 1.7); ky = Math.Min(ky, kx * 1.9); // étiré, mais toujours lisible
             var g = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(kx, 0, 0, ky, r.X + r.Width / 2 - kx * (ink.X + ink.Width / 2), r.Y + r.Height / 2 - ky * (ink.Y + ink.Height / 2)) }; g.Children.Add(Type(t, Heavy, 100).BuildGeometry(new Point())); g.Freeze();
             double round = Math.Min(22, r.Height * .14); var box = new RectangleGeometry(r, round, round); box.Freeze(); var d = new DrawingGroup(); d.Children.Add(new GeometryDrawing(Ink(back), kind == 3 ? new Pen(Ink(Color.FromArgb(70, 255, 255, 255)), 1.5) : null, box)); d.Children.Add(new GeometryDrawing(Ink(fore), null, g)); return new Mot(d, box, kind == 1 || kind == 3 ? hues.Pale : back, 26);
@@ -105,7 +105,7 @@ namespace Docks
             var end = rows[rows.Count - 1]; end.Wide = x - (end.All[end.All.Count - 1].Glue ? 0 : Gap);
             // Chaque lettre est dessinée à sa plus grande taille : elle reste nette sous la loupe.
             size = Math.Min(Height * (rows.Count == 1 ? .46 : rows.Count == 2 ? .36 : rows.Count == 3 ? .27 : .21), Width * .3); var strong = words.Where(c => c.text.Count(char.IsLetter) > 4).OrderByDescending(c => c.text.Length).Select(c => c.beat.From).DefaultIfEmpty(-1).First();
-            foreach (var r in rows) foreach (var l in r.All) { var f = Type(texts[l], Heavy, size); var ink = l.B.From == strong ? hues.Vivid : l.B.Length <= 2 ? hues.Small : hues.Pale; l.M = new Mot(Shape(f, -f.WidthIncludingTrailingWhitespace / 2, -f.Height / 2), ink, ink, size * .16); var at = Shape(f, -f.WidthIncludingTrailingWhitespace / 2, -f.Height / 2).Bounds; l.Home = at.IsEmpty ? new Point() : new Point(at.X + at.Width / 2, at.Y + at.Height / 2); Children.Add(l.M); } texts.Clear();
+            foreach (var r in rows) foreach (var l in r.All) { var f = Type(texts[l], Heavy, size); var ink = l.B.From == strong ? hues.Vivid : l.B.Length <= 3 ? hues.Small : hues.Pale; l.M = new Mot(Shape(f, -f.WidthIncludingTrailingWhitespace / 2, -f.Height / 2), ink, ink, size * .16); var at = Shape(f, -f.WidthIncludingTrailingWhitespace / 2, -f.Height / 2).Bounds; l.Home = at.IsEmpty ? new Point() : new Point(at.X + at.Width / 2, at.Y + at.Height / 2); Children.Add(l.M); } texts.Clear();
         }
         readonly Dictionary<Letter, string> texts = new Dictionary<Letter, string>();
         public override void Draw(double p, double kick, double dt)
@@ -148,7 +148,7 @@ namespace Docks
             foreach (var q in rows)
             {
                 double x = (Width - q.Select((c, i) => c.w + (i < q.Count - 1 && Spaced(v, c.b) ? gap : 0)).Sum()) / 2;
-                foreach (var (t, b, w) in q) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : t.Count(char.IsLetter) <= 2 ? hues.Small : hues.Pale; var s = new Stone { M = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .2), B = b, Turn = r.NextDouble() * 5 - 2.5, Weight = Math.Min(1, .35 + w / (Width * .5)), At = new Point(x + w / 2, y + line / 2) }; now.Add(s); Children.Add(s.M); x += w + (Spaced(v, b) ? gap : 0); }
+                foreach (var (t, b, w) in q) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : t.Count(char.IsLetter) <= 3 ? hues.Small : hues.Pale; var s = new Stone { M = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .2), B = b, Turn = r.NextDouble() * 5 - 2.5, Weight = Math.Min(1, .35 + w / (Width * .5)), At = new Point(x + w / 2, y + line / 2) }; now.Add(s); Children.Add(s.M); x += w + (Spaced(v, b) ? gap : 0); }
                 y += line;
             }
         }

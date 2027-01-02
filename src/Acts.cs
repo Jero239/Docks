@@ -138,7 +138,7 @@ namespace Docks
             foreach (var r in rows)
             {
                 double all = r.Select((c, i) => c.w + (i < r.Count - 1 && Spaced(v, c.b) ? gap : 0)).Sum(), x = (Width - all) / 2;
-                foreach (var (t, b, w) in r) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : t.Count(char.IsLetter) <= 2 ? hues.Small : hues.Pale; var m = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .3); o.Words.Add((m, b)); o.Children.Add(m); x += w + (Spaced(v, b) ? gap : 0); }
+                foreach (var (t, b, w) in r) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : t.Count(char.IsLetter) <= 3 ? hues.Small : hues.Pale; var m = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .3); o.Words.Add((m, b)); o.Children.Add(m); x += w + (Spaced(v, b) ? gap : 0); }
                 y += line;
             }
             return o;

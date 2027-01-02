@@ -231,7 +231,7 @@ namespace Docks
             {
                 var s = new StackPanel { MinWidth = 200 }; if (Looks.Kept.Count > 0) { s.Children.Add(Ui.Head("Ambiances")); foreach (var l in Looks.Kept.Take(8)) s.Children.Add(Ui.Row(null, l.Name, () => { w.Dismiss(); Looks.Use(l); }, Ui.Tick(l.Same(look)))); s.Children.Add(Ui.Head("Mots")); }
                 foreach (var (v, name) in Act.All) s.Children.Add(Ui.Row(null, name, () => { w.Dismiss(); Looks.Change(x => x.Style = v); }, Ui.Tick(look.Style == v)));
-                s.Children.Add(Ui.Line()); s.Children.Add(Ui.Row(null, "Réglages…", () => { w.Dismiss(); Prefs.Open(dock, "stage"); })); s.Children.Add(Ui.Row(null, "Garder cette ambiance", () => { w.Dismiss(); if (!Looks.Kept.Any(l => l.Same(look))) Looks.Keep(); })); s.Children.Add(Ui.Row(null, "Retirer du bureau", () => { w.Dismiss(); Leave(); })); return Ui.AsMenu(s);
+                s.Children.Add(Ui.Line()); s.Children.Add(Ui.Row(null, "Réglages…", () => { w.Dismiss(); Prefs.Open(dock, "stage"); })); if (!Looks.Kept.Any(l => l.Same(look))) s.Children.Add(Ui.Row(null, "Garder cette ambiance", () => { w.Dismiss(); Looks.Keep(); })); s.Children.Add(Ui.Row(null, "Retirer du bureau", () => { w.Dismiss(); Leave(); })); return Ui.AsMenu(s);
             }, r, K);
         }
 
