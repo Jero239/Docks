@@ -181,7 +181,7 @@ namespace Docks
         protected override void Ready()
         {
             var t = new Transform3DGroup(); t.Children.Add(beat); t.Children.Add(new RotateTransform3D(yaw)); t.Children.Add(new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(1, 0, 0), -24))); house.Transform = t;
-            var all = new Model3DGroup(); all.Children.Add(new AmbientLight(Colors.White)); all.Children.Add(house); var v = new Viewport3D { Width = Width, Height = Height, ClipToBounds = false, IsHitTestVisible = false, Camera = new PerspectiveCamera(new Point3D(0, 1.55, 7.6), new Vector3D(0, .02, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(Width / Height * 2.35 / 7.6) * 180 / Math.PI) }; v.Children.Add(new ModelVisual3D { Content = all }); Children.Add(v);
+            var all = new Model3DGroup(); all.Children.Add(new AmbientLight(Colors.White)); all.Children.Add(house); var v = new Viewport3D { Width = Width, Height = Height, ClipToBounds = false, IsHitTestVisible = false, Camera = new PerspectiveCamera(new Point3D(0, 1.4, 7.6), new Vector3D(0, .02, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(Width / Height * 2.05 / 7.6) * 180 / Math.PI) }; v.Children.Add(new ModelVisual3D { Content = all }); Children.Add(v);
         }
         public override void Say(Verse v) { while (next < words.Count) Lay(words[next++].t); words = Words(v).Select(c => (c.text, c.beat)).ToList(); next = 0; }
         void Lay(string text)

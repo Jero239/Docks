@@ -70,13 +70,15 @@ namespace Docks
         /// <summary>La pochette en très grand, très floue, qui tourne lentement.</summary>
         class CoverLayer : Layer
         {
-            readonly ScaleTransform size = new ScaleTransform(1.25, 1.25); readonly RotateTransform turn = new RotateTransform();
+            readonly ScaleTransform size = new ScaleTransform(1.03, 1.03); readonly RotateTransform turn = new RotateTransform();
             public CoverLayer(BitmapSource b)
             {
                 Kind = Cover; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 26, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } }; using (var d = v.RenderOpen()) d.DrawImage(b, new Rect(-40, -40, 272, 272)); var t = new RenderTargetBitmap(192, 192, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze();
-                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(turn); var i = new Image { Source = t, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransform = g, RenderTransformOrigin = new Point(.5, .5) }; Children.Add(i); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .46 });
+                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(turn); var i = new Image { Source = t, Stretch = Stretch.Fill, RenderTransform = g, RenderTransformOrigin = new Point(.5, .5) };
+                // Un carré aussi large que la diagonale de l'écran : il le couvre toujours, même en biais.
+                var c = new Canvas(); c.Children.Add(i); c.SizeChanged += (s, e) => { double w = e.NewSize.Width, h = e.NewSize.Height, d = Math.Sqrt(w * w + h * h); i.Width = i.Height = d; Canvas.SetLeft(i, (w - d) / 2); Canvas.SetTop(i, (h - d) / 2); }; Children.Add(c); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .46 });
             }
-            public override void Draw(double time, double kick, double dt) { turn.Angle = time * 2.2 % 360; size.ScaleX = size.ScaleY = 1.25 + .09 * kick; }
+            public override void Draw(double time, double kick, double dt) { turn.Angle = time * 2.2 % 360; size.ScaleX = size.ScaleY = 1.03 + .08 * kick; }
         }
         /// <summary>Une salle noire : des ronds de lumière sur le sol, qui s'allument l'un après l'autre sur les basses.</summary>
         class HallLayer : Layer
