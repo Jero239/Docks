@@ -94,7 +94,7 @@ namespace Docks
             Build();
         }
 
-        /// <summary>De quoi dessiner sous le contenu d'une fenêtre à nous.</summary>
+        /// <summary>De quoi dessiner dans une fenêtre à nous, par-dessus son propre contenu.</summary>
         internal static (Compositor, DesktopWindowTarget) Under(IntPtr h)
         {
             if (!Queue()) return default; if (compositor == null) compositor = new Compositor(); ((ICompositorDesktopInterop)(object)compositor).CreateDesktopWindowTarget(h, false, out var at); var t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at); return (compositor, t);

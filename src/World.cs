@@ -12,15 +12,15 @@ using Color = System.Windows.Media.Color;
 namespace Docks
 {
     /// <summary>
-    /// Dessine un fond animé (Worlds) sous le contenu de la fenêtre des paroles. Tout se passe sur la carte graphique, dans un fil à part :
+    /// Dessine un fond animé (Worlds) dans une fenêtre placée derrière celle des paroles. Tout se passe sur la carte graphique, dans un fil à part :
     /// la fenêtre dit seulement où en est la musique. Si une image prend trop de temps, elle est calculée en plus petit, puis agrandie.
     /// </summary>
     sealed unsafe class World : IDisposable
     {
         // ---- Commun à tous les fonds
-        static IntPtr device, context, factory, vertex, constants, query; static readonly Dictionary<string, IntPtr> shaders = new Dictionary<string, IntPtr>(); static bool tried, failed; static readonly object gate = new object(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static readonly List<World> all = new List<World>(); static Thread thread; static double size = 1; static int slow, quick;
+        static IntPtr device, context, factory, vertex, constants, query; static readonly Dictionary<string, IntPtr> shaders = new Dictionary<string, IntPtr>(); static volatile bool tried, making, failed; static readonly object gate = new object(); static readonly AutoResetEvent wake = new AutoResetEvent(false); static readonly List<World> all = new List<World>(); static Thread thread; static double size = 1; static int slow, quick;
         /// <summary>Faux si la carte graphique ou Windows ne le permet pas : il reste les fonds tirés de la pochette.</summary>
-        public static bool On { get { lock (gate) if (!tried) { tried = true; try { Make(); } catch (Exception e) { Fail(e); } } return !failed; } }
+        public static bool On { get { if (tried && !making) return !failed; /* sans attendre la carte graphique */ lock (gate) if (!tried) { making = tried = true; try { Make(); } catch (Exception e) { Fail(e); } making = false; } return !failed; } }
         static void Fail(Exception e) { if (failed) return; failed = true; Log.Write("Fonds animés indisponibles", e); }
         static void Make()
         {
@@ -50,18 +50,27 @@ namespace Docks
                     var d = stackalloc int[11]; d[0] = w; d[1] = h; d[2] = d[3] = 1; d[4] = 87 /*BGRA*/; d[5] = 1; d[6] = 0; d[7] = 0; d[8] = 0x20 /*dessinée*/; d[9] = d[10] = 0; Prism.Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, void*, out IntPtr, int>)Prism.Method(device, 5))(device, d, null, out page)); to = View(page);
                     d[7] = 3 /*lue par nous*/; d[8] = 0; d[9] = 0x20000; Prism.Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, void*, out IntPtr, int>)Prism.Method(device, 5))(device, d, null, out back));
                     Draw(Pixel(Worlds.All[kind].shader), to, w, h, new Data { time = 21, run = 29, kick = .45f, high = .2f, flash = .8f, number = 3 }.With(hues)); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Prism.Method(context, 47))(context, back, page);
-                    var at = stackalloc IntPtr[2]; Prism.Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, int, int, void*, int>)Prism.Method(context, 14))(context, back, 0, 1, 0, at)); int line = (int)at[1]; var b = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, at[0], line * h, line); b.Freeze(); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, void>)Prism.Method(context, 15))(context, back, 0); return b;
+                    var at = stackalloc IntPtr[2]; Prism.Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, int, int, void*, int>)Prism.Method(context, 14))(context, back, 0, 1, 0, at)); int line = *(int*)(at + 1); var b = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, at[0], line * h, line); b.Freeze(); ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int, void>)Prism.Method(context, 15))(context, back, 0); return b;
                 }
-                catch (Exception e) { Fail(e); return null; }
+                catch (Exception e) { Log.Write("Image d'un fond", e); return null; }
                 finally { foreach (var p in new[] { to, page, back }) if (p != IntPtr.Zero) Marshal.Release(p); }
         }
 
-        // ---- Le dessous de la fenêtre : du noir, et les fonds par-dessus
+        // ---- Une fenêtre juste derrière celle des paroles : du noir, et les fonds par-dessus. Windows dessine ses images devant le contenu d'une fenêtre, jamais derrière : il en faut donc deux
         public sealed class Floor : IDisposable
         {
-            internal readonly Compositor Compositor; readonly DesktopWindowTarget target; internal readonly ContainerVisual Root;
-            public Floor(IntPtr h) { (Compositor, target) = Backdrop.Under(h); if (target == null) throw new NotSupportedException("pas de composition"); Root = Compositor.CreateContainerVisual(); Root.RelativeSizeAdjustment = Vector2.One; var black = Compositor.CreateSpriteVisual(); black.RelativeSizeAdjustment = Vector2.One; black.Brush = Compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, 0, 0, 0)); Root.Children.InsertAtBottom(black); target.Root = Root; }
-            public void Dispose() => target.Dispose();
+            internal readonly Compositor Compositor; readonly DesktopWindowTarget target; internal readonly ContainerVisual Root; readonly IntPtr me, front; public bool Shown { get; private set; }
+            public Floor(IntPtr front)
+            {
+                this.front = front; me = Native.CreateWindowEx(Native.WS_EX_NOREDIRECTIONBITMAP | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE, "Static", "", 0x80000000 /*WS_POPUP*/, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); int on = 1; Native.DwmSetWindowAttribute(me, 12 /*reste visible avec « Afficher le bureau »*/, ref on, 4); Native.DwmSetWindowAttribute(me, 3 /*sans animation*/, ref on, 4);
+                try { (Compositor, target) = Backdrop.Under(me); if (target == null) throw new NotSupportedException("pas de composition"); } catch { Native.DestroyWindow(me); throw; }
+                Root = Compositor.CreateContainerVisual(); Root.RelativeSizeAdjustment = Vector2.One; var black = Compositor.CreateSpriteVisual(); black.RelativeSizeAdjustment = Vector2.One; black.Brush = Compositor.CreateColorBrush(Windows.UI.Color.FromArgb(255, 0, 0, 0)); Root.Children.InsertAtBottom(black); target.Root = Root;
+            }
+            /// <summary>Se montre avec son premier fond ; avant, la fenêtre des paroles est pleine.</summary>
+            public void Show() { Shown = true; Follow(); }
+            /// <summary>Reprend sa place, juste derrière.</summary>
+            public void Follow() { if (!Shown || gone) return; Native.GetWindowRect(front, out var r); Native.GetWindowRect(me, out var was); if (Native.GetWindow(front, 2 /*en dessous*/) == me && r.Equals(was)) return; Native.SetWindowPos(me, front, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, Native.SWP_NOACTIVATE | 0x40 /*SHOWWINDOW*/); }
+            bool gone; public void Dispose() { if (gone) return; gone = true; target.Dispose(); Native.DestroyWindow(me); }
         }
 
         // ---- Un fond
@@ -96,7 +105,7 @@ namespace Docks
             wake.Set();
         }
         public void Paint(Hues h) { lock (mine) { data = data.With(h); due = true; } wake.Set(); }
-        public void Dispose() { lock (all) all.Remove(this); lock (gate) { gone = true; if (target_ != IntPtr.Zero) Marshal.Release(target_); if (swap != IntPtr.Zero) Marshal.Release(swap); target_ = swap = IntPtr.Zero; } floor.Root.Children.Remove(face); face.Dispose(); brush.Dispose(); }
+        public void Dispose() { if (gone) return; lock (all) all.Remove(this); lock (gate) { gone = true; if (target_ != IntPtr.Zero) Marshal.Release(target_); if (swap != IntPtr.Zero) Marshal.Release(swap); target_ = swap = IntPtr.Zero; } floor.Root.Children.Remove(face); face.Dispose(); brush.Dispose(); }
 
         static void Loop()
         {

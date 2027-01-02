@@ -81,7 +81,7 @@ namespace Docks
         }
         async void Leave()
         {
-            if (leaving) return; leaving = true; load++; let.Stop(); Anim.Glide(all, OpacityProperty, 0, 380); back.Calm(); Changed?.Invoke(); Pulse.Listen(false); await Task.Delay(Anim.On ? 620 : 1); Run(false); slow.Stop(); Widgets.Away(null); Looks.Changed -= Restyle; open = null; back.End(); Close(); Changed?.Invoke();
+            if (leaving) return; leaving = true; load++; let.Stop(); Anim.Glide(all, OpacityProperty, 0, 380); back.Calm(); Changed?.Invoke(); Pulse.Listen(false); await Task.Delay(Anim.On ? 620 : 1); Run(false); slow.Stop(); Widgets.Away(null); Looks.Changed -= Restyle; open = null; Close(); back.End(); Changed?.Invoke();
         }
         public bool Low; (System.Drawing.Rectangle b, System.Drawing.Rectangle w, double k) set;
         void Put()
@@ -101,7 +101,7 @@ namespace Docks
             turned.CacheMode = new BitmapCache(Math.Max(1, K * 1.15)); view.Camera = new PerspectiveCamera(new Point3D(w / 2, 0, far), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(w / 2 / far) * 180 / Math.PI) { NearPlaneDistance = far / 20, FarPlaneDistance = far * 4 };
         }
         /// <summary>L'écran vient d'être éteint ou rallumé.</summary>
-        IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x218 && w.ToInt64() == 0x8013 && l != IntPtr.Zero) { dark = Marshal.ReadInt32(l, 20) == 0; Beat(); } return IntPtr.Zero; }
+        IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x218 && w.ToInt64() == 0x8013 && l != IntPtr.Zero) { dark = Marshal.ReadInt32(l, 20) == 0; Beat(); } if (m == 0x47 /*a changé de place*/) back.Follow(); return IntPtr.Zero; }
         /// <summary>Cachée en entier par des fenêtres : on regarde qui se trouve en soixante-dix points de l'écran.</summary>
         bool Hidden()
         {
@@ -112,7 +112,7 @@ namespace Docks
 
         async void Beat()
         {
-            if (leaving || Hwnd == IntPtr.Zero) return; bool sleep = dark || Hidden(); if (sleep != asleep) { asleep = sleep; Pulse.Listen(!sleep); } if (asleep) { Run(false); slow.Stop(); return; }
+            if (leaving || Hwnd == IntPtr.Zero) return; back.Follow(); bool sleep = dark || Hidden(); if (sleep != asleep) { asleep = sleep; Pulse.Listen(!sleep); } if (asleep) { Run(false); slow.Stop(); return; }
             Time(); var t = await Music.Read(); if (leaving || open != this) return;
             if (t != track)
             {
