@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
@@ -34,8 +35,9 @@ namespace Docks
         public static void Relist() { if (open != null) { open.asked = DateTime.MinValue; open.coming = open.gone = null; open.Beat(); } }
         public static string Word => On ? "Retirer du bureau" : "Sur le bureau";
 
-        readonly DockWindow dock; readonly Grid root = new Grid(), all = new Grid { Opacity = 0 }; readonly Scenery back = new Scenery(); readonly Canvas words = new Canvas { IsHitTestVisible = false }; readonly StackPanel side = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left }, note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        readonly DockWindow dock; readonly Grid root = new Grid(), all = new Grid { Opacity = 0 }; readonly Scenery back = new Scenery(); readonly Canvas words = new Canvas { IsHitTestVisible = false }; readonly StackPanel side = new StackPanel { VerticalAlignment = VerticalAlignment.Center }, note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         readonly System.Windows.Shapes.Path clock = new System.Windows.Shapes.Path { Fill = Brushes.White, Opacity = .94, Stretch = Stretch.Uniform }; readonly TextBlock date = Ui.Text("", 16, true); readonly StackPanel top = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top }; readonly Grid mid = new Grid(); string told;
+        readonly Border board = new Border(); readonly Viewport2DVisual3D turned = new Viewport2DVisual3D(); readonly Viewport3D view = new Viewport3D { HorizontalAlignment = HorizontalAlignment.Left, ClipToBounds = false };
         readonly StackPanel keys = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock past = Ui.Text("", 12, true, "Fg2"), rest = Ui.Text("", 12, true, "Fg2"); readonly Slider seek, sound; readonly Button mute, looks; readonly Capsule bar; readonly DispatcherTimer let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }, slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         readonly Playhead head = new Playhead(); Track track; string key; Song song; int[] part = new int[0]; Act act; int now = -2, load, shownPart = -1; Hues hues = Hues.Plain; ImageSource painted; Origin from; List<Tune> coming, gone; DateTime asked = DateTime.MinValue, retry = DateTime.MaxValue, empty = DateTime.MaxValue; string listed; double flow; DateTime flowAt;
         bool leaving, asleep, dark, running, moving, hearing; TimeSpan drawn; double unit = 1;
@@ -56,7 +58,9 @@ namespace Docks
             var line = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in new UIElement[] { keys, past, seek, rest, Gap(), mute, sound, Gap(), looks, off }) line.Children.Add(x); foreach (var b in new[] { mute, looks, off }) b.Focusable = false;
             bar = new Capsule { Most = 40, Child = line, Padding = new Thickness(8, 6, 8, 6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Background = new SolidColorBrush(Color.FromArgb(150, 22, 22, 26)), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
 
-            mid.Children.Add(words); mid.Children.Add(note); mid.Children.Add(top); mid.Children.Add(bar); all.Children.Add(mid); all.Children.Add(side); root.Children.Add(back); root.Children.Add(all); Content = root;
+            mid.Children.Add(words); mid.Children.Add(note); mid.Children.Add(top); mid.Children.Add(bar); all.Children.Add(mid); all.Children.Add(view);
+            // La liste est un vrai panneau dans l'espace, tourné : son bord gauche est près de nous, le droit s'éloigne. On y clique comme à plat.
+            board.Child = side; var skin = new DiffuseMaterial(Brushes.White); Viewport2DVisual3D.SetIsVisualHostMaterial(skin, true); turned.Material = skin; turned.Visual = board; view.Children.Add(new ModelVisual3D { Content = new AmbientLight(Colors.White) }); view.Children.Add(turned); root.Children.Add(back); root.Children.Add(all); Content = root;
             MouseRightButtonUp += (s, e) => { e.Handled = true; Menu(null); }; slow.Tick += (s, e) => Step(0);
             FrameworkElement Gap() => new Border { Width = 1, Height = 18, Margin = new Thickness(8, 0, 8, 0), Background = new SolidColorBrush(Color.FromArgb(50, 255, 255, 255)) };
         }
@@ -80,9 +84,16 @@ namespace Docks
             if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea; if (set == (b, w, K)) return; if (set.b != default && set.b != b) Widgets.Away(b); set = (b, w, K);
             // Rien sous les docks : la place libre de l'écran, sauf pour le fond.
             all.Margin = new Thickness((w.Left - b.Left) / K, (w.Top - b.Top) / K, (b.Right - w.Right) / K, (b.Bottom - w.Bottom) / K); double wide = w.Width / K, high = w.Height / K; unit = Math.Max(.62, Math.Min(high / 980, wide / 1750)); double left = 64 * unit + 300 * unit;
-            side.Width = 300 * unit; side.Margin = new Thickness(56 * unit, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
+            Tilt(366 * unit, high); view.Margin = new Thickness(44 * unit, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
             top.Margin = new Thickness(0, 34 * unit, 0, 0); date.FontSize = Math.Round(Math.Max(13, 19 * unit)); clock.Height = 168 * unit; clock.Margin = new Thickness(0, 10 * unit, 0, 0); bar.Margin = new Thickness(0, 0, 0, 26 * unit); seek.Width = Math.Max(120, Math.Min(320, free - 560));
             double from = 256 * unit, to = high - 110 * unit; words.Width = free; words.Height = Math.Max(160, to - from); words.HorizontalAlignment = HorizontalAlignment.Left; words.VerticalAlignment = VerticalAlignment.Top; words.Margin = new Thickness(0, from, 0, 0); shownPart = -1; now = -2; listed = null; act = null; words.Children.Clear();
+        }
+        /// <summary>Tourne la liste autour de son bord gauche, qui garde sa place et sa taille exactes.</summary>
+        void Tilt(double w, double h)
+        {
+            const double Turn = 32 * Math.PI / 180; double far = 950 * unit, x = w * Math.Cos(Turn), z = -w * Math.Sin(Turn); board.Width = view.Width = w; board.Height = view.Height = h;
+            turned.Geometry = new MeshGeometry3D { Positions = new Point3DCollection { new Point3D(0, -h / 2, 0), new Point3D(x, -h / 2, z), new Point3D(x, h / 2, z), new Point3D(0, h / 2, 0) }, TextureCoordinates = new PointCollection { new Point(0, 1), new Point(1, 1), new Point(1, 0), new Point(0, 0) }, TriangleIndices = new Int32Collection { 0, 1, 2, 0, 2, 3 } };
+            turned.CacheMode = new BitmapCache(Math.Max(1, K * 1.15)); view.Camera = new PerspectiveCamera(new Point3D(w / 2, 0, far), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(w / 2 / far) * 180 / Math.PI) { NearPlaneDistance = far / 20, FarPlaneDistance = far * 4 };
         }
         /// <summary>L'écran vient d'être éteint ou rallumé.</summary>
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x218 && w.ToInt64() == 0x8013 && l != IntPtr.Zero) { dark = Marshal.ReadInt32(l, 20) == 0; Beat(); } return IntPtr.Zero; }
@@ -157,15 +168,17 @@ namespace Docks
             for (int i = 0; i < before.Count; i++) side.Children.Add(Line(before[i], .34 + .14 * (i + 3 - before.Count), "stage-before-" + (before.Count - i)));
             if (t != null)
             {
-                double big = 300 * unit; var pic = Music.Picture(t, big, 16 * unit); var name = Ui.Text(t.Title, Math.Round(Math.Max(16, 24 * unit)), true); var who = Ui.Text(t.Artist, Math.Round(Math.Max(13, 17 * unit)), false, "Fg2"); name.Margin = new Thickness(0, 14 * unit, 0, 0); who.Margin = new Thickness(0, 2, 0, 0); AutomationProperties.SetAutomationId(name, "stage-title"); AutomationProperties.SetAutomationId(who, "stage-artist");
-                side.Children.Add(Ui.Stack(Music.Keys(pic, t), name, who).With(s => s.Margin = new Thickness(0, before.Count > 0 ? 16 * unit : 0, 0, after.Count > 0 ? 18 * unit : 0)));
+                double big = 300 * unit, edge = 12 * unit; var pic = Music.Picture(t, big, 14 * unit); var name = Ui.Text(t.Title, Math.Round(Math.Max(16, 24 * unit)), true); var who = Ui.Text(t.Artist, Math.Round(Math.Max(13, 17 * unit)), false, "Fg2"); name.Margin = new Thickness(2, 12 * unit, 2, 0); who.Margin = new Thickness(2, 2, 2, 2); AutomationProperties.SetAutomationId(name, "stage-title"); AutomationProperties.SetAutomationId(who, "stage-artist");
+                // Une tuile de verre, dont le bord prend la lumière en haut à gauche et en bas à droite.
+                var light = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(200, 255, 255, 255), 0), new GradientStop(Color.FromArgb(50, 255, 255, 255), .35), new GradientStop(Color.FromArgb(40, 255, 255, 255), .7), new GradientStop(Color.FromArgb(170, 255, 255, 255), 1) }, 55); light.Freeze(); var glass = new LinearGradientBrush(Color.FromArgb(74, 255, 255, 255), Color.FromArgb(34, 255, 255, 255), 70); glass.Freeze();
+                side.Children.Add(new Border { Width = big + 2 * edge + 3, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(24 * unit), Padding = new Thickness(edge), BorderThickness = new Thickness(1.5), BorderBrush = light, Background = glass, Child = Ui.Stack(Music.Keys(pic, t), name, who), Margin = new Thickness(0, before.Count > 0 ? 12 * unit : 0, 0, after.Count > 0 ? 12 * unit : 0) });
             }
             for (int i = 0; i < after.Count; i++) side.Children.Add(Line(after[i], .86 - .15 * i, "stage-next-" + (i + 1))); if (!first) Anim.Cascade(side, 0, 22);
         }
         UIElement Line(Tune t, double shown, string id)
         {
             double h = 46 * unit; var pic = Music.Picture(t.Art, h, 8 * unit); DockPanel.SetDock(pic, Dock.Left); var name = Ui.Text(t.Title, Math.Round(Math.Max(13, 15 * unit)), true); AutomationProperties.SetAutomationId(name, id); var s = Ui.Stack(name, Ui.Text(t.Artist, Math.Round(Math.Max(12, 13 * unit)), false, "Fg2")); s.VerticalAlignment = VerticalAlignment.Center; s.Margin = new Thickness(12 * unit, 0, 0, 0);
-            return new DockPanel { Opacity = shown, Margin = new Thickness(0, 5 * unit, 0, 5 * unit), Children = { pic, s } };
+            return new DockPanel { Opacity = shown, Margin = new Thickness(13 * unit, 5 * unit, 0, 5 * unit), Children = { pic, s } };
         }
 
         // ------------------------------------------------------------------ Image par image, seulement pendant que la musique joue et que la scène se voit

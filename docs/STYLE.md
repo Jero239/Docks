@@ -65,6 +65,7 @@ Le rayon du dedans est celui du dehors moins la marge.
 - Tout est blanc, sur un fond toujours assombri ; les couleurs fortes viennent de la pochette (`Hues`), jamais d'une liste fixe.
 - Une animation (`Act`) et un fond (`Scenery`) se calculent depuis l'instant du titre : avancer, reculer ou sauter ne casse rien. Un mot est dessiné une fois (`Mot`), puis seulement déplacé, grossi ou estompé.
 - Seuls le fond et les mots battent avec la musique. L'heure, la liste et la barre ne bougent pas.
+- La liste est un panneau dans l'espace, tourné autour de son bord gauche : tout ce qui s'y ajoute est tourné avec. Le titre en cours est dans une tuile de verre, les autres à nu.
 - Rien ne se calcule quand une fenêtre la cache, écran éteint ou en pause.
 
 ## Menus
