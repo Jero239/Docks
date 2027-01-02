@@ -49,9 +49,10 @@ namespace Docks
             var how = stackalloc int[13]; how[0] = 0x15 /*linéaire*/; how[1] = how[2] = how[3] = 3 /*le bord se prolonge*/; how[5] = 1; how[6] = 1; ((float*)how)[12] = float.MaxValue; Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, out IntPtr, int>)Method(device, 23))(device, how, out sampler));
             var b = stackalloc int[6]; b[0] = sizeof(Data); b[1] = 0; b[2] = 4 /*constantes*/; b[3] = b[4] = b[5] = 0; Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, void*, out IntPtr, int>)Method(device, 3))(device, b, null, out constants));
         }
-        static IntPtr Shader(string name, string kind, int make)
+        static IntPtr Shader(string name, string kind, int make) => Shader(device, Code, name, kind, make);
+        internal static IntPtr Shader(IntPtr device, string code_, string name, string kind, int make)
         {
-            var text = Encoding.ASCII.GetBytes(Code); int r = D3DCompile(text, (IntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, name, kind, 1 << 15 /*optimisé*/, 0, out var code, out var errors);
+            var text = Encoding.ASCII.GetBytes(code_); int r = D3DCompile(text, (IntPtr)text.Length, null, IntPtr.Zero, IntPtr.Zero, name, kind, 1 << 15 /*optimisé*/, 0, out var code, out var errors);
             if (r < 0) { var why = errors == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(At(errors)); throw new InvalidOperationException($"{name} : {r:X8} {why}"); } if (errors != IntPtr.Zero) Marshal.Release(errors);
             Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, out IntPtr, int>)Method(device, make))(device, At(code), ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Method(code, 4))(code), IntPtr.Zero, out var shader)); Marshal.Release(code); return shader;
             IntPtr At(IntPtr blob) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Method(blob, 3))(blob);
@@ -268,13 +269,13 @@ float4 Moyenne(Coin c) : SV_Target
 }";
 
         // ---- Windows
-        static void* Method(IntPtr o, int i) => (*(void***)o)[i];
-        static IntPtr Ask(IntPtr o, string iid) { var id = new Guid(iid); Ok(Marshal.QueryInterface(o, ref id, out var p)); return p; }
-        static void Ok(int r) { if (r < 0) Marshal.ThrowExceptionForHR(r); }
-        [DllImport("d3d11")] static extern int D3D11CreateDevice(IntPtr a, int type, IntPtr soft, uint flags, int[] levels, int n, uint sdk, out IntPtr device, out int level, out IntPtr context);
+        internal static void* Method(IntPtr o, int i) => (*(void***)o)[i];
+        internal static IntPtr Ask(IntPtr o, string iid) { var id = new Guid(iid); Ok(Marshal.QueryInterface(o, ref id, out var p)); return p; }
+        internal static void Ok(int r) { if (r < 0) Marshal.ThrowExceptionForHR(r); }
+        [DllImport("d3d11")] internal static extern int D3D11CreateDevice(IntPtr a, int type, IntPtr soft, uint flags, int[] levels, int n, uint sdk, out IntPtr device, out int level, out IntPtr context);
         [DllImport("d3d11")] static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr device);
         [DllImport("d3dcompiler_47", CharSet = CharSet.Ansi)] static extern int D3DCompile(byte[] text, IntPtr size, string name, IntPtr defines, IntPtr include, string entry, string kind, uint flags, uint more, out IntPtr code, out IntPtr errors);
-        [ComImport, Guid("25297D5C-3AD4-4C9C-B5CF-E36A38512330"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IInterop { void CreateCompositionSurfaceForHandle(IntPtr h, out IntPtr surface); void CreateCompositionSurfaceForSwapChain(IntPtr swap, out IntPtr surface); }
+        [ComImport, Guid("25297D5C-3AD4-4C9C-B5CF-E36A38512330"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] internal interface IInterop { void CreateCompositionSurfaceForHandle(IntPtr h, out IntPtr surface); void CreateCompositionSurfaceForSwapChain(IntPtr swap, out IntPtr surface); }
         [ComImport, Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAccess { void GetInterface(ref Guid id, out IntPtr p); }
     }
 }

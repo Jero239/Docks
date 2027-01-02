@@ -21,7 +21,7 @@ namespace Docks
         static readonly (string id, string name, string glyph, string color, Func<Prefs, UIElement> page)[] sections =
         {
             ("look", "Apparence", "\uE790", "#0088FF", p => p.Look()), ("dock", "Dock", "\uE90D", "#6155F5", p => p.TheDock()), ("main", "Docks principaux", "\uE75B", "#00A6B2", p => p.Mains()), ("items", "Éléments affichés", "\uE7B3", "#8E8E93", p => p.Items()),
-            ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
+            ("widgets", "Widgets", "\uF246", "#FF8D28", p => Widgets.Gallery(p)), ("weather", "Météo", "\uE753", "#00B0E0", p => p.Town()), ("music", "Musique", "\uE8D6", "#FF2D55", p => p.Tune()), ("stage", "Paroles sur le bureau", "\uE90B", "#AF52DE", p => p.Stage()), ("notifs", "Notifications", "\uEA8F", "#FF383C", p => p.Notices()),
             ("modes", "Modes", "\uE708", "#6155F5", p => p.TheModes()), ("keys", "Raccourcis et captures", "\uE765", "#8E8E93", p => p.Keyboard_()), ("remap", "Touches et raccourcis", "\uE92E", "#FF8D28", p => p.Remap()), ("light", "Alléger Windows", "\uE945", "#34C759", p => p.Lighter()), ("share", "Partage", "\uE72D", "#0088FF", p => p.Shared()), ("backup", "Sauvegarde", "\uE74E", "#00A6B2", p => p.Saves()), ("update", "Mise à jour", "\uE896", "#0088FF", p => p.Update()),
         };
 
@@ -221,7 +221,6 @@ namespace Docks
 
         UIElement Tune() => Ui.Stack(Choose("Musique en cours", new[] { (Music.InDock, "\uE90D", "Dans le dock"), (Music.InSettings, "\uE9E9", "Dans Paramètres"), (Music.Both, "\uE8D6", "Les deux"), (Music.Nowhere, "\uE711", "Nulle part") }, () => S.Music, v => { S.Music = v; Settings.Save(); dock.MusicChanged(); }),
             Group("Paroles", Among("Animations", Modes.LyricsStyles, () => S.LyricsStyle, v => { S.LyricsStyle = v; Settings.Save(); })),
-            Group("Paroles sur le bureau", OnDesk(), Among("Animation des mots", Act.All, () => S.StageStyle, v => { S.StageStyle = v; Settings.Save(); Concert.Restyle(); })),
             Account());
         UIElement OnDesk()
         {

@@ -31,6 +31,9 @@ namespace Docks
         public static void Place() => open?.Put();
         /// <summary>L'animation choisie a changé.</summary>
         public static void Restyle() => open?.Style_();
+        /// <summary>La pochette en cours et ses couleurs, pour les montrer dans les réglages.</summary>
+        public static (BitmapSource, Hues) Colours => (open?.painted as BitmapSource, open?.hues ?? Plain_); static readonly Hues Plain_ = new Hues(.05, .9, .7, .72);
+        Look look; double idle;
         /// <summary>Le compte Spotify vient d'être relié, ou retiré.</summary>
         public static void Relist() { if (open != null) { open.asked = DateTime.MinValue; open.coming = open.gone = null; open.Beat(); } }
         public static string Word => On ? "Retirer du bureau" : "Sur le bureau";
@@ -54,7 +57,7 @@ namespace Docks
 
             seek = Ui.Level("Position dans le titre", 0, 1, 0, v => { if (moving) return; let.Stop(); let.Start(); }); seek.SmallChange = 5; seek.LargeChange = 10; let.Tick += (s, e) => { let.Stop(); if (track != null) head.Seek(track, seek.Value); };
             sound = Ui.Level("Volume de la musique", 0, 1, 0, v => { if (hearing) return; var a = from?.Sound(); if (a != null) Audio.SetApp(a.Exe, (float)v, false); else Audio.Set((float)v); Sign(v, false); }); foreach (var x in new[] { seek, sound }) { x.Style = (Style)Application.Current.Resources["Slim"]; x.VerticalAlignment = VerticalAlignment.Center; } seek.Width = 300; sound.Width = 92;
-            mute = Ui.Icon("\uE995", "Couper la musique", () => { var a = from?.Sound(); if (a != null) Audio.SetApp(a.Exe, a.Volume, !a.Muted); else Audio.Muted = !Audio.Muted; Hear(); }, 14); looks = Ui.Icon("\uE790", "Animation des paroles", () => Menu(looks), 15); AutomationProperties.SetAutomationId(looks, "stage-looks"); var off = Ui.Icon("\uE711", "Retirer du bureau", Leave, 12); AutomationProperties.SetAutomationId(off, "stage-off");
+            mute = Ui.Icon("\uE995", "Couper la musique", () => { var a = from?.Sound(); if (a != null) Audio.SetApp(a.Exe, a.Volume, !a.Muted); else Audio.Muted = !Audio.Muted; Hear(); }, 14); looks = Ui.Icon("\uE790", "Ambiance", () => Menu(looks), 15); AutomationProperties.SetAutomationId(looks, "stage-looks"); var off = Ui.Icon("\uE711", "Retirer du bureau", Leave, 12); AutomationProperties.SetAutomationId(off, "stage-off");
             foreach (var t in new[] { past, rest }) { t.MinWidth = 36; System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular); } rest.TextAlignment = TextAlignment.Right; seek.Margin = new Thickness(4, 0, 4, 0); past.Margin = new Thickness(8, 0, 0, 0); rest.Margin = new Thickness(0, 0, 10, 0); AutomationProperties.SetAutomationId(past, "stage-at");
             var line = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in new UIElement[] { keys, past, seek, rest, Gap(), mute, sound, Gap(), looks, off }) line.Children.Add(x); foreach (var b in new[] { mute, looks, off }) b.Focusable = false;
             bar = new Capsule { Most = 40, Child = line, Padding = new Thickness(8, 6, 8, 6), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Background = new SolidColorBrush(Color.FromArgb(150, 22, 22, 26)), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
@@ -73,16 +76,17 @@ namespace Docks
             var s = WinForms.Screen.PrimaryScreen; var paper = await Task.Run(() => { try { return Mission.Alive(s) ?? Mission.Sharp(s, s.Bounds.Width); } catch (Exception e) { Log.Write("Fond des paroles", e); return null; } }); if (open != this || leaving) return; back.Open(paper);
             Hwnd = new WindowInteropHelper(this).EnsureHandle(); int on = 1; Native.DwmSetWindowAttribute(Hwnd, 12 /*reste visible quand on survole « Afficher le bureau »*/, ref on, 4); SetProp(Hwnd, "NonRudeHWND", new IntPtr(1)); // pas une appli en plein écran : la barre de Windows n'a pas à s'effacer
             Native.SetWindowLong(Hwnd, Native.GWL_EXSTYLE, Native.GetWindowLong(Hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW); HwndSource.FromHwnd(Hwnd).AddHook(Hook); var display = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47"); RegisterPowerSettingNotification(Hwnd, ref display, 0);
-            Put(); Show(); Put(); Widgets.Away(s.Bounds); Widgets.Settle(); Time(); back.Wake(); Anim.Glide(all, OpacityProperty, 1, 700, 150); Pulse.Listen(true); Beat();
+            if (World.On) try { Thin.Clear(this); back.Ground(new World.Floor(Hwnd)); Background = Brushes.Transparent; } catch (Exception e) { Log.Write("Fonds animés", e); }
+            look = Looks.Now; Looks.Changed += Restyle; Put(); Show(); Put(); Widgets.Away(s.Bounds); Widgets.Settle(); Time(); back.Wake(); Anim.Glide(all, OpacityProperty, 1, 700, 150); Pulse.Listen(true); Beat();
         }
         async void Leave()
         {
-            if (leaving) return; leaving = true; load++; let.Stop(); Anim.Glide(all, OpacityProperty, 0, 380); back.Calm(); Changed?.Invoke(); Pulse.Listen(false); await Task.Delay(Anim.On ? 620 : 1); Run(false); slow.Stop(); Widgets.Away(null); open = null; Close(); Changed?.Invoke();
+            if (leaving) return; leaving = true; load++; let.Stop(); Anim.Glide(all, OpacityProperty, 0, 380); back.Calm(); Changed?.Invoke(); Pulse.Listen(false); await Task.Delay(Anim.On ? 620 : 1); Run(false); slow.Stop(); Widgets.Away(null); Looks.Changed -= Restyle; open = null; back.End(); Close(); Changed?.Invoke();
         }
         public bool Low; (System.Drawing.Rectangle b, System.Drawing.Rectangle w, double k) set;
         void Put()
         {
-            if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea; if (set == (b, w, K)) return; if (set.b != default && set.b != b) Widgets.Away(b); set = (b, w, K);
+            if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea; if (set == (b, w, K)) return; if (set.b != default && set.b != b) Widgets.Away(b); set = (b, w, K); back.Room(b.Width, b.Height);
             // Rien sous les docks : la place libre de l'écran, sauf pour le fond.
             all.Margin = new Thickness((w.Left - b.Left) / K, (w.Top - b.Top) / K, (b.Right - w.Right) / K, (b.Bottom - w.Bottom) / K); double wide = w.Width / K, high = w.Height / K; unit = Math.Max(.62, Math.Min(high / 980, wide / 1750)); double left = 64 * unit + 300 * unit;
             Tilt(366 * unit + 2 * Rim, high); view.Margin = new Thickness(44 * unit - Rim, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
@@ -112,12 +116,12 @@ namespace Docks
             Time(); var t = await Music.Read(); if (leaving || open != this) return;
             if (t != track)
             {
-                var k = t == null ? null : t.Artist + "\n" + t.Title; bool other = k != key, mover = t?.App != track?.App; track = t; key = k; if (mover) Source(); keys.Children.Clear(); if (t != null) { var b = Music.Buttons(t, 34, 17); foreach (Button x in b.Children) { x.Margin = new Thickness(1, 0, 1, 0); x.Focusable = false; } keys.Children.Add(b); }
+                var k = t == null ? null : t.Artist + "\n" + t.Title; bool other = k != key, mover = t?.App != track?.App; track = t; key = k; if (other) { Looks.Play(t?.Artist); look = Looks.Now; } if (mover) Source(); keys.Children.Clear(); if (t != null) { var b = Music.Buttons(t, 34, 17); foreach (Button x in b.Children) { x.Margin = new Thickness(1, 0, 1, 0); x.Focusable = false; } keys.Children.Add(b); }
                 if (other) { asked = DateTime.MinValue; Load(); } if (other || t?.Art != painted) Paint(t?.Art as BitmapSource, other);
             }
             // Le lecteur est fermé depuis un moment : le bureau revient.
             if (t != null) empty = DateTime.MaxValue; else if (empty == DateTime.MaxValue) empty = DateTime.UtcNow.AddSeconds(60); else if (DateTime.UtcNow > empty) { Leave(); return; }
-            if (track != null && DateTime.UtcNow > retry) Load(); Times(); Hear(); Ask(); List(); bool plays = track?.Playing == true; Run(plays && !Still); if (plays && Still) slow.Start(); else slow.Stop(); if (!plays) Step(0);
+            if (!ReferenceEquals(look, Looks.Now)) Style_(); if (track != null && DateTime.UtcNow > retry) Load(); Times(); Hear(); Ask(); List(); bool plays = track?.Playing == true; Run(plays && !Still); if (plays && Still) slow.Start(); else slow.Stop(); if (!plays) Step(0);
         }
         async void Source() { var id = track?.App; from = null; if (id == null) return; var o = await Origin.Find(id); if (track?.App != id) return; from = o; Audio.ForgetApps(); Hear(); }
         void Hear()
@@ -155,7 +159,7 @@ namespace Docks
             painted = art; (Hues h, float[] m) = art == null ? (Hues.Plain, null) : await Task.Run(() => { try { return (Hues.Read(art), Lyrics.Flow.Melt(art)); } catch (Exception e) { Log.Write("Couleurs des paroles", e); return (Hues.Plain, (float[])null); } }); if (art != painted || leaving) return;
             hues = h; listed = null; List(); now = -2; act = null; words.Children.Clear(); if (song == null) shownPart = -1;
             if (art == null && other) { await Task.Delay(2500); if (painted != null || leaving) return; } // la pochette arrive souvent après le titre : le fond d'avant reste en attendant
-            back.Song(m == null ? null : art, m, h); back.Show(Act.Seed(key) + Math.Max(0, shownPart));
+            back.Song(m == null ? null : art, m, h); back.Show(look.Back, Act.Seed(key) + Math.Max(0, shownPart));
         }
 
         // ------------------------------------------------------------------ Les titres, à gauche : avant, maintenant, ensuite
@@ -190,35 +194,44 @@ namespace Docks
         void Frame(object s, EventArgs e) { var t = ((RenderingEventArgs)e).RenderingTime; double gap = (t - drawn).TotalSeconds; if (gap < .0145) return; bool first = drawn == TimeSpan.Zero; drawn = t; Step(first ? 0 : Math.Min(.1, gap)); }
         void Step(double dt)
         {
-            if (track == null || leaving) return; var (at, end) = head.Read(track); double p = Smooth(at) + Lyrics.ShiftOf(key), kick = Still || track.Playing == false ? 0 : Pulse.Kick; Verse v = null; bool still = Still;
+            if (track == null || leaving) return; var (at, end) = head.Read(track); double p = Smooth(at) + Lyrics.ShiftOf(key), kick = Still || track.Playing == false ? 0 : Pulse.Kick, high = Still || track.Playing == false ? 0 : Pulse.High; Verse v = null; bool still = Still;
             if (song != null && end > 0)
             {
                 int i = song.Lines.FindLastIndex(x => x.At <= p + .1); v = i < 0 ? null : song.Lines[i]; int n = i < 0 ? 0 : part[i];
-                if (n != shownPart || act == null) { bool other = shownPart >= 0 && n != shownPart; if (act == null || Kind(n) != act.Kind) { Swap(Kind(n)); now = -2; } shownPart = n; if (other) back.Show(Act.Seed(key) + n); }
-                if (i != now) { if (i >= 0) act.Say(v); now = i; back.Plate(act.Plate); AutomationProperties.SetItemStatus(words, v?.Text ?? ""); AutomationProperties.SetName(this, "Paroles sur le bureau"); AutomationProperties.SetItemStatus(this, (v?.Text ?? "") + "|" + act.Kind + "|" + back.AutomationId); }
+                if (n != shownPart || act == null) { bool other = shownPart >= 0 && n != shownPart; if (act == null || Kind(n) != act.Kind) { Swap(Kind(n)); now = -2; } shownPart = n; if (other) back.Show(look.Back, Act.Seed(key) + n); }
+                if (i != now) { if (i >= 0) act.Say(v); now = i; back.Plate(act.Plate); AutomationProperties.SetItemStatus(words, v?.Text ?? ""); AutomationProperties.SetName(this, "Paroles sur le bureau"); }
                 // Chaque mot donne aussi un petit coup ; un vrai quand le son ne s’entend pas (il sort ailleurs).
                 if (!still && v != null) { var b = v.Beats.LastOrDefault(x => x.At <= p); if (b.Length > 0) kick = Math.Max(kick, (Pulse.Alive ? .22 : .6) * Math.Exp(-(p - b.At) / .16)); }
-                act.Draw(still ? 1e7 : p, kick, still ? 1 : dt);
+                act.Shine = look.Feel(Look.Light, kick, high); act.Draw(still ? 1e7 : p, look.Feel(Look.Words, kick, high), still ? 1 : dt);
             }
-            if (!still) back.Draw(dt, kick);
+            // Sans paroles, le fond change quand même, toutes les demi-minutes.
+            else if (!still && (idle += dt) > 30) { idle = 0; back.Show(look.Back, Act.Seed(key) + ++extra); }
+            var sign = (v?.Text, act?.Kind ?? 0, back.AutomationId); if (sign != signed) { signed = sign; AutomationProperties.SetItemStatus(this, sign.Item1 + "|" + sign.Item2 + "|" + sign.Item3); }
+            if (!still) back.Draw(dt, look.Feel(Look.Ground, kick, 0), look.Feel(Look.Ground, 0, high), look.Feel(Look.Light, kick, high));
         }
         /// <summary>Le lecteur se corrige parfois d'un rien : on le rattrape sans à-coup.</summary>
         double Smooth(double p) { var t = DateTime.UtcNow; double dt = (t - flowAt).TotalSeconds, next = flow + (track?.Playing == true ? dt : 0); flowAt = t; return flow = dt > .5 || Math.Abs(p - next) > .35 ? p : next + (p - next) * Math.Min(1, dt * 4); }
-        static readonly int[] turns = { Act.Thread, Act.Block, Act.Giant, Act.Thread, Act.Wall, Act.Block };
-        int Kind(int n) => Still ? Act.Thread : S.StageStyle != Act.Auto ? S.StageStyle : turns[(Act.Seed(key) + n) % turns.Length];
+        static readonly int[] turns = { Act.Thread, Act.Mosaic, Act.Block, Act.Bulge, Act.Giant, Act.Press, Act.Thread, Act.Fall, Act.Wall };
+        int Kind(int n) => Still ? Act.Thread : look.Style != Act.Auto ? look.Style : turns[(Act.Seed(key) + n) % turns.Length];
         void Swap(int kind)
         {
-            foreach (Act x in words.Children.OfType<Act>().ToList()) { Anim.Glide(x, OpacityProperty, 0, 260); Drop(x); } act = Act.Of(kind, words.Width, words.Height, hues); words.Children.Add(act); Anim.Enter(act, 0, 0, 360); async void Drop(Act x) { await Task.Delay(280); words.Children.Remove(x); }
+            foreach (Act x in words.Children.OfType<Act>().ToList()) { Anim.Glide(x, OpacityProperty, 0, 260); Drop(x); } act = Act.Of(kind, words.Width, words.Height, look.Write(hues), look.Font); words.Children.Add(act); Anim.Enter(act, 0, 0, 360); async void Drop(Act x) { await Task.Delay(280); words.Children.Remove(x); }
         }
-        void Style_() { now = -2; shownPart = -1; act = null; words.Children.Clear(); back.Plate(null); if (!running) Step(0); }
+        int extra; (string, int, int) signed;
+        void Style_()
+        {
+            var was = look; look = Looks.Now; if (was.Back != look.Back) back.Show(look.Back, Act.Seed(key) + Math.Max(0, shownPart)); if (was.Style == look.Style && was.Font == look.Font && was.Ink == look.Ink && was.Sung == look.Sung && was.Small == look.Small) return;
+            now = -2; shownPart = -1; act = null; words.Children.Clear(); back.Plate(null); if (!running) Step(0);
+        }
 
         void Menu(FrameworkElement at)
         {
             var r = new System.Drawing.Rectangle(0, 0, 1, 1); if (at != null) { var p = at.PointToScreen(new Point()); r = new System.Drawing.Rectangle((int)p.X, (int)p.Y - (int)(120 * K), (int)(at.ActualWidth * K), (int)(at.ActualHeight * K)); } else { Native.GetCursorPos(out var c); r.X = c.X; r.Y = c.Y; }
             dock.OpenBeside(w =>
             {
-                var s = new StackPanel { MinWidth = 200 }; foreach (var (v, name) in Act.All) s.Children.Add(Ui.Row(null, name, () => { w.Dismiss(); S.StageStyle = v; Settings.Save(); Restyle(); }, Ui.Tick(S.StageStyle == v)));
-                s.Children.Add(Ui.Line()); s.Children.Add(Ui.Row(null, "Réglages…", () => { w.Dismiss(); Prefs.Open(dock, "music"); })); s.Children.Add(Ui.Row(null, "Retirer du bureau", () => { w.Dismiss(); Leave(); })); return Ui.AsMenu(s);
+                var s = new StackPanel { MinWidth = 200 }; if (Looks.Kept.Count > 0) { s.Children.Add(Ui.Head("Ambiances")); foreach (var l in Looks.Kept.Take(8)) s.Children.Add(Ui.Row(null, l.Name, () => { w.Dismiss(); Looks.Use(l); }, Ui.Tick(l.Same(look)))); s.Children.Add(Ui.Head("Mots")); }
+                foreach (var (v, name) in Act.All) s.Children.Add(Ui.Row(null, name, () => { w.Dismiss(); Looks.Change(x => x.Style = v); }, Ui.Tick(look.Style == v)));
+                s.Children.Add(Ui.Line()); s.Children.Add(Ui.Row(null, "Réglages…", () => { w.Dismiss(); Prefs.Open(dock, "stage"); })); s.Children.Add(Ui.Row(null, "Garder cette ambiance", () => { w.Dismiss(); if (!Looks.Kept.Any(l => l.Same(look))) Looks.Keep(); })); s.Children.Add(Ui.Row(null, "Retirer du bureau", () => { w.Dismiss(); Leave(); })); return Ui.AsMenu(s);
             }, r, K);
         }
 

@@ -115,7 +115,7 @@ if ($Partie -eq 14) { # trois jeux Steam : une icône perdue mais un programme, 
   $n = 0; foreach ($j in @('Budget Roulette', 'C:\perdu.ico'), @('Data Center Tycoon', 'C:\perdu.ico'), @('Encore La', "$PWD\src\app.ico")) { $n++; Set-Content "$menu\$($j[0]).url" "[InternetShortcut]`r`nURL=steam://rungameid/90000$n`r`nIconFile=$($j[1])`r`nIconIndex=0" }
 }
 if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
-if ($Partie -in 22, 30) {
+if ($Partie -in 22, 30, 31) {
   # Un faux service de paroles : un titre en rythme, un trouvé seulement par la recherche, un sans rythme, un instrumental ; les autres n'existent pas. « panne.txt » le fait tomber.
   Remove-Item "$env:TEMP\panne.txt", "$env:TEMP\demandes.txt" -ErrorAction SilentlyContinue; $env:DOCKS_PAROLES = 'http://localhost:8098'; $env:DOCKS_CARTE = 1; $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; Set-Content $env:DOCKS_APPLIS "$env:TEMP\Lecteur.exe;0.6;0" -Encoding UTF8; $faux = "$env:TEMP\paroles.ps1"; Set-Content $faux -Encoding UTF8 @'
 $vers = 'La ville dort encore un peu', 'Et moi je compte les fenêtres', 'Une lumière au bout du quai', 'Le premier train va disparaître', 'Je garde un peu de ton été dans la poche de mon manteau, avec le bruit de la mer', 'On ira plus loin', 'On ira plus haut', 'Même si la pluie nous rattrape', '', 'Et quand le jour se lève enfin', 'Tu chantes encore dans ma tête', 'On ira plus loin', 'On ira plus haut', 'Rien ne presse', 'La ville dort encore un peu'
@@ -133,7 +133,7 @@ while ($true) {
 '@
   Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux
 }
-if ($Partie -eq 30) {
+if ($Partie -in 30, 31) {
   # La machine n'a pas de son : un rythme régulier. Et un faux Spotify : son premier accès ne vaut que pour une demande, il faut donc le renouveler.
   $env:DOCKS_RYTHME = 100; $env:DOCKS_SPOTIFY = 'http://localhost:8099'; Remove-Item "$env:TEMP\spotify.txt" -ErrorAction SilentlyContinue; $faux = "$env:TEMP\spotify.ps1"; Set-Content $faux -Encoding UTF8 @'
 Add-Type -AssemblyName System.Drawing; $n = 0; $vu = @{}; $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8099/'); $l.Start()
@@ -2234,7 +2234,7 @@ Click-Tile 'cc-dictate'; Start-Sleep 3; Shot 'T15-dictee'; Check 'la dictée ref
 
 if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 45; Pese 'dock au repos' 20; Start-Sleep 30; Pese 'plus tard' 20 }
 Check 'le dock tourne toujours' (-not $p.HasExited)
-if ($Partie -eq 30) {
+if ($Partie -in 30, 31) {
 # Les paroles sur le bureau : la scène prend la place des icônes et des widgets, derrière toutes les fenêtres
 $rates = New-Object Collections.ArrayList; function Check($what, $ok) { if ($ok) { "ok : $what" } else { [void]$rates.Add($what); Shot "echec-$($rates.Count)"; "RATÉ : $what" } }
 function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
@@ -2252,6 +2252,28 @@ Stop-Process -Name notepad -ErrorAction SilentlyContinue; Stop-Process -Name 'Sy
 Click-Tile 'lyrics'; Attendre 'le bouton est dans la fenêtre des paroles' { (Texte 'lyrics-desk') -eq 'Sur le bureau' }; $lect = Lecteur 'Un titre|Une artiste|70' -couleurs; Attendre 'le titre arrive' { (Texte 'lyrics-title') -eq 'Un titre' }; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SSB-bouton'
 Click-Tile 'lyrics-desk'; Attendre 'la scène est là' { @(Win 'stage').Count -eq 1 }; Start-Sleep 1; Check 'le bouton sert à la retirer' ((Texte 'lyrics-desk') -eq 'Retirer du bureau'); Shot 'SSC-derriere'; Click-Tile 'lyrics-close'; Start-Sleep 2
 Check 'le widget s''est caché' ((Get-Date) -and @(Win 'desk-clock').Count -eq 0); Attendre 'le titre est à gauche' { (Texte 'stage-title') -eq 'Un titre' -and (Texte 'stage-artist') -eq 'Une artiste' }; Attendre 'la barre suit le titre' { (Texte 'stage-at') -match '^\d:\d\d$' }
+if ($Partie -eq 31) {
+function Etat($id) { $e = Tile $id; if ($e) { "$($e.Current.ItemStatus)" } }
+function Molette($n) { $r = (Tile 'set-title').Current.BoundingRectangle; [U]::SetCursorPos([int]$r.X + 20, [int]$r.Y + 300) | Out-Null; foreach ($i in 1..[Math]::Abs($n / 120)) { [U]::mouse_event(0x800, 0, 0, 120 * [Math]::Sign($n), [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 700 }
+function Chanter { Titre 'Autre|Personne|70'; Start-Sleep 1; Titre 'Un titre|Une artiste|70'; Start-Sleep 2 }
+$reglages = { Click-Tile 'stage-looks'; Start-Sleep 1; Click-Row 'Réglages…'; Start-Sleep 4 }
+# Les quatre nouvelles animations
+$k = 4; foreach ($n in 'Mosaïque', 'Œil de poisson', 'Mots qui tombent', 'Journal') { $k++; Click-Tile 'stage-looks'; Start-Sleep 1; if ($k -eq 5) { Shot 'STA-menu' }; Click-Row $n; Chanter; [U]::SetCursorPos(300, 1000) | Out-Null; foreach ($h in 7.3, 8.9, 10.4, 12.55, 13.2, 19.4, 20.6) { Jusqua $h; Shot "STB-$k-$h" }; Attendre "animation : $n" { (Scene)[1] -eq $k }; [void](Depense $n 4) }
+# Les réglages : chaque fond a son image, et se choisit
+& $reglages; Shot 'STC-reglages'; Check 'la page des paroles est ouverte' ((Texte 'set-title') -eq 'Paroles sur le bureau'); Check 'douze fonds, et deux façons de les laisser tourner' (@(-1..12 | ? { Tile "back-$_" }).Count -eq 14)
+foreach ($n in 1..12) { Click-Tile "back-$n"; Attendre "fond $n" { (Etat "back-$n") -eq 'activé' -and (Scene)[2] -eq $n }; Start-Sleep 2; Keys 0x5B 0x44; Start-Sleep 2; if ($n -ge 5) { Shot "STD-$n-un"; Start-Sleep -Milliseconds 430; Shot "STD-$n-deux"; $e = Ecart "$dir\STD-$n-un.png" "$dir\STD-$n-deux.png"; "  Fond $n, écart entre deux images : $([int]$e)" ; [void](Depense "fond $n" 3) } else { Shot "STD-$n" }; Keys 0x5B 0x44; Start-Sleep 2 }
+# Police et couleurs
+Molette -1500; Start-Sleep 1; Shot 'STE-mots'; Click-Tile 'words-font'; Start-Sleep 3; Shot 'STF-polices'; Click-Row 'Georgia'; Attendre 'la police est choisie' { (Etat 'words-font') -eq 'Georgia' }; Click-Tile 'words-style'; Start-Sleep 1; Click-Row 'Mots sur le fond'; Attendre 'l''animation est choisie' { (Etat 'words-style') -eq 'Mots sur le fond' }
+Click-Tile 'dot-ink-5'; Attendre 'la couleur des mots est choisie' { (Etat 'dot-ink-5') -eq 'activé' }; Click-Tile 'dot-sung-4'; Attendre 'celle du mot fort aussi' { (Etat 'dot-sung-4') -eq 'activé' }; Click-Tile 'bass-1'; Attendre 'les basses ne bougent plus les mots' { (Etat 'bass-1') -eq 'désactivé' }; Click-Tile 'high-1'; Attendre 'les aigus les bougent' { (Etat 'high-1') -eq 'activé' }; Start-Sleep 1; Shot 'STG-choisi'
+# Une ambiance gardée, pour un artiste
+Molette 3000; Start-Sleep 1; Click-Tile 'look-keep'; Attendre 'l''ambiance est gardée' { (Etat 'look-0') -eq 'activé' -and (Tile 'look-now') }; Click-Tile 'look-now'; Start-Sleep 1; Shot 'STH-ambiance'; Fermer; Start-Sleep 1; Chanter; Keys 0x5B 0x44; Start-Sleep 1; Jusqua 13.2; Shot 'STI-couleurs'; Jusqua 20.6; Shot 'STI-couleurs-2'
+$f = (Scene)[2]; Click-Tile 'stage-looks'; Start-Sleep 1; Shot 'STJ-menu'; Click-Row 'Journal'; Attendre 'un changement à la main passe devant' { (Scene)[1] -eq 8 }; Titre 'Autre|Personne|70'; Start-Sleep 4; Titre 'Un titre|Une artiste|70'; Attendre 'l''ambiance de l''artiste revient toute seule' { (Scene)[1] -eq 1 -and (Scene)[2] -eq $f } 25
+$j = Get-Content "$env:APPDATA\Docks\settings.json" -Raw -Encoding UTF8; Check 'tout est gardé dans les réglages' ($j -match '"Looks":\[\{' -and $j -match '"Artist":"Une artiste"' -and $j -match 'Georgia')
+# Sans paroles, le fond vit quand même
+Titre 'Inconnu|Personne|70'; Attendre 'pas de paroles : elle le dit' { (Texte 'stage-note') -eq 'Pas de paroles pour ce titre' }; Start-Sleep 2; Shot 'STK-sans-un'; Start-Sleep -Milliseconds 430; Shot 'STK-sans-deux'; Check 'le fond bouge sans paroles' ((Ecart "$dir\STK-sans-un.png" "$dir\STK-sans-deux.png") -gt 1)
+& $reglages; Click-Tile 'look-more-0'; Start-Sleep 1; Shot 'STL-regler'; Click-Tile 'look-delete'; Attendre 'l''ambiance est supprimée' { -not (Tile 'look-0') }; Fermer; Click-Tile 'stage-off'; Attendre 'elle se retire' { @(Win 'stage').Count -eq 0 }; Start-Sleep 1; [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 1; Shot 'STM-apres'; $e = Ecart "$dir\STM-apres.png" "$dir\SSA-bureau.png"; "Écart avec le bureau d'avant : $([int]$e)"; Check 'le bureau est comme avant' ($e -lt 6)
+}
+if ($Partie -eq 30) {
 # Les phrases arrivent à l'heure, dans chacune des animations
 $bon = 0; $total = 0; while ((Position) -lt 30) { $x = Position; $ou = (Scene)[0]; $y = Position; $ok = @(); foreach ($q in ($x - .3), ($y + .35)) { $r = ''; for ($i = 0; $i -lt $heures.Count; $i++) { if ($heures[$i] -le $q) { $r = $vers[$i] } }; $ok += $r }; $total++; if ("$ou" -in $ok) { $bon++ } else { "  $x : « $ou » au lieu de « $($ok -join ' / ') »" }; if ($total -in 8, 16, 24, 32, 40, 48) { Shot "SSD-auto-$total" }; Start-Sleep -Milliseconds 250 }; "Bonne phrase $bon fois sur $total"; Check 'la bonne phrase au bon moment' ($total -gt 20 -and $bon -ge $total - 1)
 $k = 0; foreach ($n in 'Mots sur le fond', 'Bloc lumineux', 'Mur en 3D', 'Mot géant') {
@@ -2259,7 +2281,7 @@ $k = 0; foreach ($n in 'Mots sur le fond', 'Bloc lumineux', 'Mur en 3D', 'Mot g�
   foreach ($h in 7.3, 8.9, 10.4, 13.2, 19.4, 20.6) { Jusqua $h; Shot "SSF-$k-$h" }; Attendre "animation : $n" { (Scene)[1] -eq $k }; Jusqua 24; Shot "SSF-$k-24"; [void](Depense $n 4)
 }
 # Le fond change d'un titre à l'autre, et au fil du titre
-$k = 0; $fonds = @(); Click-Tile 'stage-looks'; Start-Sleep 1; Click-Row 'Automatique'; [U]::SetCursorPos(300, 1000) | Out-Null; foreach ($n in 'Mélodie une', 'Mélodie deux', 'Mélodie trois') { $k++; Titre "$n|Une artiste|70"; Start-Sleep 2; foreach ($h in 7.8, 14.5, 20.2) { Jusqua $h; $x = Scene; $fonds += $x[2]; "  $n, $h s : animation $($x[1]), fond $($x[2])"; Shot "SSP-$k-$h" }; if ($k -eq 1) { foreach ($h in 42, 44.2, 47) { Jusqua $h; $fonds += (Scene)[2]; Shot "SSP-$k-$h" } } }; Check 'les quatre fonds, tous tirés de la pochette' (@($fonds | Select-Object -Unique).Count -eq 4 -and $fonds -notcontains '0')
+$k = 0; $fonds = @(); Click-Tile 'stage-looks'; Start-Sleep 1; Click-Row 'Automatique'; [U]::SetCursorPos(300, 1000) | Out-Null; foreach ($n in 'Mélodie une', 'Mélodie deux', 'Mélodie trois') { $k++; Titre "$n|Une artiste|70"; Start-Sleep 2; foreach ($h in 7.8, 14.5, 20.2) { Jusqua $h; $x = Scene; $fonds += $x[2]; "  $n, $h s : animation $($x[1]), fond $($x[2])"; Shot "SSP-$k-$h" }; if ($k -eq 1) { foreach ($h in 42, 44.2, 47) { Jusqua $h; $fonds += (Scene)[2]; Shot "SSP-$k-$h" } } }; Check 'le fond change, toujours aux couleurs de la pochette' (@($fonds | Select-Object -Unique).Count -ge 4 -and $fonds -notcontains '0')
 Click-Tile 'stage-looks'; Start-Sleep 1; Click-Row 'Mot géant'; Titre 'Autre 3|Personne|70'; Start-Sleep 2; Titre 'Autre 4|Personne|70'; Start-Sleep 2; Titre 'Un titre|Une artiste|70'; Jusqua 24
 # Le fond et les mots battent avec la musique
 Shot 'SSG-un'; Start-Sleep -Milliseconds 230; Shot 'SSG-deux'; $e = Ecart "$dir\SSG-un.png" "$dir\SSG-deux.png"; "Écart entre deux images : $([int]$e)"; Check 'ça bouge' ($e -gt 2); Check 'les titres passés sont à gauche' ((Texte 'stage-before-1') -eq 'Autre 4' -and (Texte 'stage-before-2') -eq 'Autre 3')
@@ -2272,7 +2294,9 @@ Attendre 'les prochains titres sont à gauche' { (Texte 'stage-next-1') -eq 'Dem
 Check 'l''accès est chiffré, et absent des réglages' ((Test-Path "$env:APPDATA\Docks\spotify.bin") -and -not ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw) -match 'acces-|retour-') -and -not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\spotify.bin")) -match 'retour-'))
 # Sans paroles, en pause, puis retirée
 Titre 'Inconnu|Personne|70'; Attendre 'pas de paroles : elle le dit' { (Texte 'stage-note') -eq 'Pas de paroles pour ce titre' }; Start-Sleep 1; Shot 'SSN-sans-paroles'; New-Item "$env:TEMP\pause" -ItemType File -Force | Out-Null; Start-Sleep 3; $v = Depense 'en pause' 5; Check 'en pause, elle se repose' ($v -lt 15)
-Click-Tile 'stage-off'; Attendre 'elle se retire' { @(Win 'stage').Count -eq 0 }; Start-Sleep 1; Check 'le widget est revenu' (@(Win 'desk-clock').Count -eq 1); [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 1; Shot 'SSO-apres'; $e = Ecart "$dir\SSO-apres.png" "$dir\SSA-bureau.png"; "Écart avec le bureau d'avant : $([int]$e)"; Check 'le bureau est comme avant' ($e -lt 6); Stop-Process $lect -ErrorAction SilentlyContinue
+Click-Tile 'stage-off'; Attendre 'elle se retire' { @(Win 'stage').Count -eq 0 }; Start-Sleep 1; Check 'le widget est revenu' (@(Win 'desk-clock').Count -eq 1); [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 1; Shot 'SSO-apres'; $e = Ecart "$dir\SSO-apres.png" "$dir\SSA-bureau.png"; "Écart avec le bureau d'avant : $([int]$e)"; Check 'le bureau est comme avant' ($e -lt 6); 
+}
+Stop-Process $lect -ErrorAction SilentlyContinue
 if ($rates.Count) { if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $($rates -join ' ; ')" }
 }
 

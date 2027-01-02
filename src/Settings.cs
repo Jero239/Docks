@@ -125,6 +125,8 @@ namespace Docks
         [DataMember] public int LyricsStyle;
         /// <summary>Animation des paroles posées sur le bureau (Acts.All).</summary>
         [DataMember] public int StageStyle;
+        /// <summary>Son allure complète, et les ambiances gardées.</summary>
+        [DataMember(EmitDefaultValue = false)] public Look Stage; [DataMember(EmitDefaultValue = false)] public List<Look> Looks;
         /// <summary>L'identifiant de l'application créée sur le site de Spotify, pour lire les prochains titres.</summary>
         [DataMember(EmitDefaultValue = false)] public string SpotifyId;
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>

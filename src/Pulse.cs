@@ -8,35 +8,47 @@ namespace Docks
     /// <summary>Trouve les coups de basse dans du son, un centième de seconde à la fois.</summary>
     class Ear
     {
-        readonly double cut, step; double a, b, slow, top, was; public readonly int Size;
-        /// <summary>Le coup du moment : 1 quand il tombe, puis il retombe vite.</summary>
-        public double Kick { get; private set; }
+        readonly double cut, edge; double a, b, c, d; readonly Band low = new Band(.15, .004, .6), high = new Band(.1, .0008, 1); public readonly int Size;
+        /// <summary>Un coup dans une partie du son : 1 quand il tombe, puis il retombe vite.</summary>
+        class Band
+        {
+            readonly double fall, floor, quick; double slow, top, was; public double Kick; const double step = .01; /// <param name="quick">Une cymbale monte d'un coup, une grosse caisse en plusieurs fois.</param>
+            public Band(double fall, double floor, double quick) { this.fall = fall; this.floor = floor; this.quick = quick; }
+            public void Hear(double e)
+            {
+                // « slow » : le fond ; « top » : les plus gros coups des dernières secondes. Un morceau calme bouge donc autant qu'un fort.
+                slow += (e - slow) * (step / 1.1); top = Math.Max(Math.Max(e, floor), top * (1 - step / 7)); double rise = Math.Max(0, e - was), hit = Math.Max(0, Math.Min(1, (e - slow * 1.12) / Math.Max(floor / 2, (top - slow) * .8))); was = e;
+                Kick *= Math.Exp(-step / fall); if (hit > Kick && rise > 0) Kick += (hit - Kick) * quick;
+            }
+        }
+        /// <summary>Les basses : la grosse caisse. Les aigus : les cymbales, les claquements, le souffle des voix.</summary>
+        public double Kick => low.Kick; public double High => high.Kick;
         public bool Heard { get; private set; }
-        public Ear(int rate) { Size = rate / 100; step = .01; cut = 1 - Math.Exp(-2 * Math.PI * 115 / rate); }
+        public Ear(int rate) { Size = rate / 100; cut = 1 - Math.Exp(-2 * Math.PI * 115 / rate); edge = 1 - Math.Exp(-2 * Math.PI * 5500 / rate); }
         /// <param name="left">Deux voies mélangées : gauche, droite, gauche…</param>
         public unsafe void Hear(short* left)
         {
-            double sum = 0, all = 0; for (int i = 0; i < Size; i++) { double x = left == null ? 0 : (left[2 * i] + left[2 * i + 1]) / 65536.0; a += (x - a) * cut; b += (a - b) * cut; sum += b * b; all += x * x; }
-            double e = Math.Sqrt(sum / Size); Heard = Math.Sqrt(all / Size) > .0008;
-            // « slow » : la basse de fond ; « top » : les plus gros coups des dernières secondes. Un morceau calme bouge donc autant qu'un fort.
-            slow += (e - slow) * (step / 1.1); top = Math.Max(Math.Max(e, .004), top * (1 - step / 7)); double rise = Math.Max(0, e - was), hit = Math.Max(0, Math.Min(1, (e - slow * 1.12) / Math.Max(.002, (top - slow) * .8))); was = e;
-            Kick *= Math.Exp(-step / .15); if (hit > Kick && rise > 0) Kick += (hit - Kick) * .6;
+            double sum = 0, all = 0, thin = 0; for (int i = 0; i < Size; i++) { double x = left == null ? 0 : (left[2 * i] + left[2 * i + 1]) / 65536.0; a += (x - a) * cut; b += (a - b) * cut; sum += b * b; all += x * x; c += (x - c) * edge; double h = x - c; d += (h - d) * edge; h -= d; thin += h * h; }
+            Heard = Math.Sqrt(all / Size) > .0008;
+            low.Hear(Math.Sqrt(sum / Size)); high.Hear(Math.Sqrt(thin / Size));
         }
     }
 
     /// <summary>Le rythme de ce que joue le PC. On écoute la sortie du son, comme pour une vidéo, mais rien n'est gardé ni envoyé ; et seulement tant que les paroles sont sur le bureau.</summary>
     static unsafe class Pulse
     {
-        const int Rate = 48000; static Thread thread; static volatile bool on; static volatile float kick; static int heard;
+        const int Rate = 48000; static Thread thread; static volatile bool on; static volatile float kick, high; static int heard;
         /// <summary>Remplacé pendant les essais, qui n'ont pas de son : tant de coups par minute.</summary>
         static readonly double fake = double.TryParse(Environment.GetEnvironmentVariable("DOCKS_RYTHME"), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
         public static double Kick => fake > 0 ? Math.Exp(-(DateTime.UtcNow.TimeOfDay.TotalSeconds % (60 / fake)) / .15) : kick;
+        /// <summary>Le dernier coup d'aigus : entre les basses, pendant les essais.</summary>
+        public static double High => fake > 0 ? Math.Exp(-((DateTime.UtcNow.TimeOfDay.TotalSeconds + 30 / fake) % (60 / fake)) / .1) : high;
         /// <summary>On entend quelque chose. Sinon (musique envoyée ailleurs), le rythme des mots prend le relais.</summary>
         public static bool Alive => fake > 0 || on && Environment.TickCount - heard < 1500;
 
         public static void Listen(bool want)
         {
-            if (want == on || fake > 0) return; on = want; if (!want) { kick = 0; return; }
+            if (want == on || fake > 0) return; on = want; if (!want) { kick = high = 0; return; }
             heard = Environment.TickCount - 5000; thread = new Thread(Run) { IsBackground = true, Name = "Rythme" }; thread.Start();
         }
         static void Run()
@@ -64,9 +76,9 @@ namespace Docks
                     {
                         fed = now; var s = (short*)data; bool quiet = (flags & 2) != 0;
                         for (uint i = 0; i < frames; i++) { some[have++] = quiet ? (short)0 : s[2 * i]; some[have++] = quiet ? (short)0 : s[2 * i + 1]; if (have == some.Length) { have = 0; fixed (short* p = some) ear.Hear(p); if (ear.Heard) heard = now; } }
-                        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(reader, 4))(reader, frames)); kick = (float)ear.Kick; continue;
+                        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, int>)Slot(reader, 4))(reader, frames)); kick = (float)ear.Kick; high = (float)ear.High; continue;
                     }
-                    if (now - fed > 60) { fed = now - 50; ear.Hear(null); kick = (float)ear.Kick; } // rien ne joue : Windows ne donne rien
+                    if (now - fed > 60) { fed = now - 50; ear.Hear(null); kick = (float)ear.Kick; high = (float)ear.High; } // rien ne joue : Windows ne donne rien
                     if (now - looked > 3000) { looked = now; if (Audio.DefaultId() != which) return; } // une autre sortie a été choisie
                     Thread.Sleep(8);
                 }

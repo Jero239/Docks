@@ -20,14 +20,16 @@ namespace Docks
         public static void Dress(Window w)
         {
             if (!On) { w.AllowsTransparency = true; w.Background = null; return; }
-            w.Background = Brushes.Transparent; w.SourceInitialized += (s, e) =>
-            {
-                var h = new WindowInteropHelper(w).Handle; HwndSource.FromHwnd(h).CompositionTarget.BackgroundColor = Colors.Transparent;
-                // Un « flou » limité à une zone vide : Windows tient alors compte de la transparence de chaque pixel.
-                var none = CreateRectRgn(0, 0, -1, -1); var b = new Blur { flags = 3 /*ENABLE | BLURREGION*/, enable = 1, region = none }; int r = DwmEnableBlurBehindWindow(h, ref b); DeleteObject(none);
-                if (r != 0) Log.Write($"Affichage allégé refusé : {r:X8}");
-                int off = 1; Native.DwmSetWindowAttribute(h, 3 /*TRANSITIONS_FORCEDISABLED*/, ref off, 4); // le dock a ses propres animations
-            };
+            w.Background = Brushes.Transparent; w.SourceInitialized += (s, e) => Clear(w);
+        }
+        /// <summary>Une fenêtre ordinaire déjà créée, dont Windows respecte la transparence.</summary>
+        public static void Clear(Window w)
+        {
+            var h = new WindowInteropHelper(w).Handle; HwndSource.FromHwnd(h).CompositionTarget.BackgroundColor = Colors.Transparent;
+            // Un « flou » limité à une zone vide : Windows tient alors compte de la transparence de chaque pixel.
+            var none = CreateRectRgn(0, 0, -1, -1); var b = new Blur { flags = 3 /*ENABLE | BLURREGION*/, enable = 1, region = none }; int r = DwmEnableBlurBehindWindow(h, ref b); DeleteObject(none);
+            if (r != 0) Log.Write($"Affichage allégé refusé : {r:X8}");
+            int off = 1; Native.DwmSetWindowAttribute(h, 3 /*TRANSITIONS_FORCEDISABLED*/, ref off, 4); // le dock a ses propres animations
         }
 
         /// <summary>Ne garde de la fenêtre que ces rectangles (en pixels de la fenêtre) ; les clics passent à travers le reste.</summary>

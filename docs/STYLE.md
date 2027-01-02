@@ -63,7 +63,8 @@ Le rayon du dedans est celui du dehors moins la marge.
 
 ## Les paroles sur le bureau (`Concert`)
 - Tout est blanc, sur un fond toujours assombri ; les couleurs fortes viennent de la pochette (`Hues`), jamais d'une liste fixe.
-- Chaque fond montre la pochette ou ses couleurs. Pas de décor qui n'en vient pas.
+- Chaque fond montre la pochette, ou une scène dans ses couleurs (`Worlds`, dessinée sous la fenêtre par `World`). Jamais de décor à la couleur fixe.
+- Une ambiance (`Look`) est remplacée, jamais modifiée sur place : la scène compare les objets pour savoir quoi refaire. Un changement fait pendant une ambiance automatique s'oublie à l'artiste suivant.
 - Une animation (`Act`) et un fond (`Scenery`) se calculent depuis l'instant du titre : avancer, reculer ou sauter ne casse rien. Un mot est dessiné une fois (`Mot`), puis seulement déplacé, grossi ou estompé.
 - Seuls le fond et les mots battent avec la musique. L'heure, la liste et la barre ne bougent pas.
 - La liste est un panneau dans l'espace, tourné autour de son bord gauche : tout ce qui s'y ajoute est tourné avec. Le titre en cours est dans une tuile de verre, les autres à nu.

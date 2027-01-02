@@ -15,8 +15,13 @@ namespace Docks
     /// <summary>Les couleurs du titre, prises à sa pochette : pâle pour la plupart des mots, vive pour les mots forts, profonde pour les grands aplats.</summary>
     class Hues
     {
-        public readonly Color Pale, Vivid, Deep;
-        public Hues(double hue, double rich, double? ground = null) { double d = ground ?? hue; if (d > .09 && d < .2) d = .045; /* un jaune sombre tourne au kaki : plutôt un brun rouge */ Pale = Of(hue, .55 * rich, .86); Vivid = Of(hue, .95 * rich, .62); Deep = Of(d, .68 * rich, .2); }
+        public readonly Color Pale, Vivid, Deep; /// <summary>Les petits mots : ceux d'une ou deux lettres, et la phrase d'avant.</summary>
+        public readonly Color Small; /// <summary>Pour les fonds animés : la deuxième couleur de la pochette, une claire et une très sombre.</summary>
+        public readonly Color Second, Light, Dark;
+        Hues(Hues h, Color? words, Color? sung, Color? small) { Pale = words ?? h.Pale; Vivid = sung ?? h.Vivid; Small = small ?? Pale; Deep = h.Deep; Second = h.Second; Light = h.Light; Dark = h.Dark; }
+        /// <summary>Les couleurs choisies pour les mots remplacent celles de la pochette ; les fonds gardent les leurs.</summary>
+        public Hues Written(Color? words, Color? sung, Color? small) => words == null && sung == null && small == null ? this : new Hues(this, words, sung, small);
+        public Hues(double hue, double rich, double? ground = null, double? second = null) { Second = Of(second ?? hue + .09, .72 * rich, .44); Light = Of(hue, .6 * rich, .84); double d = ground ?? hue; if (d > .09 && d < .2) d = .045; /* un jaune sombre tourne au kaki : plutôt un brun rouge */ Pale = Of(hue, .55 * rich, .86); Vivid = Of(hue, .95 * rich, .62); Deep = Of(d, .68 * rich, .2); Dark = Of(d, .62 * rich, .15); Small = Pale; }
         public static readonly Hues Plain = new Hues(.6, .12);
         static Color Of(double h, double s, double l)
         {
@@ -35,14 +40,23 @@ namespace Docks
             }
             if (all / (w * h) < .008) return Plain; int best = Enumerable.Range(0, 24).OrderByDescending(i => sum[i] + .5 * (sum[(i + 1) % 24] + sum[(i + 23) % 24])).First(); double left = sum[(best + 23) % 24], right = sum[(best + 1) % 24], mid = sum[best];
             int floor = Enumerable.Range(0, 24).OrderByDescending(i => wide[i]).First(); // la couleur qui prend le plus de place : celle des aplats
-            return new Hues((best + .5 + (right - left) / (left + mid + right + 1e-9)) / 24, Math.Min(1, .45 + all / (w * h) * 4), wide[floor] > 0 ? (floor + .5) / 24 : (double?)null);
+            int Far(int i) { int d = Math.Abs(i - best); return Math.Min(d, 24 - d); } int other = Enumerable.Range(0, 24).Where(i => Far(i) >= 3 && (sum[i] > sum[best] * .07 || wide[i] > w * h / 16)).OrderByDescending(i => sum[i] + wide[i] * .004).DefaultIfEmpty(-1).First();
+            return new Hues((best + .5 + (right - left) / (left + mid + right + 1e-9)) / 24, Math.Min(1, .45 + all / (w * h) * 4), wide[floor] > 0 ? (floor + .5) / 24 : (double?)null, other >= 0 ? (other + .5) / 24 : (double?)null);
         }
     }
 
     /// <summary>Un mot dessiné une fois, net et flou, puis seulement déplacé, grossi ou estompé par la carte graphique.</summary>
     class Mot : Grid
     {
-        readonly Path sharp; readonly Border soft; readonly MatrixTransform move = new MatrixTransform(); (double, double, double, double, double)? was;
+        readonly UIElement sharp; readonly Border soft; readonly MatrixTransform move = new MatrixTransform(); (double, double, double, double, double, double, double)? was;
+        class Sheet : FrameworkElement { public Drawing D; protected override void OnRender(DrawingContext c) => c.DrawDrawing(D); }
+        /// <summary>Un mot avec son carreau ou son papier ; son ombre, ou sa lueur, a la forme donnée.</summary>
+        public Mot(Drawing d, Geometry shade, Color halo, double blur, double sink = 0)
+        {
+            var r = shade.Bounds; Width = r.Width; Height = r.Height; Canvas.SetLeft(this, r.X); Canvas.SetTop(this, r.Y); IsHitTestVisible = false; var at = new TranslateTransform(-r.X, -r.Y); at.Freeze(); var g = new DrawingGroup { Transform = at }; g.Children.Add(d); g.Freeze(); var s = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = at }; s.Children.Add(shade); s.Freeze(); var b = new SolidColorBrush(halo); b.Freeze();
+            soft = new Border { Child = new Path { Data = s, Fill = b, Effect = new BlurEffect { Radius = blur, RenderingBias = RenderingBias.Performance } }, CacheMode = new BitmapCache(.5), Opacity = 0, RenderTransform = new TranslateTransform(0, sink) }; sharp = new Sheet { D = g, Width = r.Width, Height = r.Height, CacheMode = new BitmapCache(1), Opacity = 0 }; Children.Add(soft); Children.Add(sharp);
+            RenderTransformOrigin = new Point(.5, .5); RenderTransform = move; Visibility = Visibility.Hidden;
+        }
         public Mot(Geometry g, Color ink, Color halo, double blur)
         {
             var r = g.Bounds; if (r.IsEmpty) r = new Rect(0, 0, 1, 1); var at = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new TranslateTransform(-r.X, -r.Y) }; at.Children.Add(g); at.Freeze(); Width = r.Width; Height = r.Height; Canvas.SetLeft(this, r.X); Canvas.SetTop(this, r.Y); IsHitTestVisible = false;
@@ -50,20 +64,23 @@ namespace Docks
             soft = new Border { Child = Draw(halo).With(x => x.Effect = new BlurEffect { Radius = blur, RenderingBias = RenderingBias.Performance }), CacheMode = new BitmapCache(.5), Opacity = 0 }; sharp = Draw(ink); sharp.CacheMode = new BitmapCache(1); sharp.Opacity = 0; Children.Add(soft); Children.Add(sharp);
             RenderTransformOrigin = new Point(.5, .5); RenderTransform = move; Visibility = Visibility.Hidden;
         }
-        public void Put(double k, double dx, double dy, double clear, double glow)
+        /// <param name="turn">En degrés.</param><param name="tall">Écrasé (moins de 1) ou étiré.</param>
+        public void Put(double k, double dx, double dy, double clear, double glow, double turn = 0, double tall = 1)
         {
-            var now = (k, dx, dy, clear, glow); if (now.Equals(was)) return; was = now; var v = clear <= .002 && glow <= .002 ? Visibility.Hidden : Visibility.Visible; if (Visibility != v) Visibility = v; if (v != Visibility.Visible) return;
-            move.Matrix = new Matrix(k, 0, 0, k, dx, dy); sharp.Opacity = clear; soft.Opacity = glow;
+            var now = (k, dx, dy, clear, glow, turn, tall); if (now.Equals(was)) return; was = now; var v = clear <= .002 && glow <= .002 ? Visibility.Hidden : Visibility.Visible; if (Visibility != v) Visibility = v; if (v != Visibility.Visible) return;
+            var m = new Matrix(k, 0, 0, k * tall, 0, 0); if (turn != 0) m.Rotate(turn); m.OffsetX = dx; m.OffsetY = dy; move.Matrix = m; sharp.Opacity = clear; soft.Opacity = glow;
         }
     }
 
     /// <summary>Une façon d'animer les paroles posées sur le bureau. Tout se calcule depuis l'instant du titre : on peut avancer ou reculer sans rien casser.</summary>
     abstract class Act : Canvas
     {
-        public const int Auto = 0, Thread = 1, Block = 2, Wall = 3, Giant = 4;
-        public static readonly (int value, string name)[] All = { (Auto, "Automatique"), (Thread, "Mots sur le fond"), (Block, "Bloc lumineux"), (Wall, "Mur en 3D"), (Giant, "Mot géant") };
-        public static Act Of(int kind, double w, double h, Hues hues) { Act a = kind == Block ? new BlockAct() : kind == Wall ? new WallAct() : kind == Giant ? (Act)new GiantAct() : new ThreadAct(); a.Kind = kind; a.Width = w; a.Height = h; a.hues = hues; a.Ready(); return a; }
-        public int Kind { get; private set; } protected Hues hues;
+        public const int Auto = 0, Thread = 1, Block = 2, Wall = 3, Giant = 4, Mosaic = 5, Bulge = 6, Fall = 7, Press = 8;
+        public static readonly (int value, string name)[] All = { (Auto, "Automatique"), (Thread, "Mots sur le fond"), (Block, "Bloc lumineux"), (Wall, "Mur en 3D"), (Giant, "Mot géant"), (Mosaic, "Mosaïque"), (Bulge, "Œil de poisson"), (Fall, "Mots qui tombent"), (Press, "Journal") };
+        public static Act Of(int kind, double w, double h, Hues hues, string font) { Act a = kind == Block ? new BlockAct() : kind == Wall ? new WallAct() : kind == Giant ? new GiantAct() : kind == Mosaic ? new MosaicAct() : kind == Bulge ? new BulgeAct() : kind == Fall ? new FallAct() : kind == Press ? (Act)new PressAct() : new ThreadAct(); a.Kind = kind; a.Width = w; a.Height = h; a.hues = hues; a.own = Fonts_.Get(font); a.Ready(); return a; }
+        public int Kind { get; private set; } protected Hues hues; Typeface own;
+        /// <summary>La lueur des mots, qui suit ce que les réglages lui font suivre.</summary>
+        public double Shine;
         protected virtual void Ready() { }
         /// <summary>Une nouvelle ligne, ou un passage sans paroles (sans texte).</summary>
         public abstract void Say(Verse v);
@@ -73,7 +90,9 @@ namespace Docks
         public virtual Color? Plate => null;
 
         static readonly Typeface black = new Typeface(new FontFamily("Segoe UI Black, Segoe UI"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal);
-        protected static Typeface Heavy => black;
+        protected Typeface Heavy => own ?? black;
+        /// <summary>L'écriture choisie dans les réglages, sinon celle de l'animation.</summary>
+        protected Typeface Face(Typeface f) => own ?? f;
         protected static FormattedText Type(string t, Typeface f, double size) => new FormattedText(t, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, f, size, Brushes.White, 1);
         protected static Geometry Shape(FormattedText t, double x, double y) { var g = t.BuildGeometry(new Point(x, y)); g.Freeze(); return g; }
         protected static IEnumerable<(string text, Beat beat)> Words(Verse v) => v.Beats.Count > 0 ? v.Beats.Select(b => (v.Text.Substring(b.From, b.Length), b)) : v.Text == "" ? new (string, Beat)[0] : new[] { (v.Text, new Beat { Length = v.Text.Length, At = v.At, End = v.End }) };
@@ -82,6 +101,10 @@ namespace Docks
         protected static double Ease(double t) { t = Math.Max(0, Math.Min(1, t)); return 1 - Math.Pow(1 - t, 3); }
         /// <summary>Dépasse un peu, puis se pose.</summary>
         protected static double Spring(double t) { t = Math.Max(0, Math.Min(1, t)) - 1; return 1 + 2.4 * t * t * t + 1.4 * t * t; }
+        protected static Color Mix(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
+        protected static Brush Ink(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+        /// <summary>Du noir ou du blanc, selon ce qui se lit le mieux sur cette couleur.</summary>
+        protected static Color Readable(Color c) => .299 * c.R + .587 * c.G + .114 * c.B > 140 ? Color.FromRgb(16, 14, 18) : Colors.White;
         public static int Seed(string s) { int h = 17; foreach (var c in s ?? "") h = unchecked(h * 31 + c); return h & 0x7fffffff; }
     }
     /// <summary>« Mots sur le fond » : la phrase se pose mot après mot, du flou au net, aux couleurs du titre ; la précédente monte et s'efface.</summary>
@@ -115,7 +138,7 @@ namespace Docks
             foreach (var r in rows)
             {
                 double all = r.Select((c, i) => c.w + (i < r.Count - 1 && Spaced(v, c.b) ? gap : 0)).Sum(), x = (Width - all) / 2;
-                foreach (var (t, b, w) in r) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : hues.Pale; var m = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .3); o.Words.Add((m, b)); o.Children.Add(m); x += w + (Spaced(v, b) ? gap : 0); }
+                foreach (var (t, b, w) in r) { var f = Type(t, Heavy, size); var ink = b.From == strong ? hues.Vivid : t.Count(char.IsLetter) <= 2 ? hues.Small : hues.Pale; var m = new Mot(Shape(f, x, y + (line - f.Height) / 2), ink, ink, size * .3); o.Words.Add((m, b)); o.Children.Add(m); x += w + (Spaced(v, b) ? gap : 0); }
                 y += line;
             }
             return o;
@@ -126,7 +149,7 @@ namespace Docks
             foreach (var (m, b) in now.Words)
             {
                 double t = (p - b.At + .06) / .34, e = Ease(t), sung = p < b.At ? 0 : p > b.End ? Math.Max(0, 1 - (p - b.End) / .5) : Math.Min(1, (p - b.At) / .1);
-                m.Put(.9 + .1 * e + .028 * sung + .045 * kick, 0, 16 * (1 - e), Math.Max(0, Math.Min(1, t * 1.25 - .25)), t <= 0 ? 0 : Math.Max(Math.Min(1, t * 2.4) * (1 - e) * .95, .3 * sung + .34 * kick));
+                m.Put(.9 + .1 * e + .028 * sung + .045 * kick, 0, 16 * (1 - e), Math.Max(0, Math.Min(1, t * 1.25 - .25)), t <= 0 ? 0 : Math.Max(Math.Min(1, t * 2.4) * (1 - e) * .95, .3 * sung + .34 * Shine));
             }
         }
     }
@@ -168,7 +191,7 @@ namespace Docks
         {
             var g = pages.LastOrDefault(x => x.At <= p + .05) ?? pages.FirstOrDefault(); if (g == null) return; if (g != shown) { shown = g; Children.Clear(); Children.Add(g.Body); }
             swell += (kick - swell) * Math.Min(1, dt * 24); g.Size.ScaleX = 1 + .05 * swell; g.Size.ScaleY = 1 + .075 * swell;
-            foreach (var (m, b) in g.Words) { double t = (p - b.At + .04) / .26; m.Put(t <= 0 ? .6 : .6 + .4 * Spring(t), 0, 0, Math.Max(0, Math.Min(1, t * 3)), t <= 0 ? 0 : Math.Min(1, t * 3) * (.38 + .62 * kick)); }
+            foreach (var (m, b) in g.Words) { double t = (p - b.At + .04) / .26; m.Put(t <= 0 ? .6 : .6 + .4 * Spring(t), 0, 0, Math.Max(0, Math.Min(1, t * 3)), t <= 0 ? 0 : Math.Min(1, t * 3) * (.38 + .62 * Shine)); }
         }
     }
 
@@ -186,7 +209,7 @@ namespace Docks
         public override void Say(Verse v) { while (next < words.Count) Lay(words[next++].t); words = Words(v).Select(c => (c.text, c.beat)).ToList(); next = 0; }
         void Lay(string text)
         {
-            text = text.Trim(',', '.', ';', ':', '"', '«', '»', '(', ')').ToUpper(); if (text == "") return; var g = Type(text, tall, 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) return; right = !right;
+            text = text.Trim(',', '.', ';', ':', '"', '«', '»', '(', ')').ToUpper(); if (text == "") return; var g = Type(text, Face(tall), 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) return; right = !right;
             // Le mot prend toute la largeur du mur : court, il est plus haut ; long, il est étiré vers le haut.
             double high = Math.Max(.62, Math.Min(1.35, Wide * r.Height / r.Width * 1.2)); const int W = 640; int H = (int)(W * high / Wide), pad = 6;
             var d = new DrawingVisual(); using (var c = d.RenderOpen()) { c.PushTransform(new MatrixTransform((W - 2.0 * pad) / r.Width, 0, 0, (H - 2.0 * pad) / r.Height, pad - r.X * (W - 2.0 * pad) / r.Width, pad - r.Y * (H - 2.0 * pad) / r.Height)); var ink = new SolidColorBrush(right ? hues.Pale : Mix(hues.Pale, hues.Vivid, .35)); c.DrawGeometry(ink, null, g); }
@@ -195,7 +218,6 @@ namespace Docks
             var mesh = new MeshGeometry3D { Positions = new Point3DCollection(p), TextureCoordinates = new PointCollection(new[] { new Point(0, 1), new Point(1, 1), new Point(1, 0), new Point(0, 0) }), TriangleIndices = new Int32Collection(new[] { 0, 1, 2, 0, 2, 3 }) }; mesh.Freeze();
             var t = new Transform3DGroup(); t.Children.Add(k.Size); t.Children.Add(k.At); k.Shape = new GeometryModel3D(mesh, new DiffuseMaterial(k.Ink)) { Transform = t }; foreach (var o in bricks) if (o.Right == right) o.Goal += high + .1; bricks.Add(k); house.Children.Add(k.Shape);
         }
-        static Color Mix(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
         public override void Draw(double p, double kick, double dt)
         {
             clock += dt; if (last >= 0 && p < last - 1) next = 0; last = p; while (next < words.Count && words[next].b.At <= p + .05) Lay(words[next++].t); double go = 1 - Math.Exp(-dt * 11);
@@ -210,7 +232,7 @@ namespace Docks
     /// <summary>« Mot géant » : un seul mot à la fois, aussi grand que possible ; l'écriture et le fond changent à chaque phrase.</summary>
     class GiantAct : Act
     {
-        static readonly Typeface[] faces = { Heavy, new Typeface(new FontFamily("Georgia"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), new Typeface(new FontFamily("Impact"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), new Typeface(new FontFamily("Georgia"), FontStyles.Italic, FontWeights.Bold, FontStretches.Normal), new Typeface(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Condensed) };
+        static readonly Typeface[] faces = { null, new Typeface(new FontFamily("Georgia"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), new Typeface(new FontFamily("Impact"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), new Typeface(new FontFamily("Georgia"), FontStyles.Italic, FontWeights.Bold, FontStretches.Normal), new Typeface(new FontFamily("Bahnschrift, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Condensed) };
         List<(string t, Beat b)> words = new List<(string, Beat)>(); readonly Dictionary<int, Mot> made = new Dictionary<int, Mot>(); int shown = -1, turn = -1; Color? plate; public override Color? Plate => plate;
         public override void Say(Verse v)
         {
@@ -219,13 +241,13 @@ namespace Docks
         Mot Make(int i)
         {
             if (made.TryGetValue(i, out var had)) return had; var t = words[i].t.Trim(',', '.', ';', ':', '"', '«', '»', '(', ')'); if (t == "") t = words[i].t; int face = turn % faces.Length; if (face == 2) t = t.ToUpper(); else if (face == 0 || face == 3) t = t.ToLower();
-            var g = Type(t, faces[face], 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) r = new Rect(0, 0, 1, 1); double k = Math.Min(Width * .84 / r.Width, Height * .64 / r.Height); var all = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(k, 0, 0, k, Width / 2 - k * (r.X + r.Width / 2), Height / 2 - k * (r.Y + r.Height / 2)) }; all.Children.Add(g); all.Freeze();
+            var g = Type(t, Face(faces[face] ?? Heavy), 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) r = new Rect(0, 0, 1, 1); double k = Math.Min(Width * .84 / r.Width, Height * .64 / r.Height); var all = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(k, 0, 0, k, Width / 2 - k * (r.X + r.Width / 2), Height / 2 - k * (r.Y + r.Height / 2)) }; all.Children.Add(g); all.Freeze();
             var ink = turn % 3 == 0 ? Colors.White : turn % 3 == 1 ? hues.Pale : hues.Vivid; var m = new Mot(all, ink, ink, 40); made[i] = m; Children.Add(m); return m;
         }
         public override void Draw(double p, double kick, double dt)
         {
             int i = words.FindLastIndex(w => w.b.At <= p + .04); if (i != shown) { foreach (var o in made.Keys.Where(k => k != i && k != i + 1).ToList()) { Children.Remove(made[o]); made.Remove(o); } shown = i; if (i + 1 < words.Count) Make(i + 1); } if (i < 0) return;
-            var b = words[i].b; double age = p - b.At + .04, e = Ease(age / .2); Make(i).Put(1.12 - .12 * e + .03 * Math.Min(1, age / 2) + .05 * kick, 0, 0, Math.Min(1, age / .05), Math.Max(.7 * (1 - e), .36 * kick));
+            var b = words[i].b; double age = p - b.At + .04, e = Ease(age / .2); Make(i).Put(1.12 - .12 * e + .03 * Math.Min(1, age / 2) + .05 * kick, 0, 0, Math.Min(1, age / .05), Math.Max(.7 * (1 - e), .36 * Shine));
         }
     }
 }

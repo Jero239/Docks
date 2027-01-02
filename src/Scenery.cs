@@ -13,10 +13,13 @@ namespace Docks
     class Scenery : Grid
     {
         /// <summary>Le fond d'écran ne sert qu'à l'ouverture, à la fermeture, et pour un titre sans pochette.</summary>
-        public const int Paper = 0, Colors_ = 1, Photo = 2, Cover = 3, Tiles = 4;
+        public const int Paper = 0, Colors_ = 1, Photo = 2, Cover = 3, Tiles = 4, Live = 5;
+        /// <summary>Les fonds au choix ; « Automatique » les fait tous tourner.</summary>
+        public static IEnumerable<(int kind, string name)> Choices => new[] { (0, "Automatique"), (-1, "Pochette") }.Concat(Kinds); static IEnumerable<(int, string)> Kinds => new[] { (Colors_, "Couleurs"), (Photo, "Pochette en grand"), (Cover, "Pochette floue"), (Tiles, "Mur de pochettes") }.Concat(World.On ? Worlds.All.Select((w, i) => (Live + i, w.name)) : new (int, string)[0]);
+        public static string Name(int kind) => Choices.Where(c => c.kind == kind).Select(c => c.name).FirstOrDefault() ?? "Ambiance";
         abstract class Layer : Grid { public int Kind; public abstract void Draw(double time, double kick, double dt); }
 
-        readonly Grid layers = new Grid(), over = new Grid(); readonly Rectangle plate = new Rectangle { Opacity = 0 }, flash = new Rectangle { Opacity = 0 }, dim = new Rectangle { Fill = Brushes.Black, Opacity = 0 }; BitmapSource wall, cover; float[] melt; Hues hues = Hues.Plain; double time, swell, rest = 1; Layer shown;
+        readonly Grid layers = new Grid(), over = new Grid(); readonly Rectangle plate = new Rectangle { Opacity = 0 }, flash = new Rectangle { Opacity = 0 }, dim = new Rectangle { Fill = Brushes.Black, Opacity = 0 }; BitmapSource wall, cover; float[] melt; Hues hues = Hues.Plain; double time, swell, glow, rest = 1; Layer shown; World.Floor floor; int wide, high;
         public Scenery()
         {
             IsHitTestVisible = false; Background = Brushes.Black; ClipToBounds = true; Children.Add(layers); foreach (var r in new[] { dim, plate }) Children.Add(r);
@@ -33,32 +36,62 @@ namespace Docks
         /// <summary>Le vrai fond d'écran, tel quel : la scène s'ouvre et se ferme sans qu'on voie le passage.</summary>
         public void Open(BitmapSource paper) { wall = paper; if (wall != null) Put(new PaperLayer(wall), 0); }
         public void Wake() { rest = 0; Anim.Glide(over, OpacityProperty, 1, 900); Anim.Glide(dim, OpacityProperty, .3, 900); }
+        /// <summary>Ce qui est sous la fenêtre : les fonds animés s'y dessinent. Sans lui, il reste ceux de la pochette.</summary>
+        public void Ground(World.Floor f) { floor = f; if (f != null) Background = Brushes.Transparent; } public void Room(int w, int h) { wide = w; high = h; }
+        public void End() { foreach (var l in layers.Children.OfType<LiveLayer>()) l.World?.Dispose(); floor?.Dispose(); floor = null; }
         /// <summary>Redevient le simple fond d'écran.</summary>
         public void Calm() { rest = 1; foreach (var x in new UIElement[] { over, dim, plate, flash }) Anim.Glide(x, OpacityProperty, 0, 500); if (wall != null && shown?.Kind != Paper) Put(new PaperLayer(wall), 500); }
 
         public void Song(BitmapSource art, float[] soft, Hues h) { fresh |= cover != art; cover = art; melt = soft; hues = h; } bool fresh;
-        /// <summary>Le fond de ce passage, parmi les quatre tirés de la pochette. Une nouvelle pochette refait le fond, même s'il est du même genre.</summary>
-        public void Show(int n)
+        // Un fond de la pochette, un fond animé, et ainsi de suite.
+        static readonly int[] turns = { Colors_, Live + 3, Photo, Live, Cover, Live + 2, Tiles, Live + 5, Live + 1, Live + 4, Live + 7, Live + 6 };
+        /// <summary>Le fond de ce passage : celui qui est choisi, ou le suivant. Une nouvelle pochette refait le fond, même s'il est du même genre.</summary>
+        public void Show(int choice, int n)
         {
-            int want = cover == null ? Paper : (n & int.MaxValue) % 4 + 1; if (want == Paper && wall == null || want == shown?.Kind && (!fresh || want == Paper)) return; fresh = false;
-            Put(want == Paper ? new PaperLayer(wall) : want == Colors_ ? new ColorLayer(melt) : want == Photo ? new PhotoLayer(cover) : want == Cover ? (Layer)new CoverLayer(cover) : new TilesLayer(cover, hues), 1100); AutomationId = want;
+            bool live = floor != null && World.On; n &= int.MaxValue; int want = choice > 0 ? choice : choice < 0 || !live ? n % 4 + 1 : turns[(n * 5 + n / 12) % turns.Length]; if (want >= Live && (!live || want - Live >= Worlds.All.Length)) want = n % 4 + 1;
+            if (want < Live && cover == null) want = live && choice == 0 ? turns[(n % 4) * 2 + 1] : Paper; if (want == Paper && wall == null || want == shown?.Kind && (!fresh || want == Paper)) return; fresh = false; if (want >= Live && shown is LiveLayer now && now.Kind == want) { now.World.Paint(hues); return; }
+            Put(want == Paper ? new PaperLayer(wall) : want == Colors_ ? new ColorLayer(melt) : want == Photo ? new PhotoLayer(cover) : want == Cover ? new CoverLayer(cover) : want == Tiles ? (Layer)new TilesLayer(cover, hues) : new LiveLayer(want), 1100); AutomationId = want;
         }
         public int AutomationId { get; private set; }
         async void Put(Layer l, int ms)
         {
-            var old = layers.Children.Cast<Layer>().ToList(); shown = l; if (ms > 0) l.Opacity = 0; layers.Children.Add(l); if (ms > 0) Anim.Glide(l, OpacityProperty, 1, ms); Anim.Glide(dim, OpacityProperty, rest > 0 && ms == 0 ? 0 : l.Kind == Paper ? .3 : .06, Math.Max(ms, 1)); l.Draw(time, 0, 0);
-            await System.Threading.Tasks.Task.Delay(ms + 60); foreach (var x in old) layers.Children.Remove(x);
+            var old = layers.Children.Cast<Layer>().ToList(); shown = l;
+            if (l is LiveLayer live)
+            {
+                // Il se dessine sous la fenêtre : on l'attend, puis ce qui le couvre s'efface.
+                var come = new System.Threading.Tasks.TaskCompletionSource<bool>(); try { live.World = new World(floor, l.Kind - Live, hues, wide, high, () => come.TrySetResult(true)) { Fade = old.LastOrDefault() is LiveLayer ? ms : 0 }; } catch (Exception e) { Log.Write("Fond animé", e); shown = old.LastOrDefault(); return; }
+                layers.Children.Insert(0, l); live.World.Step(0, 0, 0); await System.Threading.Tasks.Task.WhenAny(come.Task, System.Threading.Tasks.Task.Delay(4000)); if (!World.On) { layers.Children.Remove(l); live.World.Dispose(); if (shown == l) { shown = old.LastOrDefault(); Show(-1, AutomationId); } return; } foreach (var x in old) if (!(x is LiveLayer)) Anim.Glide(x, OpacityProperty, 0, ms); Anim.Glide(dim, OpacityProperty, 0, ms); await System.Threading.Tasks.Task.Delay(ms + 60); Gone(old); return;
+            }
+            if (ms > 0) l.Opacity = 0; layers.Children.Add(l); if (ms > 0) Anim.Glide(l, OpacityProperty, 1, ms); Anim.Glide(dim, OpacityProperty, rest > 0 && ms == 0 ? 0 : l.Kind == Paper ? .3 : .06, Math.Max(ms, 1)); l.Draw(time, 0, 0);
+            await System.Threading.Tasks.Task.Delay(ms + 60); Gone(old);
         }
+        void Gone(List<Layer> old) { foreach (var x in old) { layers.Children.Remove(x); (x as LiveLayer)?.World?.Dispose(); } }
         /// <summary>L'aplat de couleur d'une phrase ; null : aucun.</summary>
         public void Plate(Color? c) { if (c is Color k) { var b = new SolidColorBrush(k); b.Freeze(); plate.Fill = b; } Anim.Glide(plate, OpacityProperty, c == null ? 0 : .94, 180); }
 
-        public void Draw(double dt, double kick)
+        public void Draw(double dt, double kick, double treble, double shine)
         {
-            time += dt; if (rest < 1) { swell += (kick - swell) * Math.Min(1, dt * 22); flash.BeginAnimation(OpacityProperty, null); flash.Opacity = .42 * swell; } else swell *= Math.Exp(-dt * 8); foreach (Layer l in layers.Children) l.Draw(time, swell, dt);
+            time += dt; if (rest < 1) { swell += (kick - swell) * Math.Min(1, dt * 22); glow += (shine - glow) * Math.Min(1, dt * 22); flash.BeginAnimation(OpacityProperty, null); flash.Opacity = (shown is LiveLayer ? .2 : .42) * glow; } else swell *= Math.Exp(-dt * 8); foreach (Layer l in layers.Children) if (l is LiveLayer w) w.World?.Step(dt, swell, treble); else l.Draw(time, swell, dt);
         }
 
         /// <summary>Un fond qui avance doucement, et d'un coup sur les basses.</summary>
         static ScaleTransform Push(FrameworkElement x) { var s = new ScaleTransform(1, 1); x.RenderTransform = s; x.RenderTransformOrigin = new Point(.5, .5); return s; }
+
+        /// <summary>Un fond animé : rien dans la fenêtre, tout est dessous.</summary>
+        class LiveLayer : Layer { public World World; public LiveLayer(int kind) { Kind = kind; } public override void Draw(double time, double kick, double dt) { } }
+
+        /// <summary>Une petite image d'un fond, pour le choisir.</summary>
+        public static async System.Threading.Tasks.Task<ImageSource> Picture(int kind, BitmapSource art, Hues h)
+        {
+            const int W = 296, H = 168; if (kind >= Live) return await System.Threading.Tasks.Task.Run(() => World.Picture(kind - Live, h, W, H)); await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background); if (art == null) art = Blank(h);
+            if (kind == 0) { var g = new DrawingGroup(); using (var c = g.Open()) { var some = new List<ImageSource>(); foreach (var k in World.On ? new[] { Photo, Live, Live + 3, Live + 2 } : new[] { Photo, Colors_, Cover, Tiles }) some.Add(await Picture(k, art, h)); for (int i = 0; i < 4; i++) if (some[i] != null) c.DrawImage(some[i], new Rect(i % 2 * W / 2, i / 2 * H / 2, W / 2, H / 2)); } var d = new DrawingImage(g); d.Freeze(); return d; }
+            if (kind < 0) return art; Layer l = kind == Colors_ ? new ColorLayer(Lyrics.Flow.Melt(art)) : kind == Photo ? new PhotoLayer(art) : kind == Cover ? (Layer)new CoverLayer(art) : new TilesLayer(art, h); l.Measure(new Size(W, H)); l.Arrange(new Rect(0, 0, W, H)); l.UpdateLayout(); l.Draw(7, 0, 0); l.UpdateLayout(); var t = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32); t.Render(l); t.Freeze(); return t;
+        }
+        /// <summary>Sans musique : une pochette inventée, aux couleurs données.</summary>
+        static BitmapSource Blank(Hues h)
+        {
+            var v = new DrawingVisual(); using (var c = v.RenderOpen()) { c.DrawRectangle(new LinearGradientBrush(h.Vivid, h.Deep, 70), null, new Rect(0, 0, 200, 200)); c.DrawEllipse(new SolidColorBrush(h.Light), null, new Point(138, 62), 26, 26); c.DrawEllipse(new SolidColorBrush(h.Second), null, new Point(60, 210), 90, 70); c.DrawEllipse(new SolidColorBrush(h.Dark), null, new Point(160, 220), 80, 62); } var t = new RenderTargetBitmap(200, 200, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze(); return t;
+        }
 
         class PaperLayer : Layer
         {

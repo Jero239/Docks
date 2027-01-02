@@ -94,6 +94,12 @@ namespace Docks
             Build();
         }
 
+        /// <summary>De quoi dessiner sous le contenu d'une fenêtre à nous.</summary>
+        internal static (Compositor, DesktopWindowTarget) Under(IntPtr h)
+        {
+            if (!Queue()) return default; if (compositor == null) compositor = new Compositor(); ((ICompositorDesktopInterop)(object)compositor).CreateDesktopWindowTarget(h, false, out var at); var t = (DesktopWindowTarget)Marshal.GetObjectForIUnknown(at); Marshal.Release(at); return (compositor, t);
+        }
+
         static bool Queue()
         {
             if (queue != null) return true; var o = new DispatcherQueueOptions { size = Marshal.SizeOf<DispatcherQueueOptions>(), threadType = 2, apartmentType = 0 }; int r = CreateDispatcherQueueController(o, out queue); if (r < 0) Log.Write($"Flou indisponible : {r:X8}"); return r >= 0;
