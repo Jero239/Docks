@@ -115,7 +115,7 @@ if ($Partie -eq 14) { # trois jeux Steam : une icône perdue mais un programme, 
   $n = 0; foreach ($j in @('Budget Roulette', 'C:\perdu.ico'), @('Data Center Tycoon', 'C:\perdu.ico'), @('Encore La', "$PWD\src\app.ico")) { $n++; Set-Content "$menu\$($j[0]).url" "[InternetShortcut]`r`nURL=steam://rungameid/90000$n`r`nIconFile=$($j[1])`r`nIconIndex=0" }
 }
 if ($Partie -eq 14) { Start-Sleep 5; Pese 'sans le dock' 20; $pr = @(Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | ? { (Get-ItemProperty $_.PSPath).IsPromoted -eq 1 }).Count; "Icônes gardées sur la barre : $pr" }
-if ($Partie -eq 22) {
+if ($Partie -in 22, 30) {
   # Un faux service de paroles : un titre en rythme, un trouvé seulement par la recherche, un sans rythme, un instrumental ; les autres n'existent pas. « panne.txt » le fait tomber.
   Remove-Item "$env:TEMP\panne.txt", "$env:TEMP\demandes.txt" -ErrorAction SilentlyContinue; $env:DOCKS_PAROLES = 'http://localhost:8098'; $env:DOCKS_CARTE = 1; $env:DOCKS_APPLIS = "$env:TEMP\applis.txt"; Set-Content $env:DOCKS_APPLIS "$env:TEMP\Lecteur.exe;0.6;0" -Encoding UTF8; $faux = "$env:TEMP\paroles.ps1"; Set-Content $faux -Encoding UTF8 @'
 $vers = 'La ville dort encore un peu', 'Et moi je compte les fenêtres', 'Une lumière au bout du quai', 'Le premier train va disparaître', 'Je garde un peu de ton été dans la poche de mon manteau, avec le bruit de la mer', 'On ira plus loin', 'On ira plus haut', 'Même si la pluie nous rattrape', '', 'Et quand le jour se lève enfin', 'Tu chantes encore dans ma tête', 'On ira plus loin', 'On ira plus haut', 'Rien ne presse', 'La ville dort encore un peu'
@@ -128,6 +128,25 @@ while ($true) {
   if ($u -like '/api/get*track_name=Mot à mot*') { $r = @{ duration = 70.0; syncedLyrics = "[00:02.00] <00:02.00> Je <00:02.60> tiens <00:03.20> longtemps <00:06.20>`n[00:09.00] La suite" } }
   $c.Response.StatusCode = if (Test-Path "$env:TEMP\panne.txt") { 500 } elseif ($null -eq $r) { 404 } else { 200 }
   $b = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $r -Depth 4)); $c.Response.ContentType = 'application/json; charset=utf-8'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
+}
+'@
+  Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux
+}
+if ($Partie -eq 30) {
+  # La machine n'a pas de son : un rythme régulier. Et un faux Spotify : son premier accès ne vaut que pour une demande, il faut donc le renouveler.
+  $env:DOCKS_RYTHME = 100; $env:DOCKS_SPOTIFY = 'http://localhost:8099'; Remove-Item "$env:TEMP\spotify.txt" -ErrorAction SilentlyContinue; $faux = "$env:TEMP\spotify.ps1"; Set-Content $faux -Encoding UTF8 @'
+Add-Type -AssemblyName System.Drawing; $n = 0; $vu = @{}; $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://localhost:8099/'); $l.Start()
+function Titre($x, $i) { @{ name = $x; artists = @(@{ name = 'Un groupe' }, @{ name = 'Une voix' }); album = @{ images = @(@{ url = "http://localhost:8099/image/$i"; width = 300 }) } } }
+while ($true) {
+  $c = $l.GetContext(); $u = $c.Request.RawUrl; $corps = (New-Object IO.StreamReader $c.Request.InputStream).ReadToEnd(); $acces = "$($c.Request.Headers['Authorization'])"; Add-Content "$env:TEMP\spotify.txt" "$($c.Request.HttpMethod) $u | $corps | $acces" -Encoding UTF8; $r = $null; $code = 200; $b = $null
+  if ($u -like '/authorize*') { $q = [Web.HttpUtility]::ParseQueryString($c.Request.Url.Query); $c.Response.Redirect("$($q['redirect_uri'])?code=un-code&state=$($q['state'])"); $c.Response.Close(); continue }
+  if ($u -eq '/api/token') { $n++; $r = @{ access_token = "acces-$n"; refresh_token = "retour-$n"; expires_in = 3600; token_type = 'Bearer' } }
+  elseif ($u -like '/v1/*' -and ($acces -ne "Bearer acces-$n" -or ($n -eq 1 -and $vu[$acces]))) { $code = 401; $r = @{ error = 'périmé' } }
+  elseif ($u -eq '/v1/me/player/queue') { $vu[$acces] = 1; $r = @{ queue = @((Titre 'Demain matin' 1), (Titre 'Les grandes marées, version longue' 2), (Titre 'Néon' 3), (Titre 'Dernier bus' 4), (Titre 'Trop loin dans la file' 5)) } }
+  elseif ($u -like '/v1/me/player/recently-played*') { $r = @{ items = @(@{ track = (Titre 'Hier soir' 6) }, @{ track = (Titre 'Avant-hier' 7) }) } }
+  elseif ($u -like '/image/*') { $i = [int]($u -split '/')[-1]; $im = New-Object Drawing.Bitmap 300, 300; $g = [Drawing.Graphics]::FromImage($im); $g.Clear([Drawing.Color]::FromArgb((40 * $i) % 255, (90 * $i) % 255, (150 * $i) % 255)); $g.FillEllipse([Drawing.Brushes]::White, 90, 90, 120, 120); $m = New-Object IO.MemoryStream; $im.Save($m, [Drawing.Imaging.ImageFormat]::Png); $b = $m.ToArray() }
+  else { $code = 404 }
+  if ($null -eq $b) { $b = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $r -Depth 6)); $c.Response.ContentType = 'application/json; charset=utf-8' }; $c.Response.StatusCode = $code; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
 }
 '@
   Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', $faux
@@ -2214,6 +2233,41 @@ Click-Tile 'cc-dictate'; Start-Sleep 3; Shot 'T15-dictee'; Check 'la dictée ref
 
 if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 45; Pese 'dock au repos' 20; Start-Sleep 30; Pese 'plus tard' 20 }
 Check 'le dock tourne toujours' (-not $p.HasExited)
+if ($Partie -eq 30) {
+# Les paroles sur le bureau : la scène prend la place des icônes et des widgets, derrière toutes les fenêtres
+function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
+function Attendre($quoi, $test, $sec = 15) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt $sec) { Start-Sleep -Milliseconds 250 }; Check $quoi ([bool](& $test)) }
+function Position { foreach ($i in 1..20) { try { return [double]::Parse([IO.File]::ReadAllText("$env:TEMP\position.txt"), [Globalization.CultureInfo]::InvariantCulture) } catch { Start-Sleep -Milliseconds 5 } } }
+function Titre($x) { foreach ($i in 1..40) { try { Set-Content "$env:TEMP\titre.txt" $x -Encoding UTF8 -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 25 } }; throw 'titre.txt toujours occupé' }
+function Scene { $w = @(Win 'stage'); if ($w.Count) { "$($w[0].Current.ItemStatus)" -split '\|' } } # la phrase, l'animation, le fond
+function Jusqua($x) { while ((Position) -lt $x) { Start-Sleep -Milliseconds 30 } }
+function Depense($quoi, $s) { $p.Refresh(); $u0 = $p.TotalProcessorTime; Start-Sleep $s; $p.Refresh(); $v = ($p.TotalProcessorTime - $u0).TotalSeconds / $s * 100; "Processeur, $quoi : {0:0.0} % d'un coeur ; mémoire {1:0} Mo" -f $v, ($p.WorkingSet64 / 1MB) | Out-Host; $v }
+function Ecart($x, $y) { $i = New-Object Drawing.Bitmap $x; $j = New-Object Drawing.Bitmap $y; $d = 0; $n = 0; for ($yy = 300; $yy -lt 900; $yy += 20) { for ($xx = 600; $xx -lt 1700; $xx += 20) { $c = $i.GetPixel($xx, $yy); $e = $j.GetPixel($xx, $yy); $d += [Math]::Abs($c.R - $e.R) + [Math]::Abs($c.G - $e.G) + [Math]::Abs($c.B - $e.B); $n++ } }; $i.Dispose(); $j.Dispose(); $d / $n }
+$dir = (Resolve-Path $Out).Path; $vers = @(Get-Content "$env:TEMP\paroles.ps1" -Encoding UTF8 | ? { $_ -like '$vers =*' })[0]; Invoke-Expression $vers; $heures = @(); $s = 6.5; foreach ($v in $vers) { $heures += $s; $s += $(if ($v) { 3 } else { 7 }) }
+Keys 0x5B 0x4D; Outil 'widgets'; Start-Sleep 2; Theme 'Temps'; Click-Tile 'widget-clock'; Fermer; [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 2; Shot 'SSA-bureau'; $w0 = @(Win 'desk-clock')[0]; Check 'un widget est posé' ([bool]$w0)
+Click-Tile 'lyrics'; Attendre 'le bouton est dans la fenêtre des paroles' { (Texte 'lyrics-desk') -eq 'Sur le bureau' }; $lect = Lecteur 'Un titre|Une artiste|70'; Attendre 'le titre arrive' { (Texte 'lyrics-title') -eq 'Un titre' }; Start-Sleep 2; [U]::SetCursorPos(300, 1000) | Out-Null; Start-Sleep 1; Shot 'SSB-bouton'
+Click-Tile 'lyrics-desk'; Attendre 'la scène est là' { @(Win 'stage').Count -eq 1 }; Start-Sleep 1; Check 'le bouton sert à la retirer' ((Texte 'lyrics-desk') -eq 'Retirer du bureau'); Shot 'SSC-derriere'; Click-Tile 'lyrics-close'; Start-Sleep 2
+Check 'le widget s''est caché' ((Get-Date) -and @(Win 'desk-clock').Count -eq 0); Attendre 'le titre est à gauche' { (Texte 'stage-title') -eq 'Un titre' -and (Texte 'stage-artist') -eq 'Une artiste' }; Attendre 'la barre suit le titre' { (Texte 'stage-at') -match '^\d:\d\d$' }
+# Les phrases arrivent à l'heure, dans chacune des animations
+$bon = 0; $total = 0; while ((Position) -lt 30) { $x = Position; $ou = (Scene)[0]; $y = Position; $ok = @(); foreach ($q in ($x - .3), ($y + .35)) { $r = ''; for ($i = 0; $i -lt $heures.Count; $i++) { if ($heures[$i] -le $q) { $r = $vers[$i] } }; $ok += $r }; $total++; if ("$ou" -in $ok) { $bon++ } else { "  $x : « $ou » au lieu de « $($ok -join ' / ') »" }; if ($total -in 8, 16, 24, 32, 40, 48) { Shot "SSD-auto-$total" }; Start-Sleep -Milliseconds 250 }; "Bonne phrase $bon fois sur $total"; Check 'la bonne phrase au bon moment' ($total -gt 20 -and $bon -ge $total - 1)
+$k = 0; foreach ($n in 'Mots sur le fond', 'Bloc lumineux', 'Mur en 3D', 'Mot géant') {
+  $k++; Click-Tile 'stage-looks'; Start-Sleep 1; if ($k -eq 1) { Shot 'SSE-menu' }; Click-Row $n; Titre "Un titre|Une artiste|70"; Titre "Autre $k|Personne|70"; Start-Sleep 1; Titre 'Un titre|Une artiste|70'; Start-Sleep 3; [U]::SetCursorPos(300, 1000) | Out-Null
+  foreach ($h in 7.3, 8.9, 10.4, 13.2, 19.4, 20.6) { Jusqua $h; Shot "SSF-$k-$h" }; Attendre "animation : $n" { (Scene)[1] -eq $k }; Jusqua 24; Shot "SSF-$k-24"; [void](Depense $n 4)
+}
+# Le fond et les mots battent avec la musique
+Shot 'SSG-un'; Start-Sleep -Milliseconds 230; Shot 'SSG-deux'; $e = Ecart "$dir\SSG-un.png" "$dir\SSG-deux.png"; "Écart entre deux images : $([int]$e)"; Check 'ça bouge' ($e -gt 2); Check 'les titres passés sont à gauche' ((Texte 'stage-before-1') -eq 'Autre 4' -and (Texte 'stage-before-2') -eq 'Autre 3')
+# Cachée par une fenêtre agrandie, elle ne coûte plus rien ; « Afficher le bureau » la montre
+$visible = Depense 'scène visible' 5; $note = Start-Process notepad -PassThru -WindowStyle Maximized; Start-Sleep 4; $cachee = Depense 'scène cachée' 6; Shot 'SSH-cachee'; Check 'cachée, elle s''arrête' ($cachee -lt $visible / 2 -or $cachee -lt 4); Keys 0x5B 0x44; Start-Sleep 3; Shot 'SSI-afficher-le-bureau'; Check 'elle reste avec Afficher le bureau' ((Ecart "$dir\SSI-afficher-le-bureau.png" "$dir\SSA-bureau.png") -gt 15); Stop-Process $note; Start-Sleep 1
+# Relier Spotify : les prochains titres
+Ouvrir 'music'; Start-Sleep 1; Shot 'SSJ-reglages'; $c = Center (Tile 'spotify-id'); Click-At $c[0] $c[1]; Set-Clipboard '0123456789abcdef0123456789abcdef'; Keys 0x11 0x56; Click-Tile 'spotify-link'; Start-Sleep 5; Shot 'SSK-navigateur'
+$d = @(Get-Content "$env:TEMP\spotify.txt" -Encoding UTF8 -ErrorAction SilentlyContinue) -like 'GET /authorize*'; if (-not $d) { 'Le navigateur ne s''est pas ouvert' }; Attendre 'le compte est relié' { (Texte 'spotify-state') -eq 'Relié' } 40; Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Shot 'SSL-relie'; Fermer; Keys 0x5B 0x4D; [U]::SetCursorPos(300, 1000) | Out-Null
+Attendre 'les prochains titres sont à gauche' { (Texte 'stage-next-1') -eq 'Demain matin' -and (Texte 'stage-next-4') -eq 'Dernier bus' -and -not (Tile 'stage-next-5') } 40; Start-Sleep 2; Shot 'SSM-prochains'; $d = Get-Content "$env:TEMP\spotify.txt" -Encoding UTF8; $d | % { "  $_" }; Check 'l''accès est renouvelé' (@($d -like '*grant_type=refresh_token*retour-1*').Count -eq 1); Check 'avec une preuve, et sans mot de passe' (@($d -like '*code_challenge_method=S256*').Count -ge 1 -and @($d -like '*code_verifier=*').Count -eq 1 -and @($d -like '*secret*').Count -eq 0)
+Check 'l''accès est chiffré, et absent des réglages' ((Test-Path "$env:APPDATA\Docks\spotify.bin") -and -not ((Get-Content "$env:APPDATA\Docks\settings.json" -Raw) -match 'acces-|retour-') -and -not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$env:APPDATA\Docks\spotify.bin")) -match 'retour-'))
+# Sans paroles, en pause, puis retirée
+Titre 'Inconnu|Personne|70'; Attendre 'pas de paroles : elle le dit' { (Texte 'stage-note') -eq 'Pas de paroles pour ce titre' }; Start-Sleep 1; Shot 'SSN-sans-paroles'; New-Item "$env:TEMP\pause" -ItemType File -Force | Out-Null; Start-Sleep 3; $v = Depense 'en pause' 5; Check 'en pause, elle se repose' ($v -lt 15)
+Click-Tile 'stage-off'; Attendre 'elle se retire' { @(Win 'stage').Count -eq 0 }; Start-Sleep 1; Check 'le widget est revenu' (@(Win 'desk-clock').Count -eq 1); [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 1; Shot 'SSO-apres'; $e = Ecart "$dir\SSO-apres.png" "$dir\SSA-bureau.png"; "Écart avec le bureau d'avant : $([int]$e)"; Check 'le bureau est comme avant' ($e -lt 6); Stop-Process $lect -ErrorAction SilentlyContinue
+}
+
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
 $log = "$env:APPDATA\Docks\docks.log"
 # Tolérés : la machine de test n'a pas de carte graphique, Windows n'y montre aucune bannière (heures calmes), et le service des notifications y démarre lentement ; Ne pas déranger y met parfois plus d'une minute.

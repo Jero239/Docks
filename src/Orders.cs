@@ -53,6 +53,7 @@ namespace Docks
             Turn("mode sombre,sombre,dark,dark mode,theme sombre", () => Theme.Dark, "Mode sombre", "Mode clair", "\uE793", on => Task.Run(() => Theme.SetDark(on)));
             Turn("mode clair,clair,light mode,theme clair", () => !Theme.Dark, "Mode clair", "Mode sombre", "\uE793", on => Task.Run(() => Theme.SetDark(!on)));
             Turn("ne pas deranger,pas deranger,dnd,silence", () => Dnd.Now, "Ne pas déranger", "Arrêter « Ne pas déranger »", "\uE708", async on => { if (!await Task.Run(() => Dnd.Set(on))) Shell.Open("ms-settings:notifications"); });
+            Turn("paroles sur bureau,paroles bureau,paroles ecran accueil", () => Concert.On, "Paroles sur le bureau", "Retirer les paroles du bureau", "\uE7F4", on => { if (on != Concert.On) Concert.Toggle(dock); });
             Turn("garder ecran,garder eveille,eveille", () => Awake.Active, "Garder l'écran allumé", "Ne plus garder l'écran allumé", "\uE7F4", on => Awake.Set(on));
             foreach (var k in Settings.Current.Modes ?? new List<Mode>()) { var x = k; int like = Like("mode " + Units.Plain(x.Name ?? "")); if (like > 0) Turn("mode " + Units.Plain(x.Name), () => Modes.Active == x, "Mode " + x.Name, "Quitter le mode " + x.Name, x.Glyph, on => { if (on) _ = Modes.Use(x); else if (Modes.Active == x) _ = Modes.Use(null); }); }
 

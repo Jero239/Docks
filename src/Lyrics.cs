@@ -166,7 +166,9 @@ namespace Docks
     class Lyrics : Pane
     {
         const double Early = .22 /*le mouvement part un peu avant la voix*/, Look = .46 /*la ligne chantée est au milieu, un peu au-dessus*/; double cover = 300;
-        static Lyrics open; static readonly Dictionary<string, double> shifts = new Dictionary<string, double>(); static readonly IEasingFunction Soft = Fixed(new QuarticEase { EasingMode = EasingMode.EaseOut });
+        static Lyrics open; static readonly Dictionary<string, double> shifts = new Dictionary<string, double>(); /// <summary>L'avance réglée à la main pour ce titre.</summary>
+        internal static double ShiftOf(string key) => key != null && shifts.TryGetValue(key, out var v) ? v : 0;
+        static readonly IEasingFunction Soft = Fixed(new QuarticEase { EasingMode = EasingMode.EaseOut });
         static IEasingFunction Fixed(EasingFunctionBase f) { f.Freeze(); return f; }
 
         /// <summary>L'ouvre, la ramène devant, ou la réduit si elle y est déjà.</summary>
@@ -306,7 +308,7 @@ namespace Docks
 
         // ---- Le fond : les couleurs de la pochette, floues, qui se déforment et coulent comme un liquide
         /// <summary>D'après l'idée de Kawarp (licence MIT). Tout se calcule sur une image minuscule, que la carte graphique ne fait qu'étirer.</summary>
-        class Flow
+        internal class Flow
         {
             const int W = 96, H = 60, Step = 4, S = 64; readonly float[] src; readonly byte[] raw = new byte[W * H * 4]; readonly double[] push = new double[(W / Step + 1) * (H / Step + 1) * 2]; public readonly WriteableBitmap Image = new WriteableBitmap(W, H, 96, 96, PixelFormats.Bgr32, null);
             public double Time = 40; public Flow(float[] src) { this.src = src; Draw(); }
@@ -386,7 +388,9 @@ namespace Docks
             open_ = Ui.Pill("", () => from?.Show(track?.Title)); open_.Focusable = false; open_.Margin = new Thickness(14, 0, 0, 0); AutomationProperties.SetAutomationId(open_, "lyrics-app");
             loud.Visibility = open_.Visibility = Visibility.Hidden; loud.VerticalAlignment = open_.VerticalAlignment = VerticalAlignment.Center; var under = new DockPanel { Margin = new Thickness(0, 16, 0, 0) }; DockPanel.SetDock(open_, Dock.Right); under.Children.Add(open_); under.Children.Add(loud);
             var both = new StackPanel { Orientation = Orientation.Horizontal, Children = { Step("\uE738", "Retarder les paroles", -.5), late, Step("\uE710", "Avancer les paroles", .5) } }; tune = new Capsule { Child = both, Padding = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Opacity = .55 }; ((Border)tune).SetResourceReference(Border.BackgroundProperty, "Fill"); tune.MouseEnter += (s, e) => Go(tune, OpacityProperty, 1, 160); tune.MouseLeave += (s, e) => Go(tune, OpacityProperty, .55, 240);
-            artist.Margin = new Thickness(0, 3, 0, 0); title.Margin = new Thickness(0, 6, 0, 0); foreach (var x in new UIElement[] { art, times, title, artist, under }) column.Children.Add(x); var half = new Grid(); half.Children.Add(column); half.Children.Add(tune);
+            artist.Margin = new Thickness(0, 3, 0, 0); title.Margin = new Thickness(0, 6, 0, 0); var mark = Ui.Glyph("\uE7F4", 14); var say = Ui.Text("", 13); mark.Margin = new Thickness(0, 0, 8, 0); say.VerticalAlignment = VerticalAlignment.Center; var desk = Ui.Pill("", () => Concert.Toggle(dock)); desk.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { mark, say } }; desk.Focusable = false; desk.HorizontalAlignment = HorizontalAlignment.Left; desk.Margin = new Thickness(0, 12, 0, 0); AutomationProperties.SetAutomationId(desk, "lyrics-desk");
+            void Desk() { say.Text = Concert.Word; AutomationProperties.SetName(desk, Concert.Word); } Desk(); Concert.Changed += Desk; Closed += (s, e) => Concert.Changed -= Desk;
+            foreach (var x in new UIElement[] { art, times, title, artist, under, desk }) column.Children.Add(x); var half = new Grid(); half.Children.Add(column); half.Children.Add(tune);
             var floor = new Border { Background = new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x2C)) }; Round(floor); behind.Children.Add(floor); behind.SizeChanged += (s, e) => Arrange_(e.NewSize.Width, e.NewSize.Height);
 
             var sheet = new Canvas { Margin = new Thickness(0, 0, 44, 0) }; sheet.Children.Add(stack); stage.Children.Add(sheet); front.Margin = sheet.Margin; stage.Children.Add(front); stage.Children.Add(note);

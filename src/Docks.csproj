@@ -47,6 +47,7 @@
     <EmbeddedResource Include="telephone.html" LogicalName="telephone.html" />
     <Reference Include="System.Data" />
     <Reference Include="System.Management" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Numerics" />

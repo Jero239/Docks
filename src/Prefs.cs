@@ -220,7 +220,28 @@ namespace Docks
         }
 
         UIElement Tune() => Ui.Stack(Choose("Musique en cours", new[] { (Music.InDock, "\uE90D", "Dans le dock"), (Music.InSettings, "\uE9E9", "Dans Paramètres"), (Music.Both, "\uE8D6", "Les deux"), (Music.Nowhere, "\uE711", "Nulle part") }, () => S.Music, v => { S.Music = v; Settings.Save(); dock.MusicChanged(); }),
-            Group("Paroles", Among("Animations", Modes.LyricsStyles, () => S.LyricsStyle, v => { S.LyricsStyle = v; Settings.Save(); })));
+            Group("Paroles", Among("Animations", Modes.LyricsStyles, () => S.LyricsStyle, v => { S.LyricsStyle = v; Settings.Save(); })),
+            Group("Paroles sur le bureau", OnDesk(), Among("Animation des mots", Act.All, () => S.StageStyle, v => { S.StageStyle = v; Settings.Save(); Concert.Restyle(); })),
+            Account());
+        UIElement OnDesk()
+        {
+            CheckBox c = null; c = Toggle("Afficher maintenant", Concert.On, v => { if (v != Concert.On) Concert.Toggle(dock); }); void Now() { if (c.IsChecked != Concert.On) c.IsChecked = Concert.On; } Concert.Changed += Now; c.Unloaded += (s, e) => Concert.Changed -= Now; return c;
+        }
+        /// <summary>Relier Spotify, pour voir les prochains titres.</summary>
+        UIElement Account()
+        {
+            var host = new Border(); string said = null; void Soon() { if (host.IsLoaded) Fill(); }
+            Button Small(string text, Action click, string id) => Ui.Pill(text, click).With(b => { b.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetAutomationId(b, id); });
+            void Fill()
+            {
+                var bad = said ?? (Spotify.Linked ? Spotify.Trouble : null); var state = Ui.Text(bad ?? (Spotify.Linked ? "Relié" : Spotify.Waiting ? "À accepter dans le navigateur" : ""), 13, false, bad == null ? "Fg2" : "Red"); AutomationProperties.SetAutomationId(state, "spotify-state");
+                if (Spotify.Linked) { host.Child = Group("Spotify", Line3("Compte Spotify", state, Small("Délier", () => { Spotify.Unlink(); said = null; Fill(); Concert.Relist(); }, "spotify-off"))); return; }
+                var id = new TextBox { Style = (Style)Application.Current.Resources["Field"], Text = S.SpotifyId ?? "", MaxLength = 64, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(id, "Identifiant client"); AutomationProperties.SetAutomationId(id, "spotify-id");
+                async void Link() { said = null; var go = Spotify.Link(id.Text); state.Text = "À accepter dans le navigateur"; state.SetResourceReference(TextBlock.ForegroundProperty, "Fg2"); said = await go; Concert.Relist(); Soon(); }
+                host.Child = Group("Spotify", Way("\uE774", "Créer l'accès sur le site de Spotify", () => Shell.Open(Spotify.Site), Arrow()), Line3("Adresse de retour", Ui.Text(Spotify.Return, 13, false, "Fg2"), Small("Copier", () => Shots.Copy(Spotify.Return), "spotify-copy")), Line3("Identifiant client", id, Small("Relier", Link, "spotify-link")), state.Text == "" ? null : Line3("Compte Spotify", state, null));
+            }
+            Fill(); return host;
+        }
 
         UIElement Notices()
         {

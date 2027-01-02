@@ -46,8 +46,8 @@ namespace Docks
             dock = d; Spots.RemoveAll(s => !kinds.Any(k => k.id == s.Kind && (s.Big ? k.big : k.small)));
             foreach (var s in Spots) Open(s, false);
         }
-        static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); Uncover(); }
-        public static void Tick() { Chrono.Tick(dock); if (open.Count == 0) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
+        static void Open(Spot s, bool fade) { var w = new Widget(s, dock); open.Add(w); w.Appear(fade); Settle(); Uncover(); w.Away(Gone(w)); }
+        public static void Tick() { Chrono.Tick(dock); if (open.Count == 0 && Concert.Floor == null) return; foreach (var w in open) if (!dock.Covers(w.Area)) w.Tick(); Settle(); }
         public static void Redraw() { foreach (var w in open) w.Redraw(); }
         /// <summary>L'écran a changé : chacun reprend sa place, ou la plus proche qui se voit.</summary>
         public static void Place() { foreach (var w in open) w.Put(); }
@@ -115,19 +115,27 @@ namespace Docks
         /// <summary>« Afficher le bureau » le fait passer devant toutes les fenêtres : les widgets montent avec lui, puis redescendent.</summary>
         public static void Settle()
         {
-            if (open.Count == 0) return; var desk = Desktop(); if (desk == IntPtr.Zero) return;
+            var floor = Concert.Floor; if (open.Count == 0 && floor == null) return; var desk = Desktop(); if (desk == IntPtr.Zero) return;
             const uint Still = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE;
-            if (raised) { var c = Native.Class(Native.GetForegroundWindow()); if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "") { raised = false; foreach (var w in open) w.Low = false; } }
-            foreach (var w in open)
+            if (raised) { var c = Native.Class(Native.GetForegroundWindow()); if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "") { raised = false; foreach (var w in open) w.Low = false; if (floor != null) floor.Low = false; } }
+            foreach (var w in open) if (Sit(w.Hwnd, ref w.Low)) w.Follow();
+            if (floor != null) Sit(floor.Hwnd, ref floor.Low);
+
+            // Vrai si elle a changé de place.
+            bool Sit(IntPtr me, ref bool low)
             {
-                if (!w.Low) { Native.SetWindowPos(w.Hwnd, new IntPtr(1) /*HWND_BOTTOM*/, 0, 0, 0, 0, Still); w.Low = true; w.Follow(); }
-                var h = w.Hwnd; while (h != IntPtr.Zero && h != desk) h = Native.GetWindow(h, 2 /*en dessous*/); if (h == desk) continue;
+                bool moved = false; if (!low) { Native.SetWindowPos(me, new IntPtr(1) /*HWND_BOTTOM*/, 0, 0, 0, 0, Still); low = moved = true; }
+                var h = me; while (h != IntPtr.Zero && h != desk) h = Native.GetWindow(h, 2 /*en dessous*/); if (h == desk) return moved;
                 var above = Native.GetWindow(desk, 3 /*au-dessus*/); raised = true;
-                if (above != IntPtr.Zero && (Native.GetWindowLong(above, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) == 0) Native.SetWindowPos(w.Hwnd, above, 0, 0, 0, 0, Still);
-                else { Native.SetWindowPos(w.Hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Still); Native.SetWindowPos(w.Hwnd, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Still); }
-                w.Follow();
+                if (above != IntPtr.Zero && (Native.GetWindowLong(above, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) == 0) Native.SetWindowPos(me, above, 0, 0, 0, 0, Still);
+                else { Native.SetWindowPos(me, Native.HWND_TOPMOST, 0, 0, 0, 0, Still); Native.SetWindowPos(me, new IntPtr(-2) /*HWND_NOTOPMOST*/, 0, 0, 0, 0, Still); }
+                return true;
             }
         }
+        static System.Drawing.Rectangle? away;
+        /// <summary>Les paroles prennent le bureau de cet écran : ses widgets s'en vont, et reviennent après.</summary>
+        public static void Away(System.Drawing.Rectangle? screen) { away = screen; foreach (var w in open) w.Away(Gone(w)); }
+        static bool Gone(Widget w) => away is System.Drawing.Rectangle a && a.IntersectsWith(w.Area);
 
         // ------------------------------------------------------------------ Le choix
 
@@ -208,6 +216,9 @@ namespace Docks
             gone = true; IsHitTestVisible = false; void End() { backdrop.Show(false); Close(); backdrop.Dispose(); } if (!Theme.Motion) { End(); return; }
             var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.CurrentTimeInvalidated += (s, e) => backdrop.SetOpacity(Opacity); a.Completed += (s, e) => End(); BeginAnimation(OpacityProperty, a);
         }
+
+        bool away;
+        public void Away(bool on) { if (gone || away == on) return; away = on; Native.ShowWindow(Hwnd, on ? Native.SW_HIDE : Native.SW_SHOWNOACTIVATE); backdrop.Show(!on); if (!on) { Low = false; Follow(); } }
 
         bool veiled;
         /// <summary>S'efface sous un panneau, puis revient.</summary>

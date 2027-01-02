@@ -134,7 +134,7 @@ namespace Docks
 
         Steady steady;
         /// <summary>Un écran a été branché, ou a changé de taille ou d'échelle : tout se remet à sa place.</summary>
-        public void Arrange() { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); }
+        public void Arrange() { Place(); MainDocks.Sync(); Widgets.Place(); Loose.Place(); Concert.Place(); }
         public void Place()
         {
             if (hwnd == IntPtr.Zero) return;
@@ -259,7 +259,7 @@ namespace Docks
                 t.Click = () => ShowPanel(t, w => Music.Player(w, this)); t.Wheel = Music.Louder;
                 t.Menu = w => Ui.Menu(w, (track?.Playing == true ? "Pause" : "Lecture", () => track?.Toggle()), ("Paroles", () => Lyrics.Open(this)), ("Titre suivant", () => track?.Next()), ("Titre précédent", () => track?.Previous()), ("Retirer du dock", () => { S.Music = Music.InSettings; Settings.Save(); MusicChanged(); }));
             }));
-            if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { Own(t, Lyrics.Mark); t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); }));
+            if (Has("lyrics")) Reuse("lyrics", () => Tile.Icon("lyrics", TileKind.Folder, Lyrics.Mark).With(t => { Own(t, Lyrics.Mark); t.LabelText = () => "Paroles"; t.Click = () => Lyrics.Open(this); t.Menu = w => Ui.Menu(w, ("Ouvrir", () => Lyrics.Open(this)), (Concert.Word, () => Concert.Toggle(this))); }));
             if (Has("reels") && S.Replay) Reuse("reels", () => Tile.Icon("reels", TileKind.Folder, Reels.Mark).With(t => { Own(t, Reels.Mark); t.LabelText = () => "Clips"; t.Click = () => Reels.Open(this); }));
             if (Has("time") && S.Times) Reuse("time", () => Tile.Icon("time", TileKind.Folder, TimeApp.Mark).With(t => { Own(t, TimeApp.Mark); t.LabelText = () => "Temps d'écran"; t.Click = () => TimeApp.Open(this); }));
             if (Has("mouse")) Reuse("mouse", () => new Tile("mouse", TileKind.Control, new BatteryRing(52)) { LabelText = BatteryRing.Describe, Menu = null }.With(t => t.Click = () => { MouseBattery.Refresh(); ShowPanel(t, Panels.Mouse); }));
@@ -503,7 +503,7 @@ namespace Docks
             }
             Awake.Tick(); Modes.Tick(); ScreenTime.Tick(); Playing.Tick(); Recorder.Replay.Fast = Playing.Screen; if (S.Replay && S.ReplayGames && Playing.Near != rewound) Rewind(); WindowsNotices(); half = !half;
             if (half && (!hiddenForGame && ControlCenter.Has("perf") || Widgets.Busy)) Perf.Sample();
-            Widgets.Tick();
+            Widgets.Tick(); Concert.Tick();
             if (++beats % 4 == 0) Lean.Beat(panel == null && !rendering && !dragging && !Snip.Open && !Scroller.On && !Recorder.On && !Recorder.Replay.On);
             if (hiddenForGame) { MainDocks.Scan(null); return; }
             if (ticks % 21600 == 21599) System.Threading.Tasks.Task.Run(() => LookForUpdate(false)); // toutes les 6 heures

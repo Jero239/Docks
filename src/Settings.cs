@@ -123,6 +123,10 @@ namespace Docks
         [DataMember] public List<string> Tray = new List<string>();
         /// <summary>Animations des paroles : 0 mot par mot, 1 simples, 2 aucune.</summary>
         [DataMember] public int LyricsStyle;
+        /// <summary>Animation des paroles posées sur le bureau (Acts.All).</summary>
+        [DataMember] public int StageStyle;
+        /// <summary>L'identifiant de l'application créée sur le site de Spotify, pour lire les prochains titres.</summary>
+        [DataMember(EmitDefaultValue = false)] public string SpotifyId;
         /// <summary>L'étagère est détachée du dock ; si elle est affichée, et où.</summary>
         [DataMember] public bool TrayLoose, TrayShown, PrefsFull, NotesFull, FilesFull, LyricsFull, ReelsFull, TimeFull; [DataMember] public bool AppleStart = true; [DataMember] public Spot TrayAt;
         /// <summary>Ce que gardent les widgets : note, tâches, compte à rebours, villes, photo ou dossier, minuteur, verres d'eau.</summary>

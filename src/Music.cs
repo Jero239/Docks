@@ -87,7 +87,7 @@ namespace Docks
                     again--; var size = artSize; var read = p.Thumbnail == null ? null : await Cover(p.Thumbnail, same ? artSize : 0);
                     if (read != null) { art = read; changed = true; } else if (!same || p.Thumbnail == null) artSize = 0;
                 }
-                failed = false; return changed ? now = new Track { Title = p.Title, Artist = p.Artist ?? "", App = s.SourceAppUserModelId, Playing = playing, Art = art, Session = s } : now;
+                failed = false; if (changed) { now = new Track { Title = p.Title, Artist = p.Artist ?? "", App = s.SourceAppUserModelId, Playing = playing, Art = art, Session = s }; Played.Note(now); } return now;
             }
             catch (Exception e) { if (!failed) Log.Write("Lecture en cours", e); failed = true; return now; }
         }
@@ -107,10 +107,11 @@ namespace Docks
             catch { return null; } // pochette pas encore prête : relue au prochain passage
         }
 
-        public static Border Picture(Track t, double side, double radius)
+        public static Border Picture(Track t, double side, double radius) => Picture(t?.Art, side, radius);
+        public static Border Picture(ImageSource art, double side, double radius)
         {
             var pic = new Border { Width = side, Height = side, CornerRadius = new CornerRadius(radius) }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
-            if (t?.Art != null) pic.Background = new ImageBrush(t.Art) { Stretch = Stretch.UniformToFill }; else { pic.SetResourceReference(Border.BackgroundProperty, "Fill"); pic.Child = Ui.Glyph("\uE8D6", side * .4); }
+            if (art != null) pic.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill }; else { pic.SetResourceReference(Border.BackgroundProperty, "Fill"); pic.Child = Ui.Glyph("\uE8D6", side * .4); }
             return pic;
         }
 

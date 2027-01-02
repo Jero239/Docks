@@ -79,11 +79,14 @@ namespace Docks
             foreach (var f in new[] { Paper(s), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Themes\TranscodedWallpaper") }) try { if (!string.IsNullOrEmpty(f) && File.Exists(f)) return Shots.Load(f, size); } catch (Exception) { } // un format que Windows sait lire et pas nous
             return null;
         }
+        /// <summary>Un fond animé, sans les icônes ; null s'il n'y en a pas.</summary>
+        public static BitmapSource Alive(WinForms.Screen s) => Desk(s, s.Bounds.Width, true);
         /// <summary>Le bureau tel qu'il se voit en ce moment sur cet écran, fond animé compris, même caché par des fenêtres. Null si Windows ne le donne pas.</summary>
-        public static BitmapSource Desk(WinForms.Screen s, int size)
+        public static BitmapSource Desk(WinForms.Screen s, int size, bool alive = false)
         {
             // Un fond animé vit parfois dans une fenêtre à part, derrière celle des icônes.
             var from = Native.FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null); for (var w = IntPtr.Zero; (w = Native.FindWindowEx(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero;) if (Native.IsWindowVisible(w) && Native.FindWindowEx(w, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero && Native.FindWindowEx(w, IntPtr.Zero, null, null) != IntPtr.Zero) from = w;
+            if (alive && Native.Class(from) == "Progman") return null;
             if (from == IntPtr.Zero || !Native.GetWindowRect(from, out var r) || r.Left > s.Bounds.Left || r.Top > s.Bounds.Top || r.Right < s.Bounds.Right || r.Bottom < s.Bounds.Bottom) return null;
             using (var all = new System.Drawing.Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (var b = new System.Drawing.Bitmap(size, Math.Max(1, size * s.Bounds.Height / s.Bounds.Width), System.Drawing.Imaging.PixelFormat.Format32bppRgb))
             {
