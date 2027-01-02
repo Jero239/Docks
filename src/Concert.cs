@@ -180,8 +180,8 @@ namespace Docks
                 int i = song.Lines.FindLastIndex(x => x.At <= p + .1); v = i < 0 ? null : song.Lines[i]; int n = i < 0 ? 0 : part[i];
                 if (n != shownPart || act == null) { bool other = shownPart >= 0 && n != shownPart; if (act == null || Kind(n) != act.Kind) { Swap(Kind(n)); now = -2; } shownPart = n; if (other) back.Show((Act.Seed(key) + n) % 4, false); }
                 if (i != now) { if (i >= 0) act.Say(v); now = i; back.Plate(act.Plate); AutomationProperties.SetItemStatus(words, v?.Text ?? ""); AutomationProperties.SetName(this, "Paroles sur le bureau"); AutomationProperties.SetItemStatus(this, (v?.Text ?? "") + "|" + act.Kind + "|" + back.AutomationId); }
-                // Le son n'est pas entendu (il sort ailleurs) : chaque mot donne le rythme.
-                if (!still && !Pulse.Alive && v != null) { var b = v.Beats.LastOrDefault(x => x.At <= p); if (b.Length > 0) kick = .6 * Math.Exp(-(p - b.At) / .16); }
+                // Chaque mot donne aussi un petit coup ; un vrai quand le son ne s’entend pas (il sort ailleurs).
+                if (!still && v != null) { var b = v.Beats.LastOrDefault(x => x.At <= p); if (b.Length > 0) kick = Math.Max(kick, (Pulse.Alive ? .22 : .6) * Math.Exp(-(p - b.At) / .16)); }
                 act.Draw(still ? 1e7 : p, kick, still ? 1 : dt);
             }
             if (!still) back.Draw(dt, kick);

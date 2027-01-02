@@ -61,6 +61,12 @@ Le rayon du dedans est celui du dehors moins la marge.
 - Une pastille noire en haut de l'écran, en clair comme en sombre, avec du texte blanc. Elle n'existe que s'il se passe quelque chose, une seule chose à la fois, et jamais en jeu.
 - Petite au repos, elle s'ouvre sous la souris, et d'elle-même seulement s'il y a une réponse à donner. Elle ne prend jamais le clavier.
 
+## Les paroles sur le bureau (`Concert`)
+- Tout est blanc, sur un fond toujours assombri ; les couleurs fortes viennent de la pochette (`Hues`), jamais d'une liste fixe.
+- Une animation (`Act`) et un fond (`Scenery`) se calculent depuis l'instant du titre : avancer, reculer ou sauter ne casse rien. Un mot est dessiné une fois (`Mot`), puis seulement déplacé, grossi ou estompé.
+- Seuls le fond et les mots battent avec la musique. L'heure, la liste et la barre ne bougent pas.
+- Rien ne se calcule quand une fenêtre la cache, écran éteint ou en pause.
+
 ## Menus
 - `Ui.Menu` ou `Ui.AsMenu` : lignes de 26, la ligne survolée devient bleue avec le texte blanc, traits entre les groupes, « … » si une fenêtre suit.
 - Dans un groupe, toutes les lignes ont un symbole ou aucune.

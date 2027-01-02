@@ -2235,6 +2235,8 @@ if ($Partie -in 13, 14, 17) { [U]::SetCursorPos(300, 500) | Out-Null; Start-Slee
 Check 'le dock tourne toujours' (-not $p.HasExited)
 if ($Partie -eq 30) {
 # Les paroles sur le bureau : la scène prend la place des icônes et des widgets, derrière toutes les fenêtres
+$rates = New-Object Collections.ArrayList; function Check($what, $ok) { if ($ok) { "ok : $what" } else { [void]$rates.Add($what); Shot "echec-$($rates.Count)"; "RATÉ : $what" } }
+function Theme($sujet) { Click-Tile "widgets-$sujet"; Start-Sleep -Milliseconds 600 }
 function Texte($id) { $e = Tile $id; if ($e) { $e.Current.Name } }
 function Attendre($quoi, $test, $sec = 15) { $t0 = Get-Date; while (-not (& $test) -and ((Get-Date) - $t0).TotalSeconds -lt $sec) { Start-Sleep -Milliseconds 250 }; Check $quoi ([bool](& $test)) }
 function Position { foreach ($i in 1..20) { try { return [double]::Parse([IO.File]::ReadAllText("$env:TEMP\position.txt"), [Globalization.CultureInfo]::InvariantCulture) } catch { Start-Sleep -Milliseconds 5 } } }
@@ -2266,6 +2268,7 @@ Check 'l''accès est chiffré, et absent des réglages' ((Test-Path "$env:APPDAT
 # Sans paroles, en pause, puis retirée
 Titre 'Inconnu|Personne|70'; Attendre 'pas de paroles : elle le dit' { (Texte 'stage-note') -eq 'Pas de paroles pour ce titre' }; Start-Sleep 1; Shot 'SSN-sans-paroles'; New-Item "$env:TEMP\pause" -ItemType File -Force | Out-Null; Start-Sleep 3; $v = Depense 'en pause' 5; Check 'en pause, elle se repose' ($v -lt 15)
 Click-Tile 'stage-off'; Attendre 'elle se retire' { @(Win 'stage').Count -eq 0 }; Start-Sleep 1; Check 'le widget est revenu' (@(Win 'desk-clock').Count -eq 1); [U]::SetCursorPos(300, 980) | Out-Null; Start-Sleep 1; Shot 'SSO-apres'; $e = Ecart "$dir\SSO-apres.png" "$dir\SSA-bureau.png"; "Écart avec le bureau d'avant : $([int]$e)"; Check 'le bureau est comme avant' ($e -lt 6); Stop-Process $lect -ErrorAction SilentlyContinue
+if ($rates.Count) { if (Test-Path "$env:APPDATA\Docks\docks.log") { Get-Content "$env:APPDATA\Docks\docks.log" -Encoding UTF8 }; throw "ÉCHEC : $($rates -join ' ; ')" }
 }
 
 Stop-Process $p; Stop-Process -Name notepad -ErrorAction SilentlyContinue
