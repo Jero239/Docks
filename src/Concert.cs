@@ -37,7 +37,7 @@ namespace Docks
 
         readonly DockWindow dock; readonly Grid root = new Grid(), all = new Grid { Opacity = 0 }; readonly Scenery back = new Scenery(); readonly Canvas words = new Canvas { IsHitTestVisible = false }; readonly StackPanel side = new StackPanel { VerticalAlignment = VerticalAlignment.Center }, note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         readonly System.Windows.Shapes.Path clock = new System.Windows.Shapes.Path { Fill = Brushes.White, Opacity = .94, Stretch = Stretch.Uniform }; readonly TextBlock date = Ui.Text("", 16, true); readonly StackPanel top = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top }; readonly Grid mid = new Grid(); string told;
-        readonly Border board = new Border { Background = Brushes.Transparent }; // un fond, même invisible : sans lui le panneau prend la taille de son contenu et l'étire
+        readonly Border board = new Border { Background = Brushes.Transparent, Padding = new Thickness(Rim) }; const double Rim = 6; // rien ne touche le bord du panneau : la carte graphique le ferait réapparaître de l'autre côté. Et un fond, même invisible : sans lui le panneau prend la taille de son contenu et l'étire
         readonly Viewport2DVisual3D turned = new Viewport2DVisual3D(); readonly Viewport3D view = new Viewport3D { HorizontalAlignment = HorizontalAlignment.Left, ClipToBounds = false };
         readonly StackPanel keys = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock past = Ui.Text("", 12, true, "Fg2"), rest = Ui.Text("", 12, true, "Fg2"); readonly Slider seek, sound; readonly Button mute, looks; readonly Capsule bar; readonly DispatcherTimer let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }, slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         readonly Playhead head = new Playhead(); Track track; string key; Song song; int[] part = new int[0]; Act act; int now = -2, load, shownPart = -1; Hues hues = Hues.Plain; ImageSource painted; Origin from; List<Tune> coming, gone; DateTime asked = DateTime.MinValue, retry = DateTime.MaxValue, empty = DateTime.MaxValue; string listed; double flow; DateTime flowAt;
@@ -85,7 +85,7 @@ namespace Docks
             if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea; if (set == (b, w, K)) return; if (set.b != default && set.b != b) Widgets.Away(b); set = (b, w, K);
             // Rien sous les docks : la place libre de l'écran, sauf pour le fond.
             all.Margin = new Thickness((w.Left - b.Left) / K, (w.Top - b.Top) / K, (b.Right - w.Right) / K, (b.Bottom - w.Bottom) / K); double wide = w.Width / K, high = w.Height / K; unit = Math.Max(.62, Math.Min(high / 980, wide / 1750)); double left = 64 * unit + 300 * unit;
-            Tilt(366 * unit, high); view.Margin = new Thickness(44 * unit, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
+            Tilt(366 * unit + 2 * Rim, high); view.Margin = new Thickness(44 * unit - Rim, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
             top.Margin = new Thickness(0, 34 * unit, 0, 0); date.FontSize = Math.Round(Math.Max(13, 19 * unit)); clock.Height = 168 * unit; clock.Margin = new Thickness(0, 10 * unit, 0, 0); bar.Margin = new Thickness(0, 0, 0, 26 * unit); seek.Width = Math.Max(120, Math.Min(320, free - 560));
             double from = 256 * unit, to = high - 110 * unit; words.Width = free; words.Height = Math.Max(160, to - from); words.HorizontalAlignment = HorizontalAlignment.Left; words.VerticalAlignment = VerticalAlignment.Top; words.Margin = new Thickness(0, from, 0, 0); shownPart = -1; now = -2; listed = null; act = null; words.Children.Clear();
         }
@@ -153,7 +153,9 @@ namespace Docks
         async void Paint(BitmapSource art, bool other)
         {
             painted = art; (Hues h, float[] m) = art == null ? (Hues.Plain, null) : await Task.Run(() => { try { return (Hues.Read(art), Lyrics.Flow.Melt(art)); } catch (Exception e) { Log.Write("Couleurs des paroles", e); return (Hues.Plain, (float[])null); } }); if (art != painted || leaving) return;
-            hues = h; back.Song(m == null ? null : art, m, h); listed = null; List(); now = -2; act = null; words.Children.Clear(); back.Show(Act.Seed(key) % 4, other); if (song == null) shownPart = -1;
+            hues = h; listed = null; List(); now = -2; act = null; words.Children.Clear(); if (song == null) shownPart = -1;
+            if (art == null && other) { await Task.Delay(2500); if (painted != null || leaving) return; } // la pochette arrive souvent après le titre : le fond d'avant reste en attendant
+            back.Song(m == null ? null : art, m, h); back.Show(Act.Seed(key) + Math.Max(0, shownPart));
         }
 
         // ------------------------------------------------------------------ Les titres, à gauche : avant, maintenant, ensuite
@@ -192,7 +194,7 @@ namespace Docks
             if (song != null && end > 0)
             {
                 int i = song.Lines.FindLastIndex(x => x.At <= p + .1); v = i < 0 ? null : song.Lines[i]; int n = i < 0 ? 0 : part[i];
-                if (n != shownPart || act == null) { bool other = shownPart >= 0 && n != shownPart; if (act == null || Kind(n) != act.Kind) { Swap(Kind(n)); now = -2; } shownPart = n; if (other) back.Show((Act.Seed(key) + n) % 4, false); }
+                if (n != shownPart || act == null) { bool other = shownPart >= 0 && n != shownPart; if (act == null || Kind(n) != act.Kind) { Swap(Kind(n)); now = -2; } shownPart = n; if (other) back.Show(Act.Seed(key) + n); }
                 if (i != now) { if (i >= 0) act.Say(v); now = i; back.Plate(act.Plate); AutomationProperties.SetItemStatus(words, v?.Text ?? ""); AutomationProperties.SetName(this, "Paroles sur le bureau"); AutomationProperties.SetItemStatus(this, (v?.Text ?? "") + "|" + act.Kind + "|" + back.AutomationId); }
                 // Chaque mot donne aussi un petit coup ; un vrai quand le son ne s’entend pas (il sort ailleurs).
                 if (!still && v != null) { var b = v.Beats.LastOrDefault(x => x.At <= p); if (b.Length > 0) kick = Math.Max(kick, (Pulse.Alive ? .22 : .6) * Math.Exp(-(p - b.At) / .16)); }

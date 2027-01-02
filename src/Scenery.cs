@@ -9,20 +9,26 @@ using System.Windows.Shapes;
 
 namespace Docks
 {
-    /// <summary>Le fond des paroles posées sur le bureau : il change au fil du titre, avance et s'éclaire sur les basses. Toujours assez sombre pour du texte blanc.</summary>
+    /// <summary>Le fond des paroles posées sur le bureau : toujours tiré de la pochette, il change au fil du titre, avance et s'éclaire sur les basses. Toujours assez sombre pour du texte blanc.</summary>
     class Scenery : Grid
     {
-        public const int Paper = 0, Colors_ = 1, Hall = 2, Cover = 3;
+        /// <summary>Le fond d'écran ne sert qu'à l'ouverture, à la fermeture, et pour un titre sans pochette.</summary>
+        public const int Paper = 0, Colors_ = 1, Photo = 2, Cover = 3, Tiles = 4;
         abstract class Layer : Grid { public int Kind; public abstract void Draw(double time, double kick, double dt); }
 
         readonly Grid layers = new Grid(), over = new Grid(); readonly Rectangle plate = new Rectangle { Opacity = 0 }, flash = new Rectangle { Opacity = 0 }, dim = new Rectangle { Fill = Brushes.Black, Opacity = 0 }; BitmapSource wall, cover; float[] melt; Hues hues = Hues.Plain; double time, swell, rest = 1; Layer shown;
         public Scenery()
         {
             IsHitTestVisible = false; Background = Brushes.Black; ClipToBounds = true; Children.Add(layers); foreach (var r in new[] { dim, plate }) Children.Add(r);
-            var light = new RadialGradientBrush(Color.FromArgb(150, 255, 255, 255), Color.FromArgb(0, 255, 255, 255)) { Center = new Point(.5, .55), GradientOrigin = new Point(.5, .55), RadiusX = .75, RadiusY = .75 }; light.Freeze(); flash.Fill = light; Children.Add(flash);
+            flash.Fill = Veil(255, (x, y) => 150 * Math.Max(0, 1 - Math.Sqrt((x - .5) * (x - .5) + (y - .55) * (y - .55)) / .75)); Children.Add(flash);
             // Les bords restent un peu plus sombres : l'heure, la liste et la barre s'y lisent toujours.
-            var edge = new RadialGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(0, 0, 0, 0), .45), new GradientStop(Color.FromArgb(150, 0, 0, 0), 1) }) { RadiusX = .8, RadiusY = .8 }; edge.Freeze(); over.Children.Add(new Rectangle { Fill = edge });
-            var side = new LinearGradientBrush(Color.FromArgb(130, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 0); side.Freeze(); over.Children.Add(new Rectangle { Fill = side, HorizontalAlignment = HorizontalAlignment.Left, Width = 560 }); over.Opacity = 0; Children.Add(over);
+            over.Children.Add(new Rectangle { Fill = Veil(0, (x, y) => { double d = Math.Max(0, (Math.Sqrt((x - .5) * (x - .5) + (y - .5) * (y - .5)) / .8 - .45) / .55), a = .59 * Math.Min(1, d), b = .51 * Math.Max(0, 1 - x / .3); return 255 * (1 - (1 - a) * (1 - b)); }) }); over.Opacity = 0; Children.Add(over);
+        }
+        /// <summary>Un voile dégradé, dessiné une fois pour toutes : plus léger qu'un dégradé refait à chaque image, et un grain invisible y efface les marches.</summary>
+        static Brush Veil(byte tone, Func<double, double, double> alpha)
+        {
+            const int W = 960, H = 540; var p = new byte[W * H * 4]; var grain = new Random(7); for (int y = 0, i = 0; y < H; y++) for (int x = 0; x < W; x++, i += 4) { byte a = (byte)Math.Max(0, Math.Min(255, alpha((x + .5) / W, (y + .5) / H) + grain.NextDouble())); p[i] = p[i + 1] = p[i + 2] = (byte)(tone * a / 255); p[i + 3] = a; }
+            var b = new ImageBrush(BitmapSource.Create(W, H, 96, 96, PixelFormats.Pbgra32, null, p, W * 4)) { Stretch = Stretch.Fill }; b.Freeze(); return b;
         }
         /// <summary>Le vrai fond d'écran, tel quel : la scène s'ouvre et se ferme sans qu'on voie le passage.</summary>
         public void Open(BitmapSource paper) { wall = paper; if (wall != null) Put(new PaperLayer(wall), 0); }
@@ -30,13 +36,12 @@ namespace Docks
         /// <summary>Redevient le simple fond d'écran.</summary>
         public void Calm() { rest = 1; foreach (var x in new UIElement[] { over, dim, plate, flash }) Anim.Glide(x, OpacityProperty, 0, 500); if (wall != null && shown?.Kind != Paper) Put(new PaperLayer(wall), 500); }
 
-        public void Song(BitmapSource art, float[] soft, Hues h) { cover = art; melt = soft; hues = h; }
-        bool Can(int kind) => kind == Paper ? wall != null : kind == Hall || cover != null;
-        /// <summary>Le fond de ce passage ; jamais deux fois le même de suite, et jamais un fond qui n'existe pas.</summary>
-        public void Show(int want, bool other)
+        public void Song(BitmapSource art, float[] soft, Hues h) { fresh |= cover != art; cover = art; melt = soft; hues = h; } bool fresh;
+        /// <summary>Le fond de ce passage, parmi les quatre tirés de la pochette. Une nouvelle pochette refait le fond, même s'il est du même genre.</summary>
+        public void Show(int n)
         {
-            for (int i = 0; i < 4 && (!Can(want) || !other && want == shown?.Kind); i++) want = (want + 1) % 4; if (!Can(want) || !other && want == shown?.Kind) return;
-            Put(want == Paper ? new PaperLayer(wall) : want == Colors_ ? new ColorLayer(melt) : want == Hall ? new HallLayer(hues) : (Layer)new CoverLayer(cover), 1100); AutomationId = want;
+            int want = cover == null ? Paper : (n & int.MaxValue) % 4 + 1; if (want == Paper && wall == null || want == shown?.Kind && (!fresh || want == Paper)) return; fresh = false;
+            Put(want == Paper ? new PaperLayer(wall) : want == Colors_ ? new ColorLayer(melt) : want == Photo ? new PhotoLayer(cover) : want == Cover ? (Layer)new CoverLayer(cover) : new TilesLayer(cover, hues), 1100); AutomationId = want;
         }
         public int AutomationId { get; private set; }
         async void Put(Layer l, int ms)
@@ -80,25 +85,34 @@ namespace Docks
             }
             public override void Draw(double time, double kick, double dt) { turn.Angle = time * 2.2 % 360; size.ScaleX = size.ScaleY = 1.03 + .08 * kick; }
         }
-        /// <summary>Une salle noire : des ronds de lumière sur le sol, qui s'allument l'un après l'autre sur les basses.</summary>
-        class HallLayer : Layer
+        /// <summary>La pochette elle-même, sur tout l'écran : à peine adoucie, elle défile lentement de haut en bas.</summary>
+        class PhotoLayer : Layer
         {
-            readonly List<Ellipse> spots = new List<Ellipse>(); readonly double[] lit = new double[6]; readonly Ellipse haze; double wave;
-            public HallLayer(Hues h)
+            readonly ScaleTransform size = new ScaleTransform(1.02, 1.02); readonly TranslateTransform move = new TranslateTransform(); double free;
+            public PhotoLayer(BitmapSource b)
             {
-                Kind = Hall; var sky = new LinearGradientBrush(Color.FromRgb(6, 6, 9), Color.FromRgb((byte)(h.Deep.R / 3 + 8), (byte)(h.Deep.G / 3 + 8), (byte)(h.Deep.B / 3 + 10)), 90); sky.Freeze(); Background = sky; var c = new Canvas { Width = 1600, Height = 900 };
-                var air = new RadialGradientBrush(Color.FromArgb(110, h.Vivid.R, h.Vivid.G, h.Vivid.B), Color.FromArgb(0, h.Vivid.R, h.Vivid.G, h.Vivid.B)); air.Freeze(); haze = new Ellipse { Width = 1900, Height = 620, Fill = air }; Canvas.SetLeft(haze, -150); Canvas.SetTop(haze, 470); c.Children.Add(haze);
-                for (int i = 0; i < 6; i++)
+                Kind = Photo; const int Side = 1024; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 9, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } }; RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.Fant); using (var d = v.RenderOpen()) d.DrawImage(b, new Rect(-16, -16, Side + 32, Side + 32)); var t = new RenderTargetBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze();
+                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(move); var i = new Image { Source = t, Stretch = Stretch.Fill, RenderTransform = g, RenderTransformOrigin = new Point(.5, .5) }; var c = new Canvas(); c.Children.Add(i);
+                c.SizeChanged += (s, e) => { double w = e.NewSize.Width, h = e.NewSize.Height; i.Width = i.Height = Math.Max(w, h); free = Math.Max(0, w - h); Canvas.SetLeft(i, Math.Min(0, (w - h) / 2)); Draw(0, 0, 0); }; Children.Add(c); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .5 });
+            }
+            public override void Draw(double time, double kick, double dt) { move.Y = -free * (.42 + .34 * Math.Sin(time * .11)); size.ScaleX = size.ScaleY = 1.02 + .06 * kick; }
+        }
+        /// <summary>Un mur de pochettes penché : une colonne monte, sa voisine descend, et toutes filent sur les basses.</summary>
+        class TilesLayer : Layer
+        {
+            readonly Canvas wall = new Canvas { RenderTransformOrigin = new Point(.5, .5) }; readonly ScaleTransform size = new ScaleTransform(1, 1); readonly List<TranslateTransform> columns = new List<TranslateTransform>(); readonly ImageSource tile; double step = 1, run;
+            public TilesLayer(BitmapSource b, Hues h)
+            {
+                Kind = Tiles; var back = new SolidColorBrush(Color.FromRgb((byte)(h.Deep.R / 3), (byte)(h.Deep.G / 3), (byte)(h.Deep.B / 3))); back.Freeze(); Background = back;
+                const int Side = 448; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.Fant); using (var d = v.RenderOpen()) { var r = new Rect(13, 13, Side - 26, Side - 26); d.PushClip(new RectangleGeometry(r, 36, 36)); d.DrawImage(b, r); d.Pop(); } var t = new RenderTargetBitmap(Side, Side, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze(); tile = t;
+                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(new RotateTransform(-14)); wall.RenderTransform = g; var c = new Canvas(); c.Children.Add(wall); Children.Add(c); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .56 });
+                c.SizeChanged += (s, e) =>
                 {
-                    double far = Math.Pow(.68, i), w = 1000 * far, high = 150 * far, y = 560 + 290 * far; var b = new RadialGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(235, h.Pale.R, h.Pale.G, h.Pale.B), 0), new GradientStop(Color.FromArgb(200, h.Pale.R, h.Pale.G, h.Pale.B), .82), new GradientStop(Color.FromArgb(0, h.Pale.R, h.Pale.G, h.Pale.B), 1) }); b.Freeze();
-                    var e = new Ellipse { Width = w, Height = high, Fill = b }; Canvas.SetLeft(e, 800 - w / 2); Canvas.SetTop(e, y - high / 2); spots.Add(e); c.Children.Add(e);
-                }
-                Children.Add(new Viewbox { Stretch = Stretch.UniformToFill, Child = c });
+                    double w = e.NewSize.Width, high = e.NewSize.Height, all = Math.Sqrt(w * w + high * high) * 1.02; step = high / 2.35; int n = (int)Math.Ceiling(all / step); double wide = n * step; wall.Children.Clear(); columns.Clear(); wall.Width = wide; wall.Height = all; Canvas.SetLeft(wall, (w - wide) / 2); Canvas.SetTop(wall, (high - all) / 2);
+                    for (int i = 0; i < n; i++) { var m = new TranslateTransform(); var r = new Rectangle { Width = step, Height = all, Fill = new ImageBrush(tile) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, step, step), Transform = m } }; Canvas.SetLeft(r, i * step); wall.Children.Add(r); columns.Add(m); } Draw(0, 0, 0);
+                };
             }
-            public override void Draw(double time, double kick, double dt)
-            {
-                wave += (kick - wave) * Math.Min(1, dt * 14); lit[0] = kick; for (int i = lit.Length - 1; i > 0; i--) lit[i] += (lit[i - 1] - lit[i]) * Math.Min(1, dt * 16); for (int i = 0; i < spots.Count; i++) spots[i].Opacity = .1 + .5 * lit[i]; haze.Opacity = .35 + .5 * wave;
-            }
+            public override void Draw(double time, double kick, double dt) { run += dt * step * (.05 + .55 * kick); for (int i = 0; i < columns.Count; i++) columns[i].Y = ((i % 2 == 0 ? -run : run) + i * .37 * step) % step; size.ScaleX = size.ScaleY = 1 + .03 * kick; }
         }
     }
 }

@@ -31,6 +31,7 @@ namespace Docks
         static readonly List<Tune> all = new List<Tune>();
         public static void Note(Track t)
         {
+            if (t.Artist == "" && (!t.Title.Any(char.IsLetterOrDigit) || t.App?.IndexOf("Spotify", StringComparison.OrdinalIgnoreCase) >= 0)) return; // une pub, pas un titre
             var last = all.LastOrDefault(); if (last != null && last.Title == t.Title && last.Artist == t.Artist) { last.Art = t.Art ?? last.Art; return; }
             all.RemoveAll(x => x.Title == t.Title && x.Artist == t.Artist); all.Add(new Tune { Title = t.Title, Artist = t.Artist, Art = t.Art }); if (all.Count > 30) all.RemoveAt(0);
         }
