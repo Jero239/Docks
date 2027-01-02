@@ -39,7 +39,7 @@ namespace Docks
         readonly StackPanel keys = new StackPanel { Orientation = Orientation.Horizontal }; readonly TextBlock past = Ui.Text("", 12, true, "Fg2"), rest = Ui.Text("", 12, true, "Fg2"); readonly Slider seek, sound; readonly Button mute, looks; readonly Capsule bar; readonly DispatcherTimer let = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }, slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
         readonly Playhead head = new Playhead(); Track track; string key; Song song; int[] part = new int[0]; Act act; int now = -2, load, shownPart = -1; Hues hues = Hues.Plain; ImageSource painted; Origin from; List<Tune> coming, gone; DateTime asked = DateTime.MinValue, retry = DateTime.MaxValue, empty = DateTime.MaxValue; string listed; double flow; DateTime flowAt;
         bool leaving, asleep, dark, running, moving, hearing; TimeSpan drawn; double unit = 1;
-        public IntPtr Hwnd { get; private set; } double K = 1; System.Drawing.Rectangle area;
+        public IntPtr Hwnd { get; private set; } double K = 1;
         static Settings S => Settings.Current;
         static bool Still => !Anim.On || Modes.LyricsStyle == 2;
 
@@ -74,10 +74,10 @@ namespace Docks
         {
             if (leaving) return; leaving = true; load++; let.Stop(); Anim.Glide(all, OpacityProperty, 0, 380); back.Calm(); Changed?.Invoke(); Pulse.Listen(false); await Task.Delay(Anim.On ? 620 : 1); Run(false); slow.Stop(); Widgets.Away(null); open = null; Close(); Changed?.Invoke();
         }
-        public bool Low;
+        public bool Low; (System.Drawing.Rectangle b, System.Drawing.Rectangle w, double k) set;
         void Put()
         {
-            if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; area = b; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea;
+            if (Hwnd == IntPtr.Zero) return; var s = WinForms.Screen.PrimaryScreen; var b = s.Bounds; Native.SetWindowPos(Hwnd, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, Native.SWP_NOACTIVATE | 4 /*NOZORDER*/); K = Native.GetDpiForWindow(Hwnd) / 96.0; var w = s.WorkingArea; if (set == (b, w, K)) return; if (set.b != default && set.b != b) Widgets.Away(b); set = (b, w, K);
             // Rien sous les docks : la place libre de l'écran, sauf pour le fond.
             all.Margin = new Thickness((w.Left - b.Left) / K, (w.Top - b.Top) / K, (b.Right - w.Right) / K, (b.Bottom - w.Bottom) / K); double wide = w.Width / K, high = w.Height / K; unit = Math.Max(.62, Math.Min(high / 980, wide / 1750)); double left = 64 * unit + 300 * unit;
             side.Width = 300 * unit; side.Margin = new Thickness(56 * unit, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
@@ -86,10 +86,10 @@ namespace Docks
         }
         /// <summary>L'écran vient d'être éteint ou rallumé.</summary>
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x218 && w.ToInt64() == 0x8013 && l != IntPtr.Zero) { dark = Marshal.ReadInt32(l, 20) == 0; Beat(); } return IntPtr.Zero; }
-        /// <summary>Cachée en entier par des fenêtres : neuf points de l'écran suffisent pour le savoir.</summary>
+        /// <summary>Cachée en entier par des fenêtres : on regarde qui se trouve en soixante-dix points de l'écran.</summary>
         bool Hidden()
         {
-            var w = WinForms.Screen.PrimaryScreen.WorkingArea; for (int i = 1; i < 6; i += 2) for (int j = 1; j < 6; j += 2) if (Native.GetAncestor(Native.WindowFromPoint(new POINT { X = w.Left + w.Width * i / 6, Y = w.Top + w.Height * j / 6 }), 2) == Hwnd) return false; return true;
+            var w = WinForms.Screen.PrimaryScreen.WorkingArea; for (int i = 0; i < 10; i++) for (int j = 0; j < 7; j++) if (Native.GetAncestor(Native.WindowFromPoint(new POINT { X = w.Left + w.Width * (2 * i + 1) / 20, Y = w.Top + w.Height * (2 * j + 1) / 14 }), 2) == Hwnd) return false; return true;
         }
 
         // ------------------------------------------------------------------ Le titre en cours
