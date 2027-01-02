@@ -201,7 +201,7 @@ namespace Docks
             clock += dt; if (last >= 0 && p < last - 1) next = 0; last = p; while (next < words.Count && words[next].b.At <= p + .05) Lay(words[next++].t); double go = 1 - Math.Exp(-dt * 11);
             for (int i = bricks.Count - 1; i >= 0; i--)
             {
-                var k = bricks[i]; k.Y += (k.Goal - k.Y) * go; k.At.OffsetY = k.Y; k.Size.ScaleY = Math.Max(.01, Spring((clock - k.Born) / .3)); k.Ink.Opacity = Math.Max(0, Math.Min(1, 2 - (k.Y + k.High) / 2.1)) * Math.Min(1, (clock - k.Born) / .12); if (k.Y > 4.6) { house.Children.Remove(k.Shape); bricks.RemoveAt(i); }
+                var k = bricks[i]; k.Y += (k.Goal - k.Y) * go; k.At.OffsetY = k.Y; k.Size.ScaleY = Math.Max(.01, Spring((clock - k.Born) / .3)); k.Ink.Opacity = Math.Max(0, Math.Min(1, 2.2 - (k.Y + k.High) / 2)) * Math.Min(1, (clock - k.Born) / .12); if (k.Y > 4.6) { house.Children.Remove(k.Shape); bricks.RemoveAt(i); }
             }
             double to = bricks.Count == 0 ? 0 : right ? -24 : 24; angle += (to - angle) * (1 - Math.Exp(-dt * 5)); yaw.Angle = angle; beat.ScaleX = beat.ScaleZ = 1 + .03 * kick; beat.ScaleY = 1 + .05 * kick;
         }
