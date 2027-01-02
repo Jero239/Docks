@@ -64,7 +64,7 @@ namespace Docks
     {
         UIElement Stage()
         {
-            var kept = new Border(); var back = new Border(); var words = new Border(); var react = new Border(); Look drawn = null; int opened = -1; var tiles = new List<(int kind, Image pic, Border ring, TextBlock name, Button b)>(); (BitmapSource, Hues, bool) seen = default; System.Windows.Threading.DispatcherTimer soon = null;
+            Fonts_.Warm(); var kept = new Border(); var back = new Border(); var words = new Border(); var react = new Border(); Look drawn = null; int opened = -1; var tiles = new List<(int kind, Image pic, Border ring, TextBlock name, Button b)>(); (BitmapSource, Hues, bool) seen = default; System.Windows.Threading.DispatcherTimer soon = null;
             void Fill() { drawn = Looks.Now; kept.Child = Kept_(); words.Child = Words_(); react.Child = React_(); Back_(); }
             void Again() { if (!ReferenceEquals(drawn, Looks.Now) && soon?.IsEnabled != true) Fill(); } Looks.Changed += Again; kept.Unloaded += (s, e) => Looks.Changed -= Again; Fill(); return Ui.Stack(Group(null, OnDesk()), kept, back, words, react);
 
@@ -117,7 +117,9 @@ namespace Docks
             }
             UIElement FontList(PanelWindow w, string on)
             {
-                var s = new StackPanel(); void Add(string name) => s.Children.Add(Ui.Row(null, name ?? "Automatique", () => { w.Dismiss(); Looks.Change(x => x.Font = name); }, Ui.Tick(on == name)).With(b => { if (name != null) ((Grid)b.Content).Children.OfType<TextBlock>().First().With(t => { t.FontFamily = new FontFamily(name); t.FontSize = 15; }); })); Add(null); foreach (var f in Fonts_.All()) Add(f);
+                // La liste s'ouvre tout de suite ; chaque nom prend ensuite son écriture, d'abord ceux qu'on voit.
+                var s = new StackPanel(); var names = new List<(string f, TextBlock t)>(); void Add(string name) => s.Children.Add(Ui.Row(null, name ?? "Automatique", () => { w.Dismiss(); Looks.Change(x => x.Font = name); }, Ui.Tick(on == name)).With(b => { if (name != null) { var t = ((Grid)b.Content).Children.OfType<TextBlock>().First(); t.Height = 20; names.Add((name, t)); } })); Add(null); foreach (var f in Fonts_.All()) Add(f); int near = Math.Max(0, names.FindIndex(x => x.f == on)); Dress();
+                async void Dress() { foreach (var (f, t) in names.Select((x, i) => (x, i)).OrderBy(x => Math.Abs(x.i - near)).Select(x => x.x)) { await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background); t.FontFamily = new FontFamily(f); t.FontSize = 15; } }
                 var menu = Ui.AsMenu(s); var v = new ScrollViewer { Content = menu, Height = 460, MinWidth = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; v.Loaded += (o, e) => { var b = s.Children.OfType<Button>().FirstOrDefault(x => AutomationProperties.GetName(x) == on); if (b != null) v.ScrollToVerticalOffset(b.TranslatePoint(new Point(), s).Y - 200); }; return v;
             }
             void Beside(FrameworkElement b, Func<PanelWindow, UIElement> page) { var p = b.PointToScreen(new Point()); double k = PresentationSource.FromVisual(b)?.CompositionTarget?.TransformToDevice.M11 ?? 1; dock.OpenBeside(page, new System.Drawing.Rectangle((int)(p.X + b.ActualWidth * k) - (int)(300 * k), (int)p.Y, (int)(290 * k), (int)(b.ActualHeight * k)), k); }

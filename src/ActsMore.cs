@@ -20,7 +20,10 @@ namespace Docks
         }
         static List<FontFamily> families; static List<FontFamily> Families => families ?? (families = Fonts.SystemFontFamilies.ToList());
         /// <summary>Celles qui savent écrire le français, sans les polices de symboles ni les variantes d'une même famille.</summary>
-        public static List<string> All()
+        public static List<string> All() => known ?? (known = Look_()); static volatile List<string> known;
+        /// <summary>Les cherche à l'avance : le premier passage est long.</summary>
+        public static void Warm() { if (known == null) System.Threading.Tasks.Task.Run(() => { try { All(); } catch (Exception e) { Log.Write("Polices", e); } }); }
+        static List<string> Look_()
         {
             bool Writes(FontFamily f) { try { var t = new Typeface(f, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); return t.TryGetGlyphTypeface(out var g) && !g.Symbol && "aZéàç".All(c => g.CharacterToGlyphMap.ContainsKey(c)); } catch (Exception) { return false; } }
             var names = Families.Select(f => f.Source).ToList(); return Families.Where(f => !f.Source.StartsWith("Global ") && !f.Source.Contains("MDL2") && !f.Source.Contains(" Math") && !f.Source.Contains("Fluent Icons") && Writes(f)).Select(f => f.Source).Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -72,7 +75,7 @@ namespace Docks
             int kind = n % 4; Color back = kind == 0 ? hues.Vivid : kind == 1 ? Mix(hues.Deep, Colors.Black, .25) : kind == 2 ? hues.Pale : Color.FromArgb(46, 255, 255, 255), fore = kind == 0 ? Readable(hues.Vivid) : kind == 1 ? hues.Pale : kind == 2 ? Mix(hues.Deep, Colors.Black, .3) : Colors.White; if (t.Length <= 3 && (kind == 1 || kind == 3 && hues.Small != hues.Pale)) fore = hues.Small;
             double padX = Math.Min(r.Width * .1, r.Height * .16), padY = Math.Min(r.Height * .15, r.Width * .16), kx = (r.Width - 2 * padX) / ink.Width, ky = (r.Height - 2 * padY) / ink.Height; kx = Math.Min(kx, ky * 1.7); ky = Math.Min(ky, kx * 1.9); // étiré, mais toujours lisible
             var g = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(kx, 0, 0, ky, r.X + r.Width / 2 - kx * (ink.X + ink.Width / 2), r.Y + r.Height / 2 - ky * (ink.Y + ink.Height / 2)) }; g.Children.Add(Type(t, Heavy, 100).BuildGeometry(new Point())); g.Freeze();
-            double round = Math.Min(22, r.Height * .14); var box = new RectangleGeometry(r, round, round); box.Freeze(); var d = new DrawingGroup(); d.Children.Add(new GeometryDrawing(Ink(back), kind == 3 ? new Pen(Ink(Color.FromArgb(70, 255, 255, 255)), 1.5) : null, box)); d.Children.Add(new GeometryDrawing(Ink(fore), null, g)); return new Mot(d, box, kind == 1 || kind == 3 ? hues.Pale : back, 26);
+            double round = Math.Min(22, r.Height * .14); var box = new RectangleGeometry(r, round, round); box.Freeze(); var d = new DrawingGroup(); d.Children.Add(new GeometryDrawing(Ink(back), kind == 3 ? new Pen(Ink(Color.FromArgb(70, 255, 255, 255)), 1.5) : null, box)); d.Children.Add(new GeometryDrawing(Ink(fore), null, g)); return new Mot(d, box, kind == 3 ? Color.FromArgb(95, hues.Pale.R, hues.Pale.G, hues.Pale.B) /* on le voit à travers le verre */ : kind == 1 ? hues.Pale : back, 26);
         }
         public override void Draw(double p, double kick, double dt)
         {
