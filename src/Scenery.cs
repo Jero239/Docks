@@ -70,13 +70,13 @@ namespace Docks
         /// <summary>La pochette en très grand, très floue, qui tourne lentement.</summary>
         class CoverLayer : Layer
         {
-            readonly ScaleTransform size = new ScaleTransform(1.7, 1.7); readonly RotateTransform turn = new RotateTransform();
+            readonly ScaleTransform size = new ScaleTransform(1.25, 1.25); readonly RotateTransform turn = new RotateTransform();
             public CoverLayer(BitmapSource b)
             {
                 Kind = Cover; var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 26, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } }; using (var d = v.RenderOpen()) d.DrawImage(b, new Rect(-40, -40, 272, 272)); var t = new RenderTargetBitmap(192, 192, 96, 96, PixelFormats.Pbgra32); t.Render(v); t.Freeze();
-                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(turn); var i = new Image { Source = t, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransform = g, RenderTransformOrigin = new Point(.5, .5) }; Children.Add(i); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .42 });
+                var g = new TransformGroup(); g.Children.Add(size); g.Children.Add(turn); var i = new Image { Source = t, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransform = g, RenderTransformOrigin = new Point(.5, .5) }; Children.Add(i); Children.Add(new Rectangle { Fill = Brushes.Black, Opacity = .46 });
             }
-            public override void Draw(double time, double kick, double dt) { turn.Angle = time * 2.2 % 360; size.ScaleX = size.ScaleY = 1.7 + .12 * kick; }
+            public override void Draw(double time, double kick, double dt) { turn.Angle = time * 2.2 % 360; size.ScaleX = size.ScaleY = 1.25 + .09 * kick; }
         }
         /// <summary>Une salle noire : des ronds de lumière sur le sol, qui s'allument l'un après l'autre sur les basses.</summary>
         class HallLayer : Layer

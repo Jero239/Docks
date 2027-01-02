@@ -16,7 +16,7 @@ namespace Docks
     class Hues
     {
         public readonly Color Pale, Vivid, Deep;
-        public Hues(double hue, double rich) { Pale = Of(hue, .55 * rich, .86); Vivid = Of(hue, .95 * rich, .62); Deep = Of(hue, .72 * rich, .24); }
+        public Hues(double hue, double rich, double? ground = null) { double d = ground ?? hue; if (d > .09 && d < .2) d = .045; /* un jaune sombre tourne au kaki : plutôt un brun rouge */ Pale = Of(hue, .55 * rich, .86); Vivid = Of(hue, .95 * rich, .62); Deep = Of(d, .68 * rich, .2); }
         public static readonly Hues Plain = new Hues(.6, .12);
         static Color Of(double h, double s, double l)
         {
@@ -27,14 +27,15 @@ namespace Docks
         public static Hues Read(BitmapSource a)
         {
             const int N = 40; var b = new FormatConvertedBitmap(new TransformedBitmap(a, new ScaleTransform((double)N / a.PixelWidth, (double)N / a.PixelHeight)), PixelFormats.Bgr32, null, 0); int w = b.PixelWidth, h = b.PixelHeight; var px = new byte[w * h * 4]; b.CopyPixels(px, w * 4, 0);
-            var sum = new double[24]; double all = 0;
+            var sum = new double[24]; var wide = new int[24]; double all = 0;
             for (int i = 0; i < px.Length; i += 4)
             {
                 double r = px[i + 2] / 255.0, g = px[i + 1] / 255.0, c = px[i] / 255.0, max = Math.Max(r, Math.Max(g, c)), min = Math.Min(r, Math.Min(g, c)), d = max - min; if (d < .06) continue;
-                double t = max == r ? (g - c) / d % 6 : max == g ? (c - r) / d + 2 : (r - g) / d + 4; t = (t / 6 + 1) % 1; double k = d * d / max * Math.Sqrt(max); sum[(int)(t * 24) % 24] += k; all += k;
+                double t = max == r ? (g - c) / d % 6 : max == g ? (c - r) / d + 2 : (r - g) / d + 4; t = (t / 6 + 1) % 1; double k = d * d / max * Math.Sqrt(max); int n = (int)(t * 24) % 24; sum[n] += k; all += k; if (d > .15) wide[n]++;
             }
             if (all / (w * h) < .008) return Plain; int best = Enumerable.Range(0, 24).OrderByDescending(i => sum[i] + .5 * (sum[(i + 1) % 24] + sum[(i + 23) % 24])).First(); double left = sum[(best + 23) % 24], right = sum[(best + 1) % 24], mid = sum[best];
-            return new Hues((best + .5 + (right - left) / (left + mid + right + 1e-9)) / 24, Math.Min(1, .45 + all / (w * h) * 4));
+            int floor = Enumerable.Range(0, 24).OrderByDescending(i => wide[i]).First(); // la couleur qui prend le plus de place : celle des aplats
+            return new Hues((best + .5 + (right - left) / (left + mid + right + 1e-9)) / 24, Math.Min(1, .45 + all / (w * h) * 4), wide[floor] > 0 ? (floor + .5) / 24 : (double?)null);
         }
     }
 
@@ -144,7 +145,7 @@ namespace Docks
         Page Make(Verse v, List<List<(string t, Beat b)>> rows)
         {
             const double Size = 100, Line = 92; double gap = 25; var wides = rows.Select(r => r.Select((c, i) => Type(c.t, Heavy, Size).WidthIncludingTrailingWhitespace + (i < r.Count - 1 && Spaced(v, c.b) ? gap : 0)).Sum()).ToList(); double wide = wides.Max(), high = Line * rows.Count, k = Math.Min(Width * .8 / (wide * 1.14), Height * .9 / high); k = Math.Min(k, Height * .3 / Size);
-            double hw = Math.Max(wide / 2, high * .55), hh = high / 2; Point Bulge(Point a) { double u = a.X / hw, w = a.Y / hh, bend = rows.Count > 1 ? 1 : .35; return new Point(Width / 2 + k * hw * u * (1 - .2 * bend + .34 * bend * (1 - w * w)), Height / 2 + k * hh * (Math.Sin(1.2 * w) / Math.Sin(1.2) * bend + w * (1 - bend)) * (1 - .09 * u * u)); }
+            double hw = Math.Max(wide / 2, high * .55), hh = high / 2; Point Bulge(Point a) { double u = a.X / hw, w = a.Y / hh, bend = rows.Count > 3 ? 1 : rows.Count == 3 ? .9 : rows.Count == 2 ? .6 : .35; return new Point(Width / 2 + k * hw * u * (1 - .2 * bend + .34 * bend * (1 - w * w)), Height / 2 + k * hh * (Math.Sin(1.2 * w) / Math.Sin(1.2) * bend + w * (1 - bend)) * (1 - .09 * u * u)); }
             var p = new Page { At = rows[0][0].b.At, Body = new Canvas { Width = Width, Height = Height } }; p.Size.CenterX = Width / 2; p.Size.CenterY = Height / 2; p.Body.RenderTransform = p.Size;
             for (int i = 0; i < rows.Count; i++) { double x = -wides[i] / 2, y = -hh + Line * i; foreach (var (t, b) in rows[i]) { var f = Type(t, Heavy, Size); var m = new Mot(Warp(Shape(f, x, y + (Line - f.Height) / 2), Bulge), Colors.White, Lighter(hues.Pale), Size * k * .22); p.Words.Add((m, b)); p.Body.Children.Add(m); x += f.WidthIncludingTrailingWhitespace + (Spaced(v, b) ? gap : 0); } }
             return p;
@@ -175,7 +176,7 @@ namespace Docks
     class WallAct : Act
     {
         const double Wide = 4.3, Turn = 40 * Math.PI / 180; class Brick { public GeometryModel3D Shape; public ImageBrush Ink; public readonly TranslateTransform3D At = new TranslateTransform3D(); public readonly ScaleTransform3D Size = new ScaleTransform3D(1, 0, 1); public double High, Y, Goal, Born; public bool Right; }
-        readonly Model3DGroup house = new Model3DGroup(); readonly AxisAngleRotation3D yaw = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0); readonly ScaleTransform3D beat = new ScaleTransform3D(1, 1, 1); readonly List<Brick> bricks = new List<Brick>(); List<(string t, Beat b)> words = new List<(string, Beat)>(); int next; bool right; double angle, clock, last = -1;
+        readonly Model3DGroup house = new Model3DGroup(); readonly AxisAngleRotation3D yaw = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0); readonly ScaleTransform3D beat = new ScaleTransform3D(1, 1, 1); readonly List<Brick> bricks = new List<Brick>(); List<(string t, Beat b)> words = new List<(string, Beat)>(); int next; bool right = true; double angle, clock, last = -1;
         static readonly Typeface tall = new Typeface(new FontFamily("Georgia, Times New Roman"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
         protected override void Ready()
         {
@@ -187,7 +188,7 @@ namespace Docks
         {
             text = text.Trim(',', '.', ';', ':', '"', '«', '»', '(', ')').ToUpper(); if (text == "") return; var g = Type(text, tall, 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) return; right = !right;
             // Le mot prend toute la largeur du mur : court, il est plus haut ; long, il est étiré vers le haut.
-            double high = Math.Max(.62, Math.Min(1.75, Wide * r.Height / r.Width * 1.25)); const int W = 640; int H = (int)(W * high / Wide), pad = 6;
+            double high = Math.Max(.62, Math.Min(1.35, Wide * r.Height / r.Width * 1.2)); const int W = 640; int H = (int)(W * high / Wide), pad = 6;
             var d = new DrawingVisual(); using (var c = d.RenderOpen()) { c.PushTransform(new MatrixTransform((W - 2.0 * pad) / r.Width, 0, 0, (H - 2.0 * pad) / r.Height, pad - r.X * (W - 2.0 * pad) / r.Width, pad - r.Y * (H - 2.0 * pad) / r.Height)); var ink = new SolidColorBrush(right ? hues.Pale : Mix(hues.Pale, hues.Vivid, .35)); c.DrawGeometry(ink, null, g); }
             var b = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32); b.Render(d); b.Freeze(); var k = new Brick { High = high, Right = right, Born = clock, Ink = new ImageBrush(b) }; RenderOptions.SetCachingHint(k.Ink, CachingHint.Cache);
             double x = Math.Cos(Turn) * Wide, z = -Math.Sin(Turn) * Wide, gap = .07; var p = right ? new[] { new Point3D(gap, 0, 0), new Point3D(x, 0, z), new Point3D(x, high, z), new Point3D(gap, high, 0) } : new[] { new Point3D(-x, 0, z), new Point3D(-gap, 0, 0), new Point3D(-gap, high, 0), new Point3D(-x, high, z) };
@@ -200,7 +201,7 @@ namespace Docks
             clock += dt; if (last >= 0 && p < last - 1) next = 0; last = p; while (next < words.Count && words[next].b.At <= p + .05) Lay(words[next++].t); double go = 1 - Math.Exp(-dt * 11);
             for (int i = bricks.Count - 1; i >= 0; i--)
             {
-                var k = bricks[i]; k.Y += (k.Goal - k.Y) * go; k.At.OffsetY = k.Y; k.Size.ScaleY = Math.Max(.01, Spring((clock - k.Born) / .3)); k.Ink.Opacity = Math.Max(0, Math.Min(1, 1.25 - k.Y / 5.2)) * Math.Min(1, (clock - k.Born) / .12); if (k.Y > 6.4) { house.Children.Remove(k.Shape); bricks.RemoveAt(i); }
+                var k = bricks[i]; k.Y += (k.Goal - k.Y) * go; k.At.OffsetY = k.Y; k.Size.ScaleY = Math.Max(.01, Spring((clock - k.Born) / .3)); k.Ink.Opacity = Math.Max(0, Math.Min(1, 2 - (k.Y + k.High) / 2.1)) * Math.Min(1, (clock - k.Born) / .12); if (k.Y > 4.6) { house.Children.Remove(k.Shape); bricks.RemoveAt(i); }
             }
             double to = bricks.Count == 0 ? 0 : right ? -24 : 24; angle += (to - angle) * (1 - Math.Exp(-dt * 5)); yaw.Angle = angle; beat.ScaleX = beat.ScaleZ = 1 + .03 * kick; beat.ScaleY = 1 + .05 * kick;
         }
@@ -218,13 +219,13 @@ namespace Docks
         Mot Make(int i)
         {
             if (made.TryGetValue(i, out var had)) return had; var t = words[i].t.Trim(',', '.', ';', ':', '"', '«', '»', '(', ')'); if (t == "") t = words[i].t; int face = turn % faces.Length; if (face == 2) t = t.ToUpper(); else if (face == 0 || face == 3) t = t.ToLower();
-            var g = Type(t, faces[face], 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) r = new Rect(0, 0, 1, 1); double k = Math.Min(Width * .92 / r.Width, Height * .66 / r.Height); var all = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(k, 0, 0, k, Width / 2 - k * (r.X + r.Width / 2), Height / 2 - k * (r.Y + r.Height / 2)) }; all.Children.Add(g); all.Freeze();
+            var g = Type(t, faces[face], 200).BuildGeometry(new Point()); var r = g.Bounds; if (r.IsEmpty) r = new Rect(0, 0, 1, 1); double k = Math.Min(Width * .84 / r.Width, Height * .64 / r.Height); var all = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new MatrixTransform(k, 0, 0, k, Width / 2 - k * (r.X + r.Width / 2), Height / 2 - k * (r.Y + r.Height / 2)) }; all.Children.Add(g); all.Freeze();
             var ink = turn % 3 == 0 ? Colors.White : turn % 3 == 1 ? hues.Pale : hues.Vivid; var m = new Mot(all, ink, ink, 40); made[i] = m; Children.Add(m); return m;
         }
         public override void Draw(double p, double kick, double dt)
         {
             int i = words.FindLastIndex(w => w.b.At <= p + .04); if (i != shown) { foreach (var o in made.Keys.Where(k => k != i && k != i + 1).ToList()) { Children.Remove(made[o]); made.Remove(o); } shown = i; if (i + 1 < words.Count) Make(i + 1); } if (i < 0) return;
-            var b = words[i].b; double age = p - b.At + .04, e = Ease(age / .2); Make(i).Put(1.24 - .24 * e + .03 * Math.Min(1, age / 2) + .05 * kick, 0, 0, Math.Min(1, age / .05), Math.Max(.7 * (1 - e), .36 * kick));
+            var b = words[i].b; double age = p - b.At + .04, e = Ease(age / .2); Make(i).Put(1.12 - .12 * e + .03 * Math.Min(1, age / 2) + .05 * kick, 0, 0, Math.Min(1, age / .05), Math.Max(.7 * (1 - e), .36 * kick));
         }
     }
 }

@@ -81,8 +81,8 @@ namespace Docks
             // Rien sous les docks : la place libre de l'écran, sauf pour le fond.
             all.Margin = new Thickness((w.Left - b.Left) / K, (w.Top - b.Top) / K, (b.Right - w.Right) / K, (b.Bottom - w.Bottom) / K); double wide = w.Width / K, high = w.Height / K; unit = Math.Max(.62, Math.Min(high / 980, wide / 1750)); double left = 64 * unit + 300 * unit;
             side.Width = 300 * unit; side.Margin = new Thickness(56 * unit, 0, 0, 0); mid.Margin = new Thickness(left + 24 * unit, 0, 40 * unit, 0); double free = wide - left - 64 * unit;
-            top.Margin = new Thickness(0, 34 * unit, 0, 0); date.FontSize = Math.Round(Math.Max(13, 19 * unit)); clock.Height = 148 * unit; clock.Margin = new Thickness(0, 10 * unit, 0, 0); bar.Margin = new Thickness(0, 0, 0, 26 * unit); seek.Width = Math.Max(120, Math.Min(320, free - 560));
-            double from = 236 * unit, to = high - 110 * unit; words.Width = free; words.Height = Math.Max(160, to - from); words.HorizontalAlignment = HorizontalAlignment.Left; words.VerticalAlignment = VerticalAlignment.Top; words.Margin = new Thickness(0, from, 0, 0); shownPart = -1; now = -2; listed = null; act = null; words.Children.Clear();
+            top.Margin = new Thickness(0, 34 * unit, 0, 0); date.FontSize = Math.Round(Math.Max(13, 19 * unit)); clock.Height = 168 * unit; clock.Margin = new Thickness(0, 10 * unit, 0, 0); bar.Margin = new Thickness(0, 0, 0, 26 * unit); seek.Width = Math.Max(120, Math.Min(320, free - 560));
+            double from = 256 * unit, to = high - 110 * unit; words.Width = free; words.Height = Math.Max(160, to - from); words.HorizontalAlignment = HorizontalAlignment.Left; words.VerticalAlignment = VerticalAlignment.Top; words.Margin = new Thickness(0, from, 0, 0); shownPart = -1; now = -2; listed = null; act = null; words.Children.Clear();
         }
         /// <summary>L'écran vient d'être éteint ou rallumé.</summary>
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (m == 0x218 && w.ToInt64() == 0x8013 && l != IntPtr.Zero) { dark = Marshal.ReadInt32(l, 20) == 0; Beat(); } return IntPtr.Zero; }
@@ -136,8 +136,8 @@ namespace Docks
             catch (Exception e) { if (mine != load) return; if (!(e is WebException)) Log.Write("Paroles sur le bureau", e); retry = DateTime.UtcNow.AddSeconds(15); Say("Paroles injoignables"); }
         }
         void Say(string text) { note.Children.Clear(); if (text != null) { note.Children.Add(Ui.Text(text, Math.Round(22 * unit), true, "Fg2").With(x => AutomationProperties.SetAutomationId(x, "stage-note"))); Anim.Enter(note, 0, 10); } }
-        /// <summary>Coupe le titre en passages : à chaque silence, et toutes les six lignes. Le fond (et l'animation, si elle est automatique) change avec eux.</summary>
-        void Parts() { int n = 0, lines = 0; part = new int[song.Lines.Count]; for (int i = 0; i < part.Length; i++) { if (song.Lines[i].Text == "" && lines > 0 || lines >= 6) { n++; lines = 0; } if (song.Lines[i].Text != "") lines++; part[i] = n; } }
+        /// <summary>Coupe le titre en passages : à chaque silence, et toutes les quatre lignes. Le fond (et l'animation, si elle est automatique) change avec eux.</summary>
+        void Parts() { int n = 0, lines = 0; part = new int[song.Lines.Count]; for (int i = 0; i < part.Length; i++) { if (song.Lines[i].Text == "" && lines > 0 || lines >= 4) { n++; lines = 0; } if (song.Lines[i].Text != "") lines++; part[i] = n; } }
         async void Paint(BitmapSource art, bool other)
         {
             painted = art; (Hues h, float[] m) = art == null ? (Hues.Plain, null) : await Task.Run(() => { try { return (Hues.Read(art), Lyrics.Flow.Melt(art)); } catch (Exception e) { Log.Write("Couleurs des paroles", e); return (Hues.Plain, (float[])null); } }); if (art != painted || leaving) return;
